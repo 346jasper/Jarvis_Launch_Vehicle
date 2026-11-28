@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Launch Vehicle: sign-in test</title>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<style>
+  :root { --bg:#0f1420; --card:#18202f; --ink:#e8ecf4; --dim:#9aa4b8; --accent:#5aa3e0; --bad:#ff7a6b; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui, sans-serif; }
+  .wrap { max-width:560px; margin:0 auto; padding:20px 16px 40px; }
+  h1 { font-size:18px; margin:0 0 4px; }
+  p { color:var(--dim); margin:0 0 16px; }
+  button { width:100%; min-height:48px; border:0; border-radius:8px; background:var(--accent); color:#fff; font:600 16px system-ui; }
+  .card { background:var(--card); border-radius:8px; padding:14px; margin-top:14px; }
+  .row { border-top:1px solid #2a3346; padding:8px 0; }
+  .row:first-child { border-top:0; }
+  .k { font-weight:600; }
+  .v { color:var(--dim); font-size:13px; }
+  .err { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Launch Vehicle</h1>
+  <p>Sign-in test: signs in with Google, says who you are, and reads the Spec tab of "2027 and Beyond".</p>
+  <button id="go">Sign in with Google</button>
+  <div class="card" id="who" hidden></div>
+  <div class="card" id="out" hidden></div>
+</div>
+<script>
+  // Paste the OAuth client ID from Google Cloud here. It is not a secret; it only works from the origins you allow.
+  const CLIENT_ID = "PASTE-YOUR-CLIENT-ID.apps.googleusercontent.com";
+  const SHEET_ID = "1j2c9xh1gc3GYHBzaz-3km4DFmtxlvEnE0hdeNQev70s";
+  // Ask for everything LV will need now, so nobody has to approve a second prompt later.
+  const SCOPES = "openid email https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/calendar.events";
+
+  const $ = id => document.getElementById(id);
+  function show(el, nodes) { el.replaceChildren(...nodes); el.hidden = false; }
+  function line(k, v, cls) {
+    const d = document.createElement("div"); d.className = "row";
+    const a = document.createElement("div"); a.className = "k" + (cls ? " " + cls : ""); a.textContent = k;
+    d.append(a);
+    if (v) { const b = document.createElement("div"); b.className = "v"; b.textContent = v; d.append(b); }
+    return d;
+  }
+
+  let tokenClient = null;
+  function init() {
+    if (!window.google || !google.accounts) { setTimeout(init, 200); return; }
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID,
+      scope: SCOPES,
+      callback: onToken,
+      error_callback: e => show($("out"), [line("Sign-in failed", e && (e.message || e.type), "err")])
+    });
+  }
+  init();
+  $("go").addEventListener("click", () => tokenClient && tokenClient.requestAccessToken({ prompt: "" }));
+
+  async function api(url, token) {
+    const r = await fetch(url, { headers: { Authorization: "Bearer " + token } });
+    const j = await r.json();
+    if (!r.ok) throw new Error((j.error && j.error.message) || r.status);
+    return j;
+  }
+
+  async function onToken(resp) {
+    if (resp.error) { show($("out"), [line("Sign-in failed", resp.error, "err")]); return; }
+    const t = resp.access_token;
+    try {
+      const me = await api("https://www.googleapis.com/oauth2/v3/userinfo", t);
+      show($("who"), [line("Signed in as", me.email)]);
+    } catch (e) { show($("who"), [line("Could not read your account", e.message, "err")]); }
+    try {
+      const j = await api("https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values/" + encodeURIComponent("Spec!A1:B60"), t);
+      const rows = (j.values || []).filter(r => r.length);
+      show($("out"), rows.map(r => line(r[0], r[1] || "")));
+    } catch (e) { show($("out"), [line("Could not read the sheet", e.message, "err")]); }
+  }
+</script>
+</body>
+</html>
