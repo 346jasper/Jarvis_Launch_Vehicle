@@ -339,7 +339,7 @@
 
     // drop days that ended up with nothing in them
     Object.keys(days).forEach(function (k) { if (isEmpty(days[k], isH)) delete days[k]; });
-    return { days: days, napkin: napkin, config: configFrom(inp.settings || [], isH, slots), problems: problems };
+    return { days: days, napkin: napkin, config: configFrom(inp.settings || [], isH, slots, inp.bank), problems: problems };
   }
   function isEmpty(d, isH) {
     return !d.punches.length && !d.breaks.length && !d.nap.length && !d.acts.length && d.leftHome == null && d.backHome == null &&
@@ -347,14 +347,34 @@
       !Object.keys(d.rooms).length && d.cpause == null && !(isH && d.shift != null);
   }
   // settings: the Settings column B values, B1 first (so B12 is s[11])
-  function configFrom(s, isH, slots) {
+  function configFrom(s, isH, slots, bank) {
     function b(n) { var v = s[n - 1]; return isNum(v) ? v : null; }
     if (isH) return { goal: 8, cap: 9, sleepGood: b(16), sleepOk: b(17), slots: slots };
-    return { goal: b(12), cap: b(13), sleepGood: b(14), sleepOk: b(15), otWeek: b(18), bankStart: b(19) != null ? serialToKey(b(19)) : null,
-      bankBase: b(20) != null ? b(20) : 0, otYellow: b(21), otRed: b(22) };
+    // the hour bank (Spec, Helm math): B19 and B20 are retired. The writer works out where the bank stands from
+    // Daily F and hands it over as bank {start, base}; without it the bank shows "not started" (the engine never
+    // gets an empty start, or it would invent one: see CODEMAP quirk 1)
+    return { goal: b(12), cap: b(13), sleepGood: b(14), sleepOk: b(15), otWeek: b(18), bankStart: bank && bank.start ? bank.start : "9999-12-31",
+      bankBase: bank && isNum(bank.base) ? bank.base : 0, otYellow: b(21), otRed: b(22) };
   }
 
-  var api = { fromSheet: fromSheet, daysToTimeRows: daysToTimeRows, rowToCells: rowToCells, daysToDailyRows: daysToDailyRows,
+  // Haley's drive windows ("startMs-endMs" -> true): the 15 minutes before and after each shift.
+  // Time Log Drive rows that match one are written from her shifts, not from her wheel.
+  function driveWindows(person, shiftRows, shiftTypes) {
+    var slots = {}, out = {};
+    (shiftTypes || []).forEach(function (c) {
+      if (String(c[0] || "").trim() !== person || blank(c[1]) || !isNum(c[2]) || !isNum(c[3])) return;
+      slots[String(c[1]).trim()] = { s: serialToHM(c[2]), e: serialToHM(c[3]) };
+    });
+    (shiftRows || []).forEach(function (c) {
+      if (!isNum(c[0]) || String(c[1] || "").trim() !== person) return;
+      var sl = slots[String(c[2] || "").trim()]; if (!sl) return;
+      var t = shiftTimes(serialToKey(c[0]), sl);
+      out[(t.a - H_DRIVE_MIN * M) + "-" + t.a] = true; out[t.b + "-" + (t.b + H_DRIVE_MIN * M)] = true;
+    });
+    return out;
+  }
+
+  var api = { fromSheet: fromSheet, driveWindows: driveWindows, daysToTimeRows: daysToTimeRows, rowToCells: rowToCells, daysToDailyRows: daysToDailyRows,
     daysToNapkinRow: daysToNapkinRow, daysToShiftRows: daysToShiftRows, configFrom: configFrom,
     msToSerial: msToSerial, serialToMs: serialToMs, keyToSerial: keyToSerial, serialToKey: serialToKey, serialToHM: serialToHM, hmToSerial: hmToSerial,
     dayKey: dayKey, ACT_NAME: ACT_NAME, EX_TYPE: EX_TYPE, COMMUTE_TYPE: COMMUTE_TYPE, NAP_COLS: NAP_COLS, CHK_KEYS: CHK_KEYS, LEG: LEG, RIDING: RIDING, TL: TL };

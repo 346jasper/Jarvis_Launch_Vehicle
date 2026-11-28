@@ -4,8 +4,8 @@
    sheetdb.js + sync.js. */
 (function () {
   "use strict";
-  // Milestone 1: nobody can save yet. From milestone 2 each person can edit their own wheel.
-  var SAVING = false;
+  // From milestone 2 each person saves their own wheel (writer.js); the other wheel is view only.
+  var SAVING = true;
 
   var shell = document.getElementById("shell");
   function $(id) { return document.getElementById(id); }
@@ -65,15 +65,20 @@
   /* ---------- sign-in and the sheet ---------- */
   var jApp = createJ(appEl.j), hApp = createH(appEl.h);
   var people = { j: "Jensen", h: "Haley" }, started = false, sync = null;
+  var writer = null;
   var db = SheetDb.createDb({
     waitForSheet: true,
-    // milestone 1: every write is ignored and the wheel gets the sheet's version back
-    onWrite: function (path) {
-      var w = path.indexOf("profiles/j/") >= 0 ? "j" : path.indexOf("profiles/h/") >= 0 ? "h" : null;
-      if (w && canEdit(w)) return Promise.reject(new Error("saving arrives in milestone 2"));
-      return SheetDb.IGNORE;   // the wheel shows no error and gets the sheet's version back at once
-    }
+    // every change a wheel makes goes to the writer; what may not be saved (the other person's wheel,
+    // the napkin until milestone 3) is ignored and the wheel gets the sheet's version back at once
+    onWrite: function (path, data) { return writer ? writer.onWrite(path, data) : SheetDb.IGNORE; }
   });
+  writer = HelmWriter.create({
+    api: Google.api, db: db, base: { j: "household/main/profiles/j", h: "household/main/profiles/h" },
+    canEdit: canEdit, people: function () { return people; },
+    refresh: function (forceStarts) { if (sync) setTimeout(function () { sync.now(forceStarts); }, 250); },
+    toast: function (w, m) { showToast(w, m); }
+  });
+  window.__lv = { db: db, writer: writer };   // for the tests (tests/save_check.py) and for looking around in the browser console
   var status = $("lv-status"), signBtn = $("lv-signin"), msg = $("lv-msg");
   function say(text, kind) { msg.textContent = text || ""; msg.className = "lv-msg" + (kind ? " " + kind : ""); msg.hidden = !text; }
   function setLocked(on) { shell.classList.toggle("lv-locked", on); }
@@ -112,7 +117,7 @@
     say("Couldn't read the sheet (" + ((e && e.message) || "network") + "). Trying again shortly" + (started ? "; the wheels show what was last read." : "."), "warn");
   }
   function go() {
-    if (!sync) sync = HelmSync.create({ api: Google.api, db: db, onData: onData, onError: onError });
+    if (!sync) sync = HelmSync.create({ api: Google.api, db: db, onData: onData, onError: onError, writer: writer });
     else sync.restart();
   }
   signBtn.addEventListener("click", function () {

@@ -123,7 +123,7 @@ with sync_playwright() as p:
     check(page.get_attribute("#shell", "data-view") == "j", "Jensen's sign-in opens the J wheel")
     check(page.is_visible(".tabs") and not page.is_visible("#lv-signin"), "tabs show and the sign-in button goes away")
     page.clock.pause_at(SAME)
-    st = page.inner_text("#lv-status"); check(st.startswith("Jensen · view only · updated 8:30"), "status line says who, view only, and when: " + st)
+    st = page.inner_text("#lv-status"); check(st.startswith("Jensen · updated 8:30"), "status line says who and when: " + st)
     for w in ("j", "h"):
         got = parts(page, w)
         same = [PARTS[i] for i in range(len(PARTS)) if got[i] == want[w][i]]
@@ -144,18 +144,17 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS + "/4-jensen-us.png", full_page=True)
     page.click(".dashtoggle .sw"); page.clock.run_for(300)
 
-    # --- view only: a tap on the wheel changes nothing and says why ---
+    # --- view only: on Haley's wheel a tap changes nothing and says why ---
     page.clock.pause_at(datetime(2026, 11, 28, 8, 31, 20, tzinfo=LA))
-    before = parts(page, "j")
-    page.evaluate("document.querySelector('#app-j #dial [data-do]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
+    before = parts(page, "j"); hbefore = parts(page, "h")
+    page.evaluate("document.querySelector('#app-h #dial [data-do]').dispatchEvent(new MouseEvent('click', {bubbles: true}))")
     page.clock.run_for(50)
-    after = parts(page, "j")
-    toast = page.evaluate("document.querySelector('#app-j #toast').hidden ? '' : document.querySelector('#app-j #toast').textContent")
-    check(toast == "View only for now: nothing is saved yet.", "a tap on the wheel shows: " + toast)
-    check(after == before, "and the wheel is unchanged")
+    toast = page.evaluate("document.querySelector('#app-h #toast').hidden ? '' : document.querySelector('#app-h #toast').textContent")
+    check(toast == "This is Haley's wheel: you can view it, not change it.", "a tap on Haley's wheel shows: " + toast)
+    check(parts(page, "h") == hbefore, "and her wheel is unchanged")
     page.clock.run_for(3000)
-    dis = page.evaluate("[...document.querySelectorAll('.settings input')].every(i => i.disabled)")
-    check(dis, "settings fields can't be edited yet")
+    dis = page.evaluate("[[...document.querySelectorAll('#app-j .settings input')].every(i => !i.disabled), [...document.querySelectorAll('#app-h .settings input')].every(i => i.disabled)]")
+    check(dis == [True, True], "Jensen can edit his settings fields, not Haley's")
     hid = page.evaluate("['set-bbase','set-bstart'].map(id => document.getElementById(id).closest('.field').hidden)")
     check(hid == [True, True], "the two hour-bank fields that belong to the sheet (B19, B20) are hidden")
 
@@ -192,7 +191,7 @@ with sync_playwright() as p:
     ctx, page = new_page()
     page.goto(URL); page.clock.run_for(1500); page.click("#lv-signin"); settle(page)
     check(page.get_attribute("#shell", "data-view") == "h", "Haley's sign-in opens the H wheel")
-    check(page.inner_text("#lv-status").startswith("Haley · view only"), "status line: " + page.inner_text("#lv-status"))
+    check(page.inner_text("#lv-status").startswith("Haley · updated"), "status line: " + page.inner_text("#lv-status"))
     nx = page.evaluate("(document.querySelector('#app-h [aria-label^=\"Next shift\"]') || {getAttribute: () => 'none'}).getAttribute('aria-label')")
     check(nx == "Next shift Sun 6:30a", "her next shift uses her real shift types from the sheet (Open Reg, Nov 29): " + nx)
     hw = page.evaluate("document.querySelector('#app-h #week-total').textContent")

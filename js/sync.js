@@ -5,14 +5,12 @@
 (function (root) {
   "use strict";
   var T = root.HelmTranslate;
-  var SHEET_ID = "1j2c9xh1gc3GYHBzaz-3km4DFmtxlvEnE0hdeNQev70s";
-  var BASE = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values:batchGet";
   var DAYS_BACK = 7;                // today and the 7 days before = the last 8 days
   var START_ROWS_EVERY = 10 * 60000;
   var LOGS = [                      // tab, last column, what the translator calls it
     { tab: "Time Log", last: "Q", name: "timeRows" },
     { tab: "Napkin Log", last: "P", name: "napkinRows" },
-    { tab: "Daily", last: "D", name: "dailyRows" },
+    { tab: "Daily", last: "F", name: "dailyRows" },
     { tab: "Shifts", last: "E", name: "shiftRows" }
   ];
   // the names each wheel writes to Time Log C; checked against the Activities tab on every read
@@ -21,16 +19,14 @@
     h: ["Sleep", "Plan Time", "Lord Time", "Exercise", "Work", "Commute", "House check", "Schedule", "Budget", "Meal prep", "Logistics", "Create", "Future"]
   };
 
-  function q(tab, range) { return "'" + tab.replace(/'/g, "''") + "'!" + range; }
-  function batchGet(api, ranges) {
-    var url = BASE + "?" + ranges.map(function (r) { return "ranges=" + encodeURIComponent(r); }).join("&") +
-      "&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS";
-    return api(url).then(function (j) { return (j.valueRanges || []).map(function (vr) { return vr.values || []; }); });
-  }
+  var q = root.HelmSheets.q;
   function cutoffSerial(now) { var d = new Date(now); d.setDate(d.getDate() - DAYS_BACK); return T.keyToSerial(T.dayKey(d.getTime())); }
 
   function create(opts) {
-    // opts: api, db, onData(info), onError(err)
+    // opts: api, db, onData(info), onError(err), writer (optional, from milestone 2: see writer.js)
+    var sheets = root.HelmSheets.make(opts.api);
+    function batchGet(api, ranges) { return sheets.batchGet(ranges); }
+    var W = opts.writer || null;
     var starts = null, startsAt = 0, busy = false, timer = null, everyMs = 45000, stopped = false;
 
     function findStarts(now) {
@@ -43,17 +39,24 @@
         startsAt = now;
       });
     }
-    function read() {
-      var now = Date.now();
-      var pre = !starts || now - startsAt > START_ROWS_EVERY ? findStarts(now) : Promise.resolve();
+    function read(forceStarts) {
+      var now = Date.now(), gen0 = W ? W.gen() : 0;
+      var pre = forceStarts || !starts || now - startsAt > START_ROWS_EVERY ? findStarts(now) : Promise.resolve();
       return pre.then(function () {
         var ranges = ["Settings!B1:B27", "Activities!A2:B", q("Shift Types", "A2:D")].concat(LOGS.map(function (L, i) { return q(L.tab, "A" + starts[i] + ":" + L.last); }));
         return batchGet(opts.api, ranges);
       }).then(function (v) {
+        // a save ran while this was being read: what came back may be from before it, so read again
+        if (W && (W.gen() !== gen0 || !W.idle())) { var e = new Error("stale"); e.stale = true; throw e; }
         var settings = v[0].map(function (r) { return r[0]; }), acts = v[1], types = v[2], cut = cutoffSerial(now), logs = {};
+        var all = {};
         LOGS.forEach(function (L, i) {
-          logs[L.name] = v[3 + i].map(function (r, j) { var c = r.slice(); c._row = starts[i] + j; return c; }).filter(function (c) { return typeof c[0] === "number" && c[0] >= cut; });
+          all[L.name] = v[3 + i].map(function (r, j) { var c = r.slice(); c._row = starts[i] + j; return c; });
+          logs[L.name] = all[L.name].filter(function (c) { return typeof c[0] === "number" && c[0] >= cut; });
         });
+        // the writer keeps its own copy of every row read (with its row number, older dates included:
+        // the hour bank adds rows for past days at the bottom) and works out the hour bank
+        var bank = W ? W.ingest({ settings: settings, logs: all, types: types, cut: cut, at: now }) : null;
         var people = { j: String(settings[7] || "").trim(), h: String(settings[8] || "").trim() };
         var accounts = { j: String(settings[24] || "").trim().toLowerCase(), h: String(settings[25] || "").trim().toLowerCase() };
         var out = { settings: settings, people: people, accounts: accounts, wheels: {}, problems: [], at: now,
@@ -63,10 +66,8 @@
           var have = {}; acts.forEach(function (r) { if (String(r[1] || "").trim() === people[w]) have[String(r[0] || "").trim()] = true; });
           var missing = NEEDS[w].filter(function (n) { return !have[n]; });
           var res = T.fromSheet({ person: people[w], wheel: w, timeRows: logs.timeRows, dailyRows: logs.dailyRows, napkinRows: logs.napkinRows,
-            shiftRows: logs.shiftRows, shiftTypes: types, settings: settings });
+            shiftRows: logs.shiftRows, shiftTypes: types, settings: settings, bank: w === "j" && bank ? bank : null });
           if (missing.length) res.problems.unshift("Activities has no row for " + people[w] + ": " + missing.join(", ") + ".");
-          // the J engine starts its own hour bank when it has no start date; the sheet decides that (B19), so until B19 has a date, say "not yet"
-          if (w === "j" && !res.config.bankStart) res.config.bankStart = "9999-12-31";
           out.wheels[w] = res;
           var base = "household/main/profiles/" + w;
           opts.db.put(base + "/meta/migrated", { at: 0, note: "history moves from the artifact in milestone 5" });
@@ -77,16 +78,26 @@
         return out;
       });
     }
-    function tick() {
-      if (stopped || busy) return;
+    var again = false, againStarts = false;
+    function tick(forceStarts) {
+      if (stopped) return;
+      if (busy) { again = true; againStarts = againStarts || !!forceStarts; return; }   // asked for while reading: read once more right after
       busy = true;
-      read().then(function (info) { busy = false; everyMs = info.refreshSec * 1000; opts.onData(info); schedule(); },
-        function (e) { busy = false; opts.onError(e); schedule(); });
+      read(forceStarts).then(function (info) { busy = false; everyMs = info.refreshSec * 1000; opts.onData(info); after(); },
+        function (e) {
+          busy = false;
+          if (e && e.stale) { clearTimeout(timer); timer = setTimeout(function () { tick(); }, 1500); return; }
+          opts.onError(e); after();
+        });
     }
-    function schedule() { clearTimeout(timer); if (!stopped) timer = setTimeout(tick, everyMs); }
+    function after() {
+      if (again) { var f = againStarts; again = false; againStarts = false; clearTimeout(timer); tick(f); return; }
+      schedule();
+    }
+    function schedule() { clearTimeout(timer); if (!stopped) timer = setTimeout(function () { tick(); }, everyMs); }
     document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { clearTimeout(timer); tick(); } });
     tick();   // the first read, right away
-    return { now: function () { clearTimeout(timer); tick(); }, stop: function () { stopped = true; clearTimeout(timer); }, restart: function () { stopped = false; clearTimeout(timer); tick(); } };
+    return { now: function (forceStarts) { clearTimeout(timer); tick(forceStarts); }, stop: function () { stopped = true; clearTimeout(timer); }, restart: function () { stopped = false; clearTimeout(timer); tick(); } };
   }
   root.HelmSync = { create: create, _cutoffSerial: cutoffSerial };
 })(this);

@@ -1,0 +1,333 @@
+/* writer.js: saving (milestone 2). Every change a wheel makes arrives here through sheetdb's onWrite,
+   is turned into the few sheet cells and rows it really changes (plan.js), checked against the sheet,
+   and written. Also keeps Jensen's hour bank (Daily F) up to date.
+
+   What is saved now: Time Log rows, water and PTO on Daily, the hour bank's daily ending value
+   (Daily F), and the settings editors (Settings B12 to B18, B21, B22). Not yet: napkin ticks
+   (milestone 3), Haley's shifts and shift types (milestone 4).
+
+   Safety rules:
+   - one save at a time (a queue); taps that land together are saved together
+   - before changing or deleting a row, re-read it and check it still holds what the wheel thinks;
+     if not, nothing is written, the sheet is re-read and the person is asked to try again
+   - new rows are added one per call, after the last row of the tab (never over a row)
+   - a read of the sheet that overlaps a save is thrown away and done again (sync.js asks gen() / idle())
+   - only rows the wheel itself was showing are ever changed or deleted */
+(function (root) {
+  "use strict";
+  var T = root.HelmTranslate, P = root.HelmPlan;
+  var DEBOUNCE_MS = 40;
+
+  function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
+  function err(msg, extra) { var e = new Error(msg); Object.keys(extra || {}).forEach(function (k) { e[k] = extra[k]; }); return e; }
+  // what the wheel's "Could not save: ..." message says
+  function plain(e) {
+    if (e && e.code === 401) return err("Google sign-in ran out (it lasts about an hour). Tap Reconnect at the top, then do it again", { code: 401 });
+    if (e && e.code === 403) return err("this Google account can't change the sheet", { code: 403 });
+    if (e && !e.conflict && !e.code && /fetch|network/i.test(e.message || "")) return err("no connection to Google. Nothing was saved; try again when you're online");
+    return e;
+  }
+  var CONFLICT = "the sheet changed on another device or by hand. It has been read again; please try that once more";
+
+  function create(o) {
+    // o: { api, db, base: {j, h} (db paths of each wheel), canEdit(w), people() -> {j, h}, refresh(forceStarts), toast(w, msg) }
+    var sheets = root.HelmSheets.make(o.api);
+    var snap = null;                 // the rows from the last read (sync.js), with their sheet row numbers
+    var older = { loaded: false, loading: null, daily: [], cut: null };   // Daily rows older than the 8-day read (for the hour bank)
+    var gen = 0, running = false, chain = Promise.resolve();
+    var batch = null, batchTimer = null;
+    var told = {};
+
+    /* ---------- the copy of the sheet's rows ---------- */
+    function tabRows(tab) { return tab === "Time Log" ? snap.logs.timeRows : tab === "Daily" ? snap.logs.dailyRows : null; }
+    // older Daily rows that the regular read doesn't already cover (it reads from its first row down)
+    function olderOnly() {
+      var first = snap.logs.dailyRows.reduce(function (m, c) { return Math.min(m, c._row); }, Infinity);
+      return older.daily.filter(function (c) { return c._row < first; });
+    }
+    function allDaily() { return snap.logs.dailyRows.concat(olderOnly()); }
+    function afterDelete(tab, r) {
+      var lists = tab === "Daily" ? [snap.logs.dailyRows, older.daily] : [tabRows(tab)];
+      lists.forEach(function (list) {
+        for (var i = list.length - 1; i >= 0; i--) { if (list[i]._row === r) list.splice(i, 1); else if (list[i]._row > r) list[i]._row--; }
+      });
+    }
+    function rowsAt(tab, r) {
+      var lists = tab === "Daily" ? [snap.logs.dailyRows, older.daily] : [tabRows(tab)], out = [];
+      lists.forEach(function (list) { list.forEach(function (c) { if (c._row === r) out.push(c); }); });
+      return out;
+    }
+
+    /* ---------- the hour bank ---------- */
+    function b27Key() { var v = snap && snap.settings[26]; return typeof v === "number" ? T.serialToKey(v) : null; }
+    function storedEnds() {
+      var out = {}, jn = (o.people().j || "").trim();
+      // older rows first, so the rows of the regular read win
+      olderOnly().concat(snap.logs.dailyRows).forEach(function (c) {
+        if (typeof c[0] === "number" && String(c[1] || "").trim() === jn && typeof c[5] === "number") out[T.serialToKey(c[0])] = c[5];
+      });
+      return out;
+    }
+    // what the J engine gets: bank start = the first day of the 8-day read (or B27 if later), base = the stored end of the day before
+    function bankForEngine() {
+      var b27 = b27Key(); if (!b27) return null;
+      var first = T.serialToKey(snap.cut), start = b27 > first ? b27 : first;
+      if (start === b27) return { start: start, base: 0 };
+      var e = storedEnds()[P.prevKey(start)];
+      return typeof e === "number" ? { start: start, base: e } : null;   // not known yet: the full Daily read is still on its way
+    }
+    function loadOlder() {
+      if (older.loaded) return Promise.resolve();
+      if (older.loading) return older.loading;
+      var cut = snap.cut;
+      older.loading = sheets.batchGet([sheets.q("Daily", "A2:F")]).then(function (v) {
+        older.daily = v[0].map(function (r, i) { var c = r.slice(); c._row = i + 2; return c; }).filter(function (c) { return typeof c[0] === "number" && c[0] < cut; });
+        older.loaded = true; older.loading = null; older.cut = cut;
+      }, function (e) { older.loading = null; throw e; });
+      return older.loading;
+    }
+    function jDays() {
+      var pre = o.base.j + "/days/", out = {};
+      Object.keys(o.db._docs).forEach(function (p) { if (p.indexOf(pre) === 0) out[p.slice(pre.length)] = clone(o.db._docs[p]); });
+      return out;
+    }
+    // Time Log rows from a day older than the regular read, for days the bank never got an end for
+    function olderDays(fromKey) {
+      return sheets.batchGet([sheets.q("Time Log", "A2:A")]).then(function (v) {
+        var s = T.keyToSerial(fromKey), first = -1;
+        for (var i = 0; i < v[0].length; i++) { var x = v[0][i] && v[0][i][0]; if (typeof x === "number" && x >= s) { first = i + 2; break; } }
+        if (first < 0) return {};
+        return sheets.batchGet([sheets.q("Time Log", "A" + first + ":Q")]).then(function (w) {
+          var rows = w[0].map(function (r) { return r.slice(); });
+          return T.fromSheet({ person: o.people().j, wheel: "j", timeRows: rows, dailyRows: allDaily(), napkinRows: [], shiftRows: [], shiftTypes: [], settings: snap.settings }).days;
+        });
+      });
+    }
+    // writes every finished day's ending balance that is missing or no longer adds up
+    // a quick look, with no reading or writing: is any finished day's end missing or wrong?
+    function bankNeedsWork() {
+      var b27 = b27Key(), otWeek = snap.settings[17], now = Date.now(), today = T.dayKey(now);
+      if (!b27 || typeof otWeek !== "number" || b27 >= today || !older.loaded) return false;
+      var ends = storedEnds(), first = T.serialToKey(snap.cut);
+      for (var k = b27, g = 0; k < today && g < 4000; k = P.nextKey(k), g++) if (typeof ends[k] !== "number") return true;
+      var from = first < b27 ? b27 : first, base = from === b27 ? 0 : ends[P.prevKey(from)];
+      return P.bankEnds({ start: b27, from: from, base: base, today: today, days: jDays(), otWeek: otWeek, now: now })
+        .some(function (x) { return !(Math.abs(ends[x.key] - x.end) < 5e-5); });
+    }
+    // daysNow: Jensen's day records as they are about to be saved (by default, what the wheel holds)
+    function bankUpkeep(daysNow) {
+      if (!snap || !o.canEdit("j")) return Promise.resolve();
+      var b27 = b27Key(), otWeek = snap.settings[17];
+      if (!b27 || typeof otWeek !== "number") return Promise.resolve();
+      var now = Date.now(), today = T.dayKey(now);
+      if (b27 >= today) return Promise.resolve();
+      return loadOlder().then(function () {
+        var ends = storedEnds(), first = T.serialToKey(snap.cut);
+        var missing = null;
+        for (var k = b27, g = 0; k < today && g < 4000; k = P.nextKey(k), g++) if (typeof ends[k] !== "number") { missing = k; break; }
+        var from = first < b27 ? b27 : first;
+        if (missing && missing < from) from = missing;
+        var base = from === b27 ? 0 : ends[P.prevKey(from)];
+        if (from !== b27 && typeof base !== "number") return;   // can't happen: `from` is the first day without an end
+        var need = from < first ? olderDays(from) : Promise.resolve({});
+        return need.then(function (old) {
+          var days = Object.assign({}, old, daysNow || jDays());
+          var list = P.bankEnds({ start: b27, from: from, base: base, today: today, days: days, otWeek: otWeek, now: now });
+          var todo = list.filter(function (x) { return !(typeof ends[x.key] === "number" && Math.abs(ends[x.key] - x.end) < 5e-5); });
+          if (!todo.length) return;
+          return writeBank(todo);
+        });
+      });
+    }
+    function writeBank(todo) {
+      var jn = o.people().j, rows = allDaily(), checks = [], updates = [], appends = [];
+      todo.forEach(function (x) {
+        var s = T.keyToSerial(x.key);
+        var r = rows.filter(function (c) { return typeof c[0] === "number" && Math.abs(c[0] - s) < 1e-6 && String(c[1] || "").trim() === jn; })[0];
+        if (r) { checks.push({ tab: "Daily", row: r._row, expect: r }); updates.push({ tab: "Daily", row: r._row, cols: { 5: x.end } }); }
+        else appends.push({ tab: "Daily", cells: [s, jn, "", "", null, x.end] });
+      });
+      return verify(checks).then(function () { return apply(updates, appends, []); });
+    }
+
+    /* ---------- checking and writing ---------- */
+    var LAST = { "Time Log": "Q", "Daily": "F" };
+    // re-read each row about to change and make sure it still holds what we think (every column the app writes)
+    function verify(checks) {
+      if (!checks.length) return Promise.resolve();
+      return sheets.batchGet(checks.map(function (c) { return sheets.q(c.tab, "A" + c.row + ":" + LAST[c.tab] + c.row); })).then(function (v) {
+        checks.forEach(function (c, i) {
+          var got = v[i][0] || [], n = c.tab === "Time Log" ? 17 : 6;
+          for (var j = 0; j < n; j++) {
+            if (c.tab === "Time Log" && P.FORMULA_COLS[j]) continue;
+            if (c.tab === "Daily" && j === 4) continue;
+            if (!P.sameCell(got[j], c.expect[j])) throw err(CONFLICT, { conflict: true });
+          }
+        });
+      });
+    }
+    function apply(updates, appends, deletes) {
+      var data = [];
+      updates.forEach(function (u) {
+        Object.keys(u.cols).forEach(function (ci) {
+          if (u.tab === "Time Log" && P.FORMULA_COLS[ci]) throw err("refusing to write a formula column");
+          if (u.tab === "Daily" && +ci === 4) throw err("refusing to write a formula column");
+          data.push({ range: sheets.q(u.tab, P.colLetter(+ci) + u.row), values: [[u.cols[ci]]] });
+        });
+      });
+      return sheets.batchUpdate(data).then(function () {
+        updates.forEach(function (u) { rowsAt(u.tab, u.row).forEach(function (r) { Object.keys(u.cols).forEach(function (ci) { r[ci] = u.cols[ci]; }); }); });
+        // new rows, one at a time, each straight after the last row
+        return appends.reduce(function (p, a) {
+          return p.then(function () {
+            return sheets.appendRow(a.tab, LAST[a.tab], a.cells).then(function (r) { var c = a.cells.slice(); c._row = r; tabRows(a.tab).push(c); });
+          });
+        }, Promise.resolve());
+      }).then(function () {
+        var byTab = {};
+        deletes.forEach(function (d) { (byTab[d.tab] = byTab[d.tab] || []).push(d.row); });
+        return Object.keys(byTab).reduce(function (p, tab) {
+          return p.then(function () {
+            return sheets.deleteRows(tab, byTab[tab]).then(function () { byTab[tab].slice().sort(function (a, b) { return b - a; }).forEach(function (r) { afterDelete(tab, r); }); });
+          });
+        }, Promise.resolve());
+      });
+    }
+    // runs one save at a time; a read of the sheet that overlaps it is thrown away (see gen / idle)
+    // the next save starts only after the page has taken in the last one (sheetdb stores a saved record a
+    // moment after its save is confirmed), so it always works from what was really saved
+    function settled() { return new Promise(function (r) { setTimeout(r, 0); }); }
+    function run(job) {
+      var p = chain.then(function () { running = true; gen++; return job(); });
+      chain = p.then(settled, settled).then(function () { running = false; gen++; });
+      return p;
+    }
+
+    /* ---------- day records ---------- */
+    function sameExcept(a, b, skip) {
+      function strip(d) { var c = clone(d || {}); ["updatedAt", "date"].concat(skip).forEach(function (k) { delete c[k]; }); return JSON.stringify(c); }
+      return strip(a) === strip(b);
+    }
+    function napkinOf(d) { return JSON.stringify([(d && d.chk) || {}, (d && d.rooms) || {}]); }
+    function flushDays(w, items) {
+      var person = o.people()[w], isH = w === "h", isJ = w === "j", pre = o.base[w] + "/days/";
+      var oldDays = {};
+      Object.keys(o.db._docs).forEach(function (p) { if (p.indexOf(pre) === 0) oldDays[p.slice(pre.length)] = clone(o.db._docs[p]); });
+      var newDays = clone(oldDays), keys = [], notYet = {};
+      items.forEach(function (it) {
+        var k = it.path.slice(pre.length);
+        if (keys.indexOf(k) < 0) keys.push(k);
+        if (it.data == null) delete newDays[k]; else newDays[k] = clone(it.data);
+      });
+      keys.forEach(function (k) {
+        var a = oldDays[k], b = newDays[k];
+        if (napkinOf(a) !== napkinOf(b)) notYet.napkin = true;
+        if (isH && ((a && a.shift) == null ? null : a.shift) !== ((b && b.shift) == null ? null : b.shift)) notYet.shift = true;
+      });
+      var drives = isH ? T.driveWindows(person, snap.logs.shiftRows, snap.types) : {};
+      var tp = P.planTime(person, isH, oldDays, newDays, snap.logs.timeRows, drives);
+      if (tp.missing) return Promise.reject(err(CONFLICT, { conflict: true }));
+      var dp = P.planDaily(person, isJ, keys, oldDays, newDays, snap.logs.dailyRows);
+      var checks = [], updates = [], appends = [], deletes = [];
+      tp.updates.forEach(function (u) { checks.push({ tab: "Time Log", row: u.row, expect: u.expect }); updates.push({ tab: "Time Log", row: u.row, cols: u.cols }); });
+      tp.deletes.forEach(function (d) { checks.push({ tab: "Time Log", row: d.row, expect: d.expect }); deletes.push({ tab: "Time Log", row: d.row }); });
+      tp.appends.forEach(function (c) { appends.push({ tab: "Time Log", cells: c }); });
+      dp.updates.forEach(function (u) { checks.push({ tab: "Daily", row: u.row, expect: u.expect }); updates.push({ tab: "Daily", row: u.row, cols: u.cols }); });
+      dp.deletes.forEach(function (d) { checks.push({ tab: "Daily", row: d.row, expect: d.expect }); deletes.push({ tab: "Daily", row: d.row }); });
+      dp.appends.forEach(function (c) { appends.push({ tab: "Daily", cells: c }); });
+      var wrote = updates.length + appends.length + deletes.length;
+      return verify(checks).then(function () { return apply(updates, appends, deletes); }).then(function () {
+        return { wrote: wrote, notYet: notYet, days: newDays };
+      });
+    }
+    function flush() {
+      var b = batch; batch = null; batchTimer = null;
+      run(function () {
+        if (!snap) throw err("the sheet hasn't been read yet");
+        var res = { j: null, h: null };
+        return ["j", "h"].reduce(function (p, w) {
+          return p.then(function () { if (b[w].length) return flushDays(w, b[w]).then(function (r) { res[w] = r; }); });
+        }, Promise.resolve()).then(function () {
+          // the hour bank follows every change to Jensen's days
+          if (res.j) return bankUpkeep(res.j.days).then(function () { return res; }, function () { return res; });
+          return res;
+        }).then(function (res) {
+          b.j.concat(b.h).forEach(function (it) { it.ok(); });
+          return res;
+        });
+      }).then(function (res) {
+        ["j", "h"].forEach(function (w) {
+          var r = res[w]; if (!r) return;
+          if (r.notYet.napkin && !told.napkin) { told.napkin = true; o.toast(w, "Napkin ticks start saving in the next update (milestone 3), so this tick won't stay yet."); }
+          if (r.notYet.shift && !told.shift) { told.shift = true; o.toast(w, "Shifts start saving in a later update (milestone 4), so this shift won't stay yet."); }
+        });
+        o.refresh(false);
+      }, function (e) {
+        e = plain(e);
+        b.j.concat(b.h).forEach(function (it) { it.fail(e); });
+        if (e && e.conflict) older.loaded = false;
+        o.refresh(true);
+      });
+    }
+    function queueDay(w, path, data) {
+      return new Promise(function (ok, fail) {
+        if (!batch) batch = { j: [], h: [] };
+        batch[w].push({ path: path, data: data, ok: ok, fail: fail });
+        clearTimeout(batchTimer); batchTimer = setTimeout(flush, DEBOUNCE_MS);
+      });
+    }
+
+    /* ---------- settings ---------- */
+    function saveConfig(w, path, data) {
+      return run(function () {
+        if (!snap) throw err("the sheet hasn't been read yet");
+        var old = o.db._docs[path] || null;
+        var plan = P.planConfig(w, old, data);
+        if (w === "h" && old && JSON.stringify(old.slots || []) !== JSON.stringify(data.slots || []) && !told.slots) {
+          told.slots = true; o.toast(w, "Shift types start saving in a later update (milestone 4).");
+        }
+        if (!plan.length) return;
+        // the cells must still hold what the wheel showed
+        return sheets.batchGet(plan.map(function (p) { return sheets.q("Settings", p.cell); })).then(function (v) {
+          plan.forEach(function (p, i) { var got = v[i][0] && v[i][0][0]; if (!P.sameCell(got, snap.settings[p.row - 1])) throw err(CONFLICT, { conflict: true }); });
+          return sheets.batchUpdate(plan.map(function (p) { return { range: sheets.q("Settings", p.cell), values: [[p.value]] }; }));
+        }).then(function () { plan.forEach(function (p) { snap.settings[p.row - 1] = p.value; }); });
+      }).then(function () { o.refresh(false); }, function (e) { o.refresh(true); throw plain(e); });
+    }
+
+    /* ---------- the way in, from sheetdb ---------- */
+    function onWrite(path, data) {
+      var w = path.indexOf(o.base.j + "/") === 0 ? "j" : path.indexOf(o.base.h + "/") === 0 ? "h" : null;
+      if (!w || !o.canEdit(w)) return root.SheetDb.IGNORE;                  // the napkin (milestone 3), meta, the other person's wheel
+      var rest = path.slice(o.base[w].length + 1);
+      if (/^days\/\d{4}-\d{2}-\d{2}$/.test(rest)) return queueDay(w, path, data);
+      if (rest === "config/main" && data) return saveConfig(w, path, data);
+      return root.SheetDb.IGNORE;
+    }
+
+    return {
+      onWrite: onWrite,
+      // called by sync.js with every fresh read; returns where Jensen's hour bank stands for the engine
+      ingest: function (raw) {
+        snap = raw;
+        // after midnight the 8 days move on: the day that drops out of them must come from the full Daily read
+        if (older.loaded && older.cut !== raw.cut) older.loaded = false;
+        var b = bankForEngine();
+        setTimeout(function () {
+          if (!b27Key()) return;
+          // the bank needs the day before the 8 days, which only the full Daily read has (once per day)
+          if (!older.loaded) { loadOlder().then(function () { o.refresh(false); }, function () {}); return; }
+          if (o.canEdit("j") && bankNeedsWork()) run(function () { return bankUpkeep(); }).then(function () { o.refresh(false); }, function (e) {
+            if (e && e.conflict) older.loaded = false;
+            if (!told.bank) { told.bank = true; o.toast("j", "Couldn't update the hour bank (" + e.message + "). It will try again."); }
+          });
+        }, 0);
+        return b;
+      },
+      gen: function () { return gen; },
+      idle: function () { return !running && !batch; },
+      _snap: function () { return snap; }
+    };
+  }
+  root.HelmWriter = { create: create };
+})(this);

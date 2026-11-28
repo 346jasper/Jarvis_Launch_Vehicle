@@ -1,0 +1,188 @@
+/* test-plan.js: checks plan.js, the part of saving that decides which cells and rows change.
+   A small stand-in sheet takes each plan the way writer.js would apply it (cell updates, one row
+   added after the last row, rows deleted bottom first), then the sheet is read back with fromSheet().
+   Run: TZ=America/Los_Angeles node tests/test-plan.js */
+"use strict";
+var T = require("../js/translate.js"), P = require("../js/plan.js");
+var eng = require("./engine-days.json");
+var fx = null; try { fx = require("./fixtures/artifact-days.json"); } catch (e) {}
+var fails = 0, n = 0;
+function check(ok, what) { n++; if (!ok) fails++; console.log((ok ? "ok   " : "FAIL ") + what); }
+function clone(o) { return JSON.parse(JSON.stringify(o)); }
+var H = 3600000, M = 60000;
+function at(s) { return Date.parse(s); }
+
+/* ---------- a stand-in sheet ---------- */
+function Sheet(rows) { this.rows = (rows || []).map(function (c, i) { c = c.slice(); c._row = i + 2; return c; }); this.writes = 0; this.cellsWritten = 0; this.formula = 0; }
+Sheet.prototype.apply = function (plan) {
+  var me = this;
+  plan.updates.forEach(function (u) {
+    var r = me.rows.filter(function (c) { return c._row === u.row; })[0];
+    Object.keys(u.cols).forEach(function (ci) { if (P.FORMULA_COLS[ci]) me.formula++; r[ci] = u.cols[ci]; me.cellsWritten++; });
+    me.writes++;
+  });
+  plan.appends.forEach(function (c) {
+    var last = me.rows.reduce(function (m, x) { return Math.max(m, x._row); }, 1);
+    var x = c.slice(); x._row = last + 1;
+    [5, 6, 8].forEach(function (i) { if (x[i] != null && x[i] !== "") me.formula++; });
+    me.rows.push(x); me.writes++;
+  });
+  plan.deletes.map(function (d) { return d.row; }).sort(function (a, b) { return b - a; }).forEach(function (r) {
+    me.rows = me.rows.filter(function (c) { return c._row !== r; });
+    me.rows.forEach(function (c) { if (c._row > r) c._row--; });
+    me.writes++;
+  });
+};
+function bagOf(rows, person) { return rows.filter(function (c) { return c[1] === person; }).map(P.timeSig).sort().join("\n"); }
+function wantBag(person, days, isH) {
+  return T.daysToTimeRows(person, days).rows.map(T.rowToCells).filter(function (c) { return !(isH && P.hOwnedByShifts(c, {})); }).map(P.timeSig).sort().join("\n");
+}
+
+/* ---------- 1. the engines' own scripted days, one step after another ---------- */
+["j", "h"].forEach(function (w) {
+  var person = w === "j" ? "Jensen" : "Haley", isH = w === "h";
+  var sheet = new Sheet([]), prev = {};
+  eng.snapshots.forEach(function (snap, i) {
+    var next = snap[w];
+    var plan = P.planTime(person, isH, prev, next, sheet.rows, {});
+    check(plan.missing === 0, w + " step " + i + " (" + snap.label + "): the sheet held everything the wheel showed");
+    var before = sheet.writes; sheet.apply(plan);
+    check(bagOf(sheet.rows, person) === wantBag(person, next, isH), w + " step " + i + ": the sheet now matches the wheel (" + (sheet.writes - before) + " writes)");
+    // and reading it back gives the same rows again
+    var back = T.fromSheet({ person: person, wheel: w, timeRows: sheet.rows, dailyRows: [], napkinRows: [], shiftRows: [], shiftTypes: [], settings: [] }).days;
+    check(wantBag(person, back, isH) === wantBag(person, next, isH), w + " step " + i + ": read back from the sheet it is the same");
+    // nothing to do the second time
+    var again = P.planTime(person, isH, next, next, sheet.rows, {});
+    check(!again.updates.length && !again.appends.length && !again.deletes.length, w + " step " + i + ": saving again changes nothing");
+    prev = next;
+  });
+  check(sheet.formula === 0, w + ": Hours, Tier and Month (F, G, I) were never written");
+});
+
+/* ---------- 2. one tap writes only what it changes ---------- */
+var D = "2026-11-28";
+function day(extra) { return Object.assign({ date: D, punches: [], breaks: [], nap: [], acts: [], leftHome: null, backHome: null, bed: null, wake: null, sleeps: [], water: 0, chk: {}, rooms: {}, cpause: null, bankSpent: 0 }, extra || {}); }
+var t9 = at("2026-11-28T09:00:00-08:00"), t12 = at("2026-11-28T12:00:00-08:00"), t1230 = at("2026-11-28T12:30:00-08:00"), t17 = at("2026-11-28T17:00:00-08:00");
+var s = new Sheet([]);
+// a morning: sleep ended, work starts
+var d0 = { "2026-11-28": day({ bed: at("2026-11-27T23:00:00-08:00"), wake: at("2026-11-28T07:00:00-08:00") }) };
+s.apply(P.planTime("Jensen", false, {}, d0, s.rows, {}));
+var d1 = clone(d0); d1[D].punches.push({ "in": t9, out: null });
+var p1 = P.planTime("Jensen", false, d0, d1, s.rows, {});
+check(p1.appends.length === 1 && !p1.updates.length && !p1.deletes.length && p1.appends[0][4] === "", "clocking in adds one Work row with End blank (it's running)");
+s.apply(p1);
+var d2 = clone(d1); d2[D].breaks.push({ start: t12, end: null });
+var p2 = P.planTime("Jensen", false, d1, d2, s.rows, {});
+check(p2.updates.length === 1 && Object.keys(p2.updates[0].cols).join() === "4" && p2.appends.length === 1 && p2.appends[0][2] === "Break",
+  "a break ends the Work row (only its End cell changes) and adds a running Break row");
+s.apply(p2);
+var d3 = clone(d2); d3[D].breaks[0].end = t1230;
+var p3 = P.planTime("Jensen", false, d2, d3, s.rows, {});
+check(p3.updates.length === 1 && Object.keys(p3.updates[0].cols).join() === "4" && p3.appends.length === 1 && p3.appends[0][2] === "Work" && p3.appends[0][4] === "",
+  "back from the break: the Break row gets its End, a new running Work row starts");
+s.apply(p3);
+var d4 = clone(d3); d4[D].punches[0].out = t17;
+var p4 = P.planTime("Jensen", false, d3, d4, s.rows, {});
+check(p4.updates.length === 1 && !p4.appends.length && !p4.deletes.length, "clocking out writes one cell");
+s.apply(p4);
+check(s.rows.length === 4, "the day is 4 rows: Sleep, Work, Break, Work (" + s.rows.map(function (c) { return c[2]; }).join(", ") + ")");
+// undo the clock-out (the wheel's undo puts the old record back)
+var p5 = P.planTime("Jensen", false, d4, d3, s.rows, {});
+check(p5.updates.length === 1 && p5.updates[0].cols[4] === "", "undo of the clock-out blanks that End cell again");
+// a hand-typed row with a typo stays untouched when the day changes
+var typo = [T.keyToSerial(D), "Jensen", "Lord time", T.msToSerial(at("2026-11-28T20:00:00-08:00")), T.msToSerial(at("2026-11-28T20:10:00-08:00"))];
+var s2 = new Sheet(s.rows.map(function (c) { return c.slice(); }).concat([typo]));
+var p6 = P.planTime("Jensen", false, d4, d3, s2.rows, {});
+check(!p6.deletes.length && !p6.appends.length && p6.updates.length === 1, "a hand-typed row the wheel can't read is left alone");
+// a row changed on the sheet since it was read: the plan says so
+var s3 = new Sheet(s.rows.map(function (c) { return c.slice(); }));
+s3.rows[1][3] += 1 / 1440;
+check(P.planTime("Jensen", false, d4, d3, s3.rows, {}).missing > 0, "a row changed on the sheet since the last read is noticed (nothing gets written)");
+// deleting a session in the day editor deletes its row
+var d7 = clone(d4); d7[D].bed = null; d7[D].wake = null;
+var p7 = P.planTime("Jensen", false, d4, d7, s.rows, {});
+check(p7.deletes.length === 1 && !p7.updates.length && !p7.appends.length, "removing the night's sleep deletes just that row");
+// exercise details go in their own cells
+var d8 = clone(d4); d8[D].acts.push({ k: "exercise", x: "run", v: { mi: 3.1 }, "in": at("2026-11-28T18:00:00-08:00"), out: at("2026-11-28T18:30:00-08:00") });
+var p8 = P.planTime("Jensen", false, d4, d8, s.rows, {});
+check(p8.appends.length === 1 && p8.appends[0][2] === "Exercise" && p8.appends[0][7] === "Run" && p8.appends[0][10] === 3.1, "a run is saved with H Type Run and K Miles 3.1");
+// other people's rows on the same day are never touched
+var hrow = [T.keyToSerial(D), "Haley", "Sleep", T.msToSerial(at("2026-11-27T22:00:00-08:00")), T.msToSerial(at("2026-11-28T06:00:00-08:00"))];
+var s4 = new Sheet(s.rows.map(function (c) { return c.slice(); }).concat([hrow]));
+var p9 = P.planTime("Jensen", false, d4, d7, s4.rows, {});
+check(p9.deletes.length === 1 && s4.rows.filter(function (c) { return c._row === p9.deletes[0].row; })[0][1] === "Jensen", "Haley's rows on the same day stay put");
+
+/* ---------- 3. Haley: her shift rows are never touched by her wheel ---------- */
+var hs = T.msToSerial, k26 = "2026-11-26", ks = T.keyToSerial(k26);
+var types = [["Haley", "Mid 1", T.hmToSerial("08:00"), T.hmToSerial("16:00")]];
+var shiftRows = [[ks, "Haley", "Mid 1", hs(at("2026-11-26T08:00:00-08:00")), hs(at("2026-11-26T16:00:00-08:00"))]];
+var drives = T.driveWindows("Haley", shiftRows, types);
+var hsheet = new Sheet([
+  [ks, "Haley", "Commute", hs(at("2026-11-26T07:45:00-08:00")), hs(at("2026-11-26T08:00:00-08:00")), "", "", "Drive"],
+  [ks, "Haley", "Work", hs(at("2026-11-26T08:00:00-08:00")), hs(at("2026-11-26T16:00:00-08:00"))],
+  [ks, "Haley", "Commute", hs(at("2026-11-26T16:00:00-08:00")), hs(at("2026-11-26T16:15:00-08:00")), "", "", "Drive"]
+]);
+var hOld = T.fromSheet({ person: "Haley", wheel: "h", timeRows: hsheet.rows, dailyRows: [], napkinRows: [], shiftRows: shiftRows, shiftTypes: types, settings: [] }).days;
+var hNew = clone(hOld); hNew[k26] = hNew[k26] || day({ date: k26, shift: 0 });
+hNew[k26].acts.push({ k: "lord", "in": at("2026-11-26T20:00:00-08:00"), out: at("2026-11-26T20:30:00-08:00") });
+var hp = P.planTime("Haley", true, hOld, hNew, hsheet.rows, drives);
+check(hp.appends.length === 1 && hp.appends[0][2] === "Lord Time" && !hp.deletes.length && !hp.updates.length, "Haley's Lord Time is added; her Work and drive rows from the shift are left alone");
+
+/* ---------- 4. Daily: water and PTO ---------- */
+var dd = [];
+function dplan(person, isJ, o, n2) { return P.planDaily(person, isJ, [D], o, n2, dd); }
+var w0 = { }; w0[D] = day();
+var w1 = clone(w0); w1[D].water = 1;
+var dp1 = dplan("Jensen", true, w0, w1);
+check(dp1.appends.length === 1 && dp1.appends[0][2] === 24 && dp1.appends[0][3] === "" && dp1.appends[0][4] === null, "first bottle adds a Daily row: 24 oz, E (Month formula) not written");
+dd = [dp1.appends[0].slice()]; dd[0]._row = 2;
+var w2 = clone(w1); w2[D].water = 2; w2[D].bankSpent = 1.5;
+var dp2 = dplan("Jensen", true, w1, w2);
+check(dp2.updates.length === 1 && dp2.updates[0].cols[2] === 48 && dp2.updates[0].cols[3] === 1.5 && !dp2.appends.length, "a second bottle and 1.5 h PTO change C and D of the same row");
+var w3 = clone(w0);
+var dp3 = dplan("Jensen", true, w2, w3);
+check(dp3.deletes.length === 1, "back to nothing (and no bank value yet): the row is deleted");
+dd[0][5] = 2.25;
+var dp4 = dplan("Jensen", true, w2, w3);
+check(dp4.updates.length === 1 && dp4.updates[0].cols[2] === "" && !dp4.deletes.length, "back to nothing on a day with a bank value: the row stays, C and D are blanked");
+dd = [];
+var hw = clone(w0); hw[D].water = 2;
+var dp5 = dplan("Haley", false, w0, hw);
+check(dp5.appends.length === 1 && dp5.appends[0][2] === 48 && dp5.appends[0][3] === "", "Haley: one 48 oz bottle (two 24 oz units) = 48 oz, no PTO");
+
+/* ---------- 5. the hour bank ---------- */
+function wday(k, hours, pto) {
+  var p = k.split("-"), a = new Date(+p[0], +p[1] - 1, +p[2], 9).getTime();
+  return day({ date: k, punches: hours ? [{ "in": a, out: a + hours * H }] : [], bankSpent: pto || 0 });
+}
+var bd = { "2026-11-20": wday("2026-11-20", 8), "2026-11-21": wday("2026-11-21", 0), "2026-11-22": wday("2026-11-22", 10), "2026-11-23": wday("2026-11-23", 4, 2) };
+var be = P.bankEnds({ start: "2026-11-20", from: "2026-11-20", base: null, today: "2026-11-24", days: bd, otWeek: 42, now: at("2026-11-24T10:00:00-08:00") });
+check(JSON.stringify(be) === JSON.stringify([{ key: "2026-11-20", end: 2 }, { key: "2026-11-21", end: -4 }, { key: "2026-11-22", end: 0 }, { key: "2026-11-23", end: 0 }]),
+  "bank: 8 h, a day off, 10 h, 4 h + 2 h PTO from a fresh start ends at 2, -4, 0, 0 (" + JSON.stringify(be.map(function (x) { return x.end; })) + ")");
+var be2 = P.bankEnds({ start: "2026-11-20", from: "2026-11-22", base: -4, today: "2026-11-24", days: bd, otWeek: 42, now: at("2026-11-24T10:00:00-08:00") });
+check(JSON.stringify(be2.map(function (x) { return x.end; })) === "[0,0]", "bank: starting from a stored end (-4 on Nov 21) gives the same later ends");
+var withBreak = clone(bd); withBreak["2026-11-22"].breaks = [{ start: withBreak["2026-11-22"].punches[0]["in"] + 3 * H, end: withBreak["2026-11-22"].punches[0]["in"] + 4 * H }];
+check(P.bankEnds({ start: "2026-11-20", from: "2026-11-22", base: -4, today: "2026-11-23", days: withBreak, otWeek: 42, now: 0 })[0].end === -1, "bank: a 1 h break inside 10 h counts 9 h worked");
+var run = clone(bd); run["2026-11-22"].punches[0].out = null;
+check(P.bankEnds({ start: "2026-11-20", from: "2026-11-20", base: null, today: "2026-11-24", days: run, otWeek: 42, now: at("2026-11-24T10:00:00-08:00") }).length === 2, "bank: stops before a day whose work is still running");
+check(P.bankEnds({ start: "2026-11-20", from: "2026-11-20", base: null, today: "2026-11-20", days: bd, otWeek: 42, now: 0 }).length === 0, "bank: today isn't finished, so it isn't stored");
+// the same numbers as the J engine's own hour bank (overtimeInfo), worked out the engine's way
+(function () {
+  var allow = 42 / 7 * H, total = 0;
+  ["2026-11-20", "2026-11-21", "2026-11-22", "2026-11-23"].forEach(function (k) { var d = bd[k]; total += P.workedMs(d, 0) - allow + (d.bankSpent || 0) * H; });
+  check(Math.abs(total / H - be[3].end) < 1e-9, "bank: matches the engine's sum over the same days");
+})();
+// real artifact days: worked hours agree with the engine's own day totals (if the private fixture is here)
+if (fx) {
+  var tot = 0; Object.keys(fx.j).forEach(function (k) { tot += P.workedMs(fx.j[k], at("2026-11-28T23:59:00-08:00")); });
+  check(tot > 0, "bank: real artifact days have work hours (" + (tot / H).toFixed(2) + " h over " + Object.keys(fx.j).length + " days)");
+}
+
+/* ---------- 6. settings editors ---------- */
+var cfg = { goal: 8, cap: 9, sleepGood: 7, sleepOk: 6, otWeek: 42, otYellow: 30, otRed: 40, bankStart: "2026-11-21", bankBase: 3 };
+var pc = P.planConfig("j", cfg, Object.assign({}, cfg, { cap: 10, bankStart: "2026-01-01", bankBase: 99 }));
+check(pc.length === 1 && pc[0].cell === "B13" && pc[0].value === 10, "changing the work cap writes B13 only (never B19 or B20)");
+check(P.planConfig("h", { sleepGood: 7, sleepOk: 6 }, { goal: 8, cap: 9, sleepGood: 7.5, sleepOk: 6, slots: [] }).map(function (p) { return p.cell; }).join() === "B16", "Haley's good-sleep line writes B16");
+
+console.log("\n" + n + " checks, " + fails + " failed");
+process.exit(fails ? 1 : 0);

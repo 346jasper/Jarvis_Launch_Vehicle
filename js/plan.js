@@ -1,0 +1,194 @@
+/* plan.js: works out which sheet cells and rows a change needs. Pure functions, no network:
+   writer.js calls them with what the sheet held at the last read and what the wheel wants now,
+   then does the writes. Kept separate so the tests can check every plan without a browser.
+
+   A plan never touches the formula columns (Time Log F, G, I; Daily E) and only looks at the
+   dates a change actually affects, so a tap never rewrites rows it didn't change. */
+(function (root) {
+  "use strict";
+  var T = root.HelmTranslate || (typeof require !== "undefined" ? require("./translate.js") : null);
+  var H = 3600000, M = 60000;
+  var FORMULA_COLS = { 5: true, 6: true, 8: true };          // Time Log F Hours, G Tier, I Month
+  var TL_COLS = 17;                                           // A to Q
+
+  /* ---------- cell comparison ---------- */
+  function norm(v) {
+    if (v == null || v === "") return "";
+    if (typeof v === "number") return isFinite(v) ? Number(v.toFixed(8)).toString() : "";
+    return String(v).trim();
+  }
+  function sameCell(a, b) { return norm(a) === norm(b); }
+  // a Time Log row as one string: every column the app writes (A to E, H, J to Q)
+  function timeSig(cells) {
+    var out = [];
+    for (var i = 0; i < TL_COLS; i++) if (!FORMULA_COLS[i]) out.push(norm(cells[i]));
+    return out.join("|");
+  }
+  function colLetter(i) { return String.fromCharCode(65 + i); }
+
+  /* ---------- Time Log ---------- */
+  // rows the app must leave alone: Haley's Work and Break rows and her 15-minute drives are
+  // written from her shifts (milestone 4), so saving her wheel never adds or removes them
+  function hOwnedByShifts(cells, drives) {
+    var act = String(cells[2] || "").trim();
+    if (act === "Work" || act === "Break") return true;
+    if (act === "Commute" && String(cells[7] || "").trim() === "Drive" && typeof cells[3] === "number" && typeof cells[4] === "number") {
+      return !!drives[T.serialToMs(cells[3]) + "-" + T.serialToMs(cells[4])];
+    }
+    return false;
+  }
+  // which rows the wheel's day records stand for, grouped by date (each a list of cell arrays)
+  function rowsByDate(person, isH, days, drives) {
+    var by = {};
+    T.daysToTimeRows(person, days).rows.forEach(function (r) {
+      var c = T.rowToCells(r);
+      if (isH && hOwnedByShifts(c, drives)) return;
+      (by[r.date] = by[r.date] || []).push(c);
+    });
+    return by;
+  }
+  function bag(list) { return (list || []).map(timeSig).sort().join("\n"); }
+
+  /* planTime: what to write to Time Log for one person when their day records go from oldDays to newDays.
+     sheetRows: the Time Log rows as last read (cell arrays with ._row), every person.
+     drives: Haley's shift drive windows ("startMs-endMs" -> true), from driveWindows().
+     Returns { updates: [{row, cols: {index: value}, expect}], appends: [cells], deletes: [{row, expect}], dates: [...] } */
+  function planTime(person, isH, oldDays, newDays, sheetRows, drives) {
+    drives = drives || {};
+    var oldBy = rowsByDate(person, isH, oldDays, drives), newBy = rowsByDate(person, isH, newDays, drives);
+    var dates = {};
+    Object.keys(oldBy).concat(Object.keys(newBy)).forEach(function (k) { if (bag(oldBy[k]) !== bag(newBy[k])) dates[k] = true; });
+    var plan = { updates: [], appends: [], deletes: [], dates: Object.keys(dates).sort(), missing: 0 };
+    plan.dates.forEach(function (k) {
+      var serial = T.keyToSerial(k);
+      // only the rows the wheel was showing for this date are its to change: a hand-typed row the wheel
+      // couldn't read (a typo in an activity name, say) is left alone
+      var left = {};
+      (oldBy[k] || []).forEach(function (c) { var s = timeSig(c); left[s] = (left[s] || 0) + 1; });
+      var have = sheetRows.filter(function (c) {
+        return typeof c[0] === "number" && Math.abs(c[0] - serial) < 1e-6 && String(c[1] || "").trim() === person && !(isH && hOwnedByShifts(c, drives));
+      }).map(function (c) { return { c: c, sig: timeSig(c), used: false }; }).filter(function (h) {
+        if (!left[h.sig]) return false;
+        left[h.sig]--; return true;
+      });
+      // what the wheel showed but the sheet no longer holds: the sheet changed since the last read
+      Object.keys(left).forEach(function (s) { plan.missing += left[s]; });
+      var want = (newBy[k] || []).map(function (c) { return { c: c, sig: timeSig(c), used: false }; });
+      // 1. rows that are already right stay as they are
+      want.forEach(function (w) { var h = have.filter(function (x) { return !x.used && x.sig === w.sig; })[0]; if (h) { h.used = true; w.used = true; } });
+      // 2. the same session changed (same activity and start, or the same activity in the same order): change only its cells
+      function pair(match) {
+        want.forEach(function (w) {
+          if (w.used) return;
+          var h = have.filter(function (x) { return !x.used && match(x.c, w.c); })[0];
+          if (!h) return;
+          h.used = true; w.used = true;
+          var cols = {};
+          for (var i = 0; i < TL_COLS; i++) if (!FORMULA_COLS[i] && !sameCell(h.c[i], w.c[i])) cols[i] = w.c[i] == null ? "" : w.c[i];
+          plan.updates.push({ row: h.c._row, cols: cols, expect: h.c });
+        });
+      }
+      pair(function (a, b) { return sameCell(a[2], b[2]) && sameCell(a[3], b[3]); });
+      pair(function (a, b) { return sameCell(a[2], b[2]); });
+      // 3. what is left over is added or deleted
+      want.forEach(function (w) { if (!w.used) plan.appends.push(w.c); });
+      have.forEach(function (h) { if (!h.used) plan.deletes.push({ row: h.c._row, expect: h.c }); });
+    });
+    plan.appends.sort(function (a, b) { return a[3] - b[3]; });
+    return plan;
+  }
+
+  /* ---------- Daily (water and PTO) ---------- */
+  // Daily columns: A Date, B Person, C Water (oz), D PTO used (h), E Month (formula), F Hour bank end (h)
+  function dailyWant(day, isJ) {
+    var oz = ((day && day.water) || 0) * 24, pto = isJ ? ((day && day.bankSpent) || 0) : 0;
+    return { c: oz > 0 ? oz : "", d: pto > 0 ? pto : "" };
+  }
+  function findDaily(rows, key, person) {
+    var s = T.keyToSerial(key);
+    return rows.filter(function (c) { return typeof c[0] === "number" && Math.abs(c[0] - s) < 1e-6 && String(c[1] || "").trim() === person; });
+  }
+  /* planDaily: for each day key that changed, the Daily cells to write.
+     Returns { updates: [{row, cols, expect}], appends: [cells A to F], deletes: [{row, expect}] } */
+  function planDaily(person, isJ, keys, oldDays, newDays, dailyRows) {
+    var plan = { updates: [], appends: [], deletes: [] };
+    keys.forEach(function (k) {
+      var was = dailyWant(oldDays[k], isJ), now = dailyWant(newDays[k], isJ);
+      var rows = findDaily(dailyRows, k, person), r = rows[0];
+      if (r) {
+        var cols = {};
+        if (!sameCell(r[2], now.c)) cols[2] = now.c;
+        if (isJ && !sameCell(r[3], now.d)) cols[3] = now.d;
+        if (!isJ && !sameCell(r[3], "")) cols[3] = "";   // Haley's rows never carry PTO
+        if (!Object.keys(cols).length) return;
+        var empty = now.c === "" && now.d === "" && norm(r[5]) === "";
+        if (empty) plan.deletes.push({ row: r._row, expect: r });
+        else plan.updates.push({ row: r._row, cols: cols, expect: r });
+      } else if (now.c !== "" || now.d !== "") {
+        if (was.c === now.c && was.d === now.d) return;
+        plan.appends.push([T.keyToSerial(k), person, now.c, now.d, null, ""]);
+      }
+    });
+    return plan;
+  }
+
+  /* ---------- the hour bank (Jensen) ---------- */
+  // hours worked in a day record, exactly as the J engine counts them (dayTotals: punches minus breaks)
+  function overlap(a1, b1, a2, b2) { return Math.max(0, Math.min(b1, b2) - Math.max(a1, a2)); }
+  function workedMs(day, now) {
+    var punches = (day && day.punches) || [], breaks = (day && day.breaks) || [];
+    var gross = 0, brk = 0;
+    punches.forEach(function (p) {
+      var pi = p["in"], po = p.out == null ? now : p.out;
+      gross += Math.max(0, po - pi);
+      breaks.forEach(function (b) { brk += overlap(pi, po, b.start, b.end == null ? now : b.end); });
+    });
+    return Math.max(0, gross - brk);
+  }
+  function running(day) {
+    return ((day && day.punches) || []).some(function (p) { return p.out == null; }) || ((day && day.breaks) || []).some(function (b) { return b.end == null; });
+  }
+  function nextKey(k) { var p = k.split("-"); return T.dayKey(new Date(+p[0], +p[1] - 1, +p[2] + 1).getTime()); }
+  function prevKey(k) { var p = k.split("-"); return T.dayKey(new Date(+p[0], +p[1] - 1, +p[2] - 1).getTime()); }
+  function round4(x) { return Math.round(x * 10000) / 10000; }
+
+  /* bankEnds: each finished day's ending balance from `from` up to the day before `today`.
+     A day's end = the previous day's end + hours worked + PTO - weekly line / 7. The day before the
+     fresh start (Settings B27) ends at 0. base: the stored end of the day before `from` (ignored when from is the fresh start).
+     Stops before a day whose work is still running (that day isn't finished yet).
+     Returns [{key, end}] in order. */
+  function bankEnds(opts) {
+    var allow = opts.otWeek / 7, out = [], k = opts.from < opts.start ? opts.start : opts.from;
+    var end = k === opts.start ? 0 : opts.base;
+    if (end == null || !isFinite(end)) return out;
+    var guard = 0;
+    while (k < opts.today && guard++ < 4000) {
+      var d = opts.days[k];
+      if (running(d)) break;
+      end = round4(end + workedMs(d, opts.now) / H + ((d && d.bankSpent) || 0) - allow);
+      out.push({ key: k, end: end });
+      k = nextKey(k);
+    }
+    return out;
+  }
+
+  /* ---------- Settings (the wheel's settings editors) ---------- */
+  // which Settings cell each config field lives in (B12 to B18, B21, B22; never B19 or B20)
+  var CFG_CELL = { j: { goal: 12, cap: 13, sleepGood: 14, sleepOk: 15, otWeek: 18, otYellow: 21, otRed: 22 }, h: { sleepGood: 16, sleepOk: 17 } };
+  function planConfig(w, oldCfg, newCfg) {
+    var out = [], map = CFG_CELL[w];
+    Object.keys(map).forEach(function (f) {
+      var v = newCfg[f];
+      if (typeof v !== "number" || !isFinite(v)) return;
+      if (oldCfg && sameCell(oldCfg[f], v)) return;
+      out.push({ cell: "B" + map[f], row: map[f], value: v, was: oldCfg ? oldCfg[f] : null });
+    });
+    return out;
+  }
+
+  var api = { planTime: planTime, planDaily: planDaily, planConfig: planConfig, bankEnds: bankEnds, workedMs: workedMs, running: running,
+    timeSig: timeSig, sameCell: sameCell, norm: norm, colLetter: colLetter, nextKey: nextKey, prevKey: prevKey, round4: round4,
+    hOwnedByShifts: hOwnedByShifts, CFG_CELL: CFG_CELL, FORMULA_COLS: FORMULA_COLS };
+  if (typeof module !== "undefined" && module.exports) module.exports = api;
+  else root.HelmPlan = api;
+})(this);
