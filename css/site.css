@@ -1,0 +1,11 @@
+/* site.css: the Launch Vehicle parts around the wheels (sign-in strip). Colors come from helm.css variables. */
+:root { --lv-btn: var(--in); --lv-btn-ink: #ffffff; }
+.lv-bar { display: flex; flex-direction: column; gap: 8px; order: 0; grid-column: 1 / -1; }
+.lv-status { color: var(--ink-2); font-size: 12px; min-height: 1em; }
+.lv-msg { font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; }
+.lv-msg.warn { border-color: var(--warn); }
+.lv-msg.bad { border-color: var(--over); color: var(--over); }
+.lv-signin { width: 100%; min-height: 48px; border: 0; border-radius: 8px; background: var(--lv-btn); color: var(--lv-btn-ink); font: 600 16px var(--font-ui); }
+/* until the sheet has been read, only the header and the sign-in strip show */
+#shell.lv-locked > .tabs, #shell.lv-locked > .dashtoggle, #shell.lv-locked > .app { display: none; }
+.settings input:disabled { opacity: .7; }

@@ -1,0 +1,5 @@
+# real day data stays out of this public repo (copy from the Jarvis folder; see CODEMAP.md)
+tests/fixtures/
+# made by tests/drive_engines.py on each run
+tests/engine-days.json
+__pycache__/

@@ -1,0 +1,92 @@
+/* sync.js: reads the sheet "2027 and Beyond" and fills the wheels' in-memory database (sheetdb.js).
+   Reads on open and every Settings B24 seconds. Each log tab is read only from the first row dated in
+   the last 8 days (today and the 7 days before), plus anything dated later (Haley's planned shifts,
+   tonight's sleep). Which row that is gets worked out from column A on open and every 10 minutes. */
+(function (root) {
+  "use strict";
+  var T = root.HelmTranslate;
+  var SHEET_ID = "1j2c9xh1gc3GYHBzaz-3km4DFmtxlvEnE0hdeNQev70s";
+  var BASE = "https://sheets.googleapis.com/v4/spreadsheets/" + SHEET_ID + "/values:batchGet";
+  var DAYS_BACK = 7;                // today and the 7 days before = the last 8 days
+  var START_ROWS_EVERY = 10 * 60000;
+  var LOGS = [                      // tab, last column, what the translator calls it
+    { tab: "Time Log", last: "Q", name: "timeRows" },
+    { tab: "Napkin Log", last: "P", name: "napkinRows" },
+    { tab: "Daily", last: "D", name: "dailyRows" },
+    { tab: "Shifts", last: "E", name: "shiftRows" }
+  ];
+  // the names each wheel writes to Time Log C; checked against the Activities tab on every read
+  var NEEDS = {
+    j: ["Sleep", "Exercise", "Lord Time", "Work", "Break", "Commute", "House check", "Schedule", "Budget", "Meal prep", "Logistics", "Create", "Future", "Peace Time"],
+    h: ["Sleep", "Plan Time", "Lord Time", "Exercise", "Work", "Commute", "House check", "Schedule", "Budget", "Meal prep", "Logistics", "Create", "Future"]
+  };
+
+  function q(tab, range) { return "'" + tab.replace(/'/g, "''") + "'!" + range; }
+  function batchGet(api, ranges) {
+    var url = BASE + "?" + ranges.map(function (r) { return "ranges=" + encodeURIComponent(r); }).join("&") +
+      "&valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER&majorDimension=ROWS";
+    return api(url).then(function (j) { return (j.valueRanges || []).map(function (vr) { return vr.values || []; }); });
+  }
+  function cutoffSerial(now) { var d = new Date(now); d.setDate(d.getDate() - DAYS_BACK); return T.keyToSerial(T.dayKey(d.getTime())); }
+
+  function create(opts) {
+    // opts: api, db, onData(info), onError(err)
+    var starts = null, startsAt = 0, busy = false, timer = null, everyMs = 45000, stopped = false;
+
+    function findStarts(now) {
+      return batchGet(opts.api, LOGS.map(function (L) { return q(L.tab, "A2:A"); })).then(function (cols) {
+        var cut = cutoffSerial(now);
+        starts = cols.map(function (col) {
+          for (var i = 0; i < col.length; i++) { var v = col[i] && col[i][0]; if (typeof v === "number" && v >= cut) return i + 2; }
+          return col.length + 2;   // nothing recent yet: start where the next row will go
+        });
+        startsAt = now;
+      });
+    }
+    function read() {
+      var now = Date.now();
+      var pre = !starts || now - startsAt > START_ROWS_EVERY ? findStarts(now) : Promise.resolve();
+      return pre.then(function () {
+        var ranges = ["Settings!B1:B27", "Activities!A2:B", q("Shift Types", "A2:D")].concat(LOGS.map(function (L, i) { return q(L.tab, "A" + starts[i] + ":" + L.last); }));
+        return batchGet(opts.api, ranges);
+      }).then(function (v) {
+        var settings = v[0].map(function (r) { return r[0]; }), acts = v[1], types = v[2], cut = cutoffSerial(now), logs = {};
+        LOGS.forEach(function (L, i) {
+          logs[L.name] = v[3 + i].map(function (r, j) { var c = r.slice(); c._row = starts[i] + j; return c; }).filter(function (c) { return typeof c[0] === "number" && c[0] >= cut; });
+        });
+        var people = { j: String(settings[7] || "").trim(), h: String(settings[8] || "").trim() };
+        var accounts = { j: String(settings[24] || "").trim().toLowerCase(), h: String(settings[25] || "").trim().toLowerCase() };
+        var out = { settings: settings, people: people, accounts: accounts, wheels: {}, problems: [], at: now,
+          refreshSec: Math.max(30, Math.min(60, typeof settings[23] === "number" ? settings[23] : 45)) };
+        if (String(settings[6] || "").trim() !== "Work") out.problems.push("Settings B7 says \"" + settings[6] + "\" but the wheels log work as \"Work\".");
+        ["j", "h"].forEach(function (w) {
+          var have = {}; acts.forEach(function (r) { if (String(r[1] || "").trim() === people[w]) have[String(r[0] || "").trim()] = true; });
+          var missing = NEEDS[w].filter(function (n) { return !have[n]; });
+          var res = T.fromSheet({ person: people[w], wheel: w, timeRows: logs.timeRows, dailyRows: logs.dailyRows, napkinRows: logs.napkinRows,
+            shiftRows: logs.shiftRows, shiftTypes: types, settings: settings });
+          if (missing.length) res.problems.unshift("Activities has no row for " + people[w] + ": " + missing.join(", ") + ".");
+          // the J engine starts its own hour bank when it has no start date; the sheet decides that (B19), so until B19 has a date, say "not yet"
+          if (w === "j" && !res.config.bankStart) res.config.bankStart = "9999-12-31";
+          out.wheels[w] = res;
+          var base = "household/main/profiles/" + w;
+          opts.db.put(base + "/meta/migrated", { at: 0, note: "history moves from the artifact in milestone 5" });
+          opts.db.put(base + "/config/main", res.config);
+          opts.db.putCollection(base + "/days", res.days);
+          opts.db.putCollection("household/main/napkin", res.napkin);   // the same shared rows for both wheels
+        });
+        return out;
+      });
+    }
+    function tick() {
+      if (stopped || busy) return;
+      busy = true;
+      read().then(function (info) { busy = false; everyMs = info.refreshSec * 1000; opts.onData(info); schedule(); },
+        function (e) { busy = false; opts.onError(e); schedule(); });
+    }
+    function schedule() { clearTimeout(timer); if (!stopped) timer = setTimeout(tick, everyMs); }
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible") { clearTimeout(timer); tick(); } });
+    tick();   // the first read, right away
+    return { now: function () { clearTimeout(timer); tick(); }, stop: function () { stopped = true; clearTimeout(timer); }, restart: function () { stopped = false; clearTimeout(timer); tick(); } };
+  }
+  root.HelmSync = { create: create, _cutoffSerial: cutoffSerial };
+})(this);

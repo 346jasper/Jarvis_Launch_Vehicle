@@ -1,0 +1,9 @@
+#!/bin/sh
+# Runs every check for the Helm port. Needs node, python3 with playwright, and Google Chrome.
+set -e
+cd "$(dirname "$0")/.."
+export TZ=America/Los_Angeles
+python3 tests/drive_engines.py
+node tests/test-translate.js
+node tests/make-render-pairs.js > /tmp/pairs.json && python3 tests/render_check.py /tmp/pairs.json
+node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/page_check.py
