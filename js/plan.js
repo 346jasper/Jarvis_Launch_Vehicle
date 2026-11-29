@@ -186,7 +186,45 @@
     return out;
   }
 
+  /* ---------- Napkin Log (milestone 3) ----------
+     One shared row per day: A Date, B to P the 15 tier-2 items (T.NAP_COLS order), each the tick time or blank.
+     Q Level and R Month are formulas in the header row and are never written. */
+  var NAP_LAST_COL = 15;                                      // P
+  function napOn(d, n) { var room = n.charAt(0) === "r" && n.length === 2; return !!(((d && (room ? d.rooms : d.chk)) || {})[n]); }
+  // the items whose tick changed between two versions of a day record: [{ col (1 = B .. 15 = P), on }]
+  function napkinChanges(a, b) {
+    var out = [];
+    T.NAP_COLS.forEach(function (n, i) { var x = napOn(a, n), y = napOn(b, n); if (x !== y) out.push({ col: i + 1, on: y }); });
+    return out;
+  }
+  function blankCell(v) { return v === "" || v == null; }
+  // changes: { dayKey: [{col, on}] }; rows: the Napkin Log rows as just read (each with _row); tick: serial time to write
+  // A tick that is already on the sheet (the other phone ticked it too) keeps its first time. Unticking clears the item in
+  // every row of that day. A day with no row gets one. Only the cells that change are written; other ticks are left alone.
+  function planNapkin(changes, rows, tick) {
+    var updates = [], appends = [];
+    Object.keys(changes).sort().forEach(function (k) {
+      var s = T.keyToSerial(k);
+      var mine = rows.filter(function (r) { return typeof r[0] === "number" && Math.abs(r[0] - s) < 1e-6; });
+      var fresh = null;
+      changes[k].forEach(function (ch) {
+        if (!(ch.col >= 1 && ch.col <= NAP_LAST_COL)) throw new Error("napkin column out of range");
+        if (ch.on) {
+          if (mine.some(function (r) { return !blankCell(r[ch.col]); })) return;
+          if (mine.length) updates.push({ row: mine[0]._row, col: ch.col, value: tick });
+          else { if (!fresh) { fresh = [s]; for (var i = 1; i <= NAP_LAST_COL; i++) fresh.push(""); } fresh[ch.col] = tick; }
+        } else {
+          mine.forEach(function (r) { if (!blankCell(r[ch.col])) updates.push({ row: r._row, col: ch.col, value: "" }); });
+          if (fresh) fresh[ch.col] = "";
+        }
+      });
+      if (fresh && fresh.slice(1).some(function (v) { return v !== ""; })) appends.push(fresh);
+    });
+    return { updates: updates, appends: appends };
+  }
+
   var api = { planTime: planTime, planDaily: planDaily, planConfig: planConfig, bankEnds: bankEnds, workedMs: workedMs, running: running,
+    napkinChanges: napkinChanges, planNapkin: planNapkin, NAP_LAST_COL: NAP_LAST_COL,
     timeSig: timeSig, sameCell: sameCell, norm: norm, colLetter: colLetter, nextKey: nextKey, prevKey: prevKey, round4: round4,
     hOwnedByShifts: hOwnedByShifts, CFG_CELL: CFG_CELL, FORMULA_COLS: FORMULA_COLS };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

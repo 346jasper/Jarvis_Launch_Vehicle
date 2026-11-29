@@ -184,5 +184,29 @@ var pc = P.planConfig("j", cfg, Object.assign({}, cfg, { cap: 10, bankStart: "20
 check(pc.length === 1 && pc[0].cell === "B13" && pc[0].value === 10, "changing the work cap writes B13 only (never B19 or B20)");
 check(P.planConfig("h", { sleepGood: 7, sleepOk: 6 }, { goal: 8, cap: 9, sleepGood: 7.5, sleepOk: 6, slots: [] }).map(function (p) { return p.cell; }).join() === "B16", "Haley's good-sleep line writes B16");
 
+/* ---------- 7. the shared napkin (milestone 3) ---------- */
+var K28 = "2026-11-28", S28 = T.keyToSerial(K28), TICK = T.msToSerial(at("2026-11-28T08:40:00-08:00"));
+var d0 = { chk: {}, rooms: {} }, d1 = { chk: { plants: true, create: true }, rooms: { r0: true } };
+var ch = P.napkinChanges(d0, d1);
+check(JSON.stringify(ch) === JSON.stringify([{ col: 1, on: true }, { col: 2, on: true }, { col: 14, on: true }]), "napkin changes: Plants B, Bedroom C, Create O (" + JSON.stringify(ch) + ")");
+check(P.napkinChanges(d1, clone(d1)).length === 0, "the same ticks: no change");
+check(P.napkinChanges(null, { chk: { future: true } })[0].col === 15 && P.napkinChanges({ chk: { future: true } }, null)[0].on === false, "a day record that appears or goes away counts as ticked / unticked");
+check(P.napkinChanges({ chk: { sched: true }, rooms: {} }, { chk: { sched: true }, rooms: {}, acts: [1], water: 3 }).length === 0, "other changes to the day (timers, water) touch no napkin cell");
+var pn = P.planNapkin({ "2026-11-28": ch }, [], TICK);
+check(pn.updates.length === 0 && pn.appends.length === 1 && pn.appends[0].length === 16 && pn.appends[0][0] === S28 && pn.appends[0][1] === TICK && pn.appends[0][2] === TICK && pn.appends[0][14] === TICK && pn.appends[0][3] === "" && pn.appends[0][15] === "",
+  "no row for the day yet: one new row A to P, the tick time in B, C, O only");
+var rows = [[S28 - 1, 1], [S28, "", 5, "", "", "", "", "", "", "", 7]].map(function (c, i) { c._row = i + 2; return c; });
+pn = P.planNapkin({ "2026-11-28": [{ col: 1, on: true }, { col: 2, on: true }, { col: 10, on: false }, { col: 3, on: false }] }, rows, TICK);
+check(!pn.appends.length && JSON.stringify(pn.updates) === JSON.stringify([{ row: 3, col: 1, value: TICK }, { row: 3, col: 10, value: "" }]),
+  "a row exists: Plants written, Bedroom (already ticked by the other phone) kept with its time, Schedule cleared, Kitchen (already blank) not written (" + JSON.stringify(pn.updates) + ")");
+var dup = [[S28, "", 5], [S28, 9, "", "", "", "", "", "", "", 4]].map(function (c, i) { c._row = i + 10; return c; });
+pn = P.planNapkin({ "2026-11-28": [{ col: 1, on: false }, { col: 9, on: false }, { col: 2, on: true }, { col: 4, on: true }] }, dup, TICK);
+check(JSON.stringify(pn.updates) === JSON.stringify([{ row: 11, col: 1, value: "" }, { row: 11, col: 9, value: "" }, { row: 10, col: 4, value: TICK }]) && !pn.appends.length,
+  "two rows for one day: unticking clears whichever row has it, a new tick goes in the first row, a tick already in either row is kept");
+pn = P.planNapkin({ "2026-11-28": [{ col: 5, on: false }] }, [], TICK);
+check(!pn.updates.length && !pn.appends.length, "unticking on a day with no row writes nothing");
+var threw = false; try { P.planNapkin({ "2026-11-28": [{ col: 16, on: true }] }, [], TICK); } catch (e) { threw = true; }
+check(threw, "a column past P (Q Level, R Month) is refused");
+
 console.log("\n" + n + " checks, " + fails + " failed");
 process.exit(fails ? 1 : 0);

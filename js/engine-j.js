@@ -526,7 +526,7 @@ function createJ(root) {
   ];
   var NAPBOXK = { sched: "uplan", budget: "budget", meals: "meals", logistics: "logistics", create: "create", future: "future" };
   var NAP_ITEMS = ["Sleep avg 7h (7 days)", "Workout 40 min", "Water plants", "Proverb of the day", "Water plants (free once unlocked)"].concat(ROOMS, LOGI.map(function (x) { return x[1]; }), ["Create (ticked after 30 min)", "Future (ticked after 30 min)"]);
-  var NAP_T1 = 4, NAP_N = NAP_ITEMS.length, NAP_TOT = NAP_N - 1, CAP2H = 2 * H;   // the free plants box repeats a tier-1 item, so it adds a pip but not an objective
+  var NAP_T1 = 4, NAP_N = NAP_ITEMS.length, NAP_TOT = NAP_N - NAP_T1, CAP2H = 2 * H;   // Level counts the 15 tier-2 boxes (the shared plants box included), as Napkin Log Q does
   // exercise types: what is asked after you stop (miles, routes, a level, a distance, or three counts)
   var EXTYPES = [["bike", "Bike"], ["climb", "Climb"], ["yoga", "Yoga"], ["run", "Run"], ["swim", "Swim"], ["basic3", "Basic 3"], ["other", "Other"]];
   var EXNAME = {}; EXTYPES.forEach(function (x) { EXNAME[x[0]] = x[1]; });
@@ -601,7 +601,7 @@ function createJ(root) {
     var finalOpen = t2done >= 10 || tasks.slice(0, 5).every(function (t) { return !t.avail; });
     tasks.forEach(function (t) { if (t.k === "create" || t.k === "future") { t.locked = !finalOpen; if (!finalOpen) t.avail = false; } });
     var t1left = []; for (var q = 0; q < NAP_T1; q++) if (!done[q]) t1left.push(NAP_ITEMS[q]);
-    return { finalOpen: finalOpen, t2done: t2done, done: done, count: done.filter(Boolean).length - (done[NAP_T1] ? 1 : 0), avg: avg, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
+    return { finalOpen: finalOpen, t2done: t2done, done: done, count: done.slice(NAP_T1).filter(Boolean).length, avg: avg, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
   }
   // the napkin list runs in order; ticked tasks and tasks that used up their time are skipped
   function nextStep(st) {

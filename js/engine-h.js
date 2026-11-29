@@ -560,7 +560,7 @@ function createH(root) {
   ];
   var NAPBOXK = { sched: "uplan", budget: "budget", meals: "meals", logistics: "logistics", create: "create", future: "future" };
   var NAP_ITEMS = ["Sleep avg 7h (7 days)", "Schedule update (1 h session, 7 days)", "Lord Time (1 h in 7 days)"].concat(["Water plants"], ROOMS, LOGI.map(function (x) { return x[1]; }), ["Create (ticked after 30 min)", "Future (ticked after 30 min)"]);
-  var NAP_T1 = 3, NAP_N = NAP_ITEMS.length, CAP2H = 2 * H;
+  var NAP_T1 = 3, NAP_N = NAP_ITEMS.length, NAP_TOT = NAP_N - NAP_T1, CAP2H = 2 * H;   // Level counts the 15 tier-2 boxes, as Napkin Log Q does
   // exercise types: what is asked after you stop (miles, routes, a level, a distance, or three counts)
   var EXTYPES = [["bike", "Bike"], ["climb", "Climb"], ["yoga", "Yoga"], ["run", "Run"], ["swim", "Swim"], ["basic3", "Basic 3"], ["other", "Other"]];
   var EXNAME = {}; EXTYPES.forEach(function (x) { EXNAME[x[0]] = x[1]; });
@@ -649,7 +649,7 @@ function createH(root) {
     var finalOpen = t2done >= 10 || tasks.slice(0, 5).every(function (t) { return !t.avail; });
     tasks.forEach(function (t) { if (t.k === "create" || t.k === "future") { t.locked = !finalOpen; if (!finalOpen) t.avail = false; } });
     var t1left = []; for (var q = 0; q < NAP_T1; q++) if (!done[q]) t1left.push(NAP_ITEMS[q]);
-    return { finalOpen: finalOpen, t2done: t2done, done: done, count: done.filter(Boolean).length, avg: avg, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
+    return { finalOpen: finalOpen, t2done: t2done, done: done, count: done.slice(NAP_T1).filter(Boolean).length, avg: avg, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
   }
   // the napkin list runs in order; ticked tasks and tasks that used up their time are skipped
   function nextStep(st) {
@@ -999,7 +999,7 @@ function createH(root) {
     function tile(l, v, c) { tl.push('<div class="tile"><div class="label">' + l + '</div><div class="num tv"' + (c ? ' style="color:' + c + '"' : "") + '>' + v + '</div></div>'); }
     tile("Worked", fmtHM(t.worked), "var(--in)");
     if (t.breaks > 0) tile("Break", fmtHM(t.breaks), "var(--brk)");
-    tile("Napkin", nst.count + "/" + NAP_N, "var(--nap)");
+    tile("Napkin", nst.count + "/" + NAP_TOT, "var(--nap)");
     if (sl != null) tile("Sleep", fmtHM(sl), ratingColor(sleepRate(sl)));
     if (ex.exercise) tile("Exercise", fmtHM(ex.exercise));
     if (ex.lord) tile("Lord Time", fmtHM(ex.lord));
@@ -1076,7 +1076,7 @@ function createH(root) {
       s += cell(cx, 1, sv == null ? null : sv.toFixed(1), sv == null ? "" : redPurple(sv, 5.5, 8.5));
       // napkin level: boxes reached that day, red at 1, purple at the last box
       var nc = day ? napStatus(c.k, now).count : 0;
-      s += cell(cx, 2, nc ? nc : null, nc ? redPurple(nc, 1, NAP_N) : "");
+      s += cell(cx, 2, nc ? nc : null, nc ? redPurple(nc, 1, NAP_TOT) : "");
       // progress %: that day's 9pm-to-9pm window, red at 50%, purple at 90%
       var pws = c.s + 21 * H - 24 * H, piv = ivalsForKeys(keysAround(c.s + 12 * H, 1, 1), now).filter(function (x) { return x.b > pws && x.a < pws + 24 * H; });
       var pv = day || piv.length ? prodFrac(piv, pws, now) * 100 : null;
@@ -1101,7 +1101,7 @@ function createH(root) {
       var d = state.days[k], t = dayTotals(d, now), ps = d.punches || [];
       var siv = shiftOf(d), span = siv ? fmtTime(siv.a) + " → " + fmtTime(siv.b) : "no shift";
       var cm = commuteMs(d, now) ? { total: commuteMs(d, now) } : null, sl = sleepOf(d), at = actTotals(d, now), nst = napStatus(k, now);
-      var extra = (at.exercise ? " · exercise " + fmtHM(at.exercise) + exList(d) : "") + (at.lord ? " · Lord Time " + fmtHM(at.lord) : "") + (at.peace ? " · Peace Time " + fmtHM(at.peace) : "") + (at.house ? " · House " + fmtHM(at.house) : "") + (nst.count > 0 ? " · napkin " + nst.count + "/" + NAP_N : "") + (d.water ? " · water " + d.water : "") + (sl != null ? " · slept " + fmtHM(sl) : "") + (cm ? " · commute " + fmtHM(cm.total) + "" : "") + (t.breaks ? " · breaks " + fmtHM(t.breaks) : "") + (ps.length > 1 ? " · " + ps.length + " punches" : "");
+      var extra = (at.exercise ? " · exercise " + fmtHM(at.exercise) + exList(d) : "") + (at.lord ? " · Lord Time " + fmtHM(at.lord) : "") + (at.peace ? " · Peace Time " + fmtHM(at.peace) : "") + (at.house ? " · House " + fmtHM(at.house) : "") + (nst.count > 0 ? " · napkin " + nst.count + "/" + NAP_TOT : "") + (d.water ? " · water " + d.water : "") + (sl != null ? " · slept " + fmtHM(sl) : "") + (cm ? " · commute " + fmtHM(cm.total) + "" : "") + (t.breaks ? " · breaks " + fmtHM(t.breaks) : "") + (ps.length > 1 ? " · " + ps.length + " punches" : "");
       return '<div class="row"><div class="d">' + dayLabel(k) + '</div><div class="w num' + "" + '">' + fmtHM(t.worked) + '</div>' +
         '<div class="t num">' + span + extra + '</div><button class="e" data-edit="' + k + '">Edit</button></div>';
     }).join("");

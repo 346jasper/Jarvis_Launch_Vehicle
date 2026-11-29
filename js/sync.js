@@ -72,8 +72,10 @@
           var base = "household/main/profiles/" + w;
           opts.db.put(base + "/meta/migrated", { at: 0, note: "history moves from the artifact in milestone 5" });
           opts.db.put(base + "/config/main", res.config);
-          opts.db.putCollection(base + "/days", res.days);
+          // the shared napkin goes in before the days: if a wheel saves in between, its day then already has the
+          // other phone's new ticks (re-saving a tick that is on the sheet changes nothing), never the old ones
           opts.db.putCollection("household/main/napkin", res.napkin);   // the same shared rows for both wheels
+          opts.db.putCollection(base + "/days", res.days);
         });
         return out;
       });

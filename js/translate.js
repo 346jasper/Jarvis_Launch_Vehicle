@@ -330,7 +330,8 @@
     var napkin = {};
     (inp.napkinRows || []).forEach(function (c) {
       if (!isNum(c[0])) return;
-      var k = serialToKey(c[0]), chk = {}, rooms = {};
+      // two rows for one day (both phones added it at once) count together
+      var k = serialToKey(c[0]), had = napkin[k], chk = had ? had.chk : {}, rooms = had ? had.rooms : {};
       NAP_COLS.forEach(function (n, i) { if (!blank(c[i + 1])) { if (n.charAt(0) === "r" && n.length === 2) rooms[n] = true; else chk[n] = true; } });
       if (!Object.keys(chk).length && !Object.keys(rooms).length) return;
       napkin[k] = { date: k, chk: chk, rooms: rooms };

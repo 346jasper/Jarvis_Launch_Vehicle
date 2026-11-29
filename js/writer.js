@@ -3,8 +3,8 @@
    and written. Also keeps Jensen's hour bank (Daily F) up to date.
 
    What is saved now: Time Log rows, water and PTO on Daily, the hour bank's daily ending value
-   (Daily F), and the settings editors (Settings B12 to B18, B21, B22). Not yet: napkin ticks
-   (milestone 3), Haley's shifts and shift types (milestone 4).
+   (Daily F), the settings editors (Settings B12 to B18, B21, B22), and napkin ticks (Napkin Log, one
+   cell per tick, milestone 3). Not yet: Haley's shifts and shift types (milestone 4).
 
    Safety rules:
    - one save at a time (a queue); taps that land together are saved together
@@ -150,6 +150,28 @@
       return verify(checks).then(function () { return apply(updates, appends, []); });
     }
 
+    /* ---------- the shared napkin (Napkin Log) ---------- */
+    // changes: { dayKey: [{col, on}] } from one wheel's day records. The whole tab (one row per day, at most
+    // about 366 rows) is read again first, so another phone's ticks since the last refresh are seen and kept,
+    // and rows that moved (deleted by hand, retention) are found by their date, never by an old row number.
+    function writeNapkin(changes) {
+      if (!Object.keys(changes).length) return Promise.resolve(0);
+      var tick = T.msToSerial(Date.now());
+      return sheets.batchGet([sheets.q("Napkin Log", "A2:P")]).then(function (v) {
+        var rows = (v[0] || []).map(function (r, i) { var c = r.slice(); c._row = i + 2; return c; });
+        var plan = P.planNapkin(changes, rows, tick);
+        var data = plan.updates.map(function (u) {
+          if (!(u.col >= 1 && u.col <= P.NAP_LAST_COL)) throw err("refusing to write outside Napkin Log B to P");
+          return { range: sheets.q("Napkin Log", P.colLetter(u.col) + u.row), values: [[u.value]] };
+        });
+        return (data.length ? sheets.batchUpdate(data) : Promise.resolve()).then(function () {
+          return plan.appends.reduce(function (p, cells) {
+            return p.then(function () { return sheets.appendRow("Napkin Log", "P", cells); });
+          }, Promise.resolve());
+        }).then(function () { return data.length + plan.appends.length; });
+      });
+    }
+
     /* ---------- checking and writing ---------- */
     var LAST = { "Time Log": "Q", "Daily": "F" };
     // re-read each row about to change and make sure it still holds what we think (every column the app writes)
@@ -208,12 +230,11 @@
       function strip(d) { var c = clone(d || {}); ["updatedAt", "date"].concat(skip).forEach(function (k) { delete c[k]; }); return JSON.stringify(c); }
       return strip(a) === strip(b);
     }
-    function napkinOf(d) { return JSON.stringify([(d && d.chk) || {}, (d && d.rooms) || {}]); }
     function flushDays(w, items) {
       var person = o.people()[w], isH = w === "h", isJ = w === "j", pre = o.base[w] + "/days/";
       var oldDays = {};
       Object.keys(o.db._docs).forEach(function (p) { if (p.indexOf(pre) === 0) oldDays[p.slice(pre.length)] = clone(o.db._docs[p]); });
-      var newDays = clone(oldDays), keys = [], notYet = {};
+      var newDays = clone(oldDays), keys = [], notYet = {}, napCh = {};
       items.forEach(function (it) {
         var k = it.path.slice(pre.length);
         if (keys.indexOf(k) < 0) keys.push(k);
@@ -221,7 +242,8 @@
       });
       keys.forEach(function (k) {
         var a = oldDays[k], b = newDays[k];
-        if (napkinOf(a) !== napkinOf(b)) notYet.napkin = true;
+        var nc = P.napkinChanges(a, b);
+        if (nc.length) napCh[k] = nc;
         if (isH && ((a && a.shift) == null ? null : a.shift) !== ((b && b.shift) == null ? null : b.shift)) notYet.shift = true;
       });
       var drives = isH ? T.driveWindows(person, snap.logs.shiftRows, snap.types) : {};
@@ -237,7 +259,9 @@
       dp.appends.forEach(function (c) { appends.push({ tab: "Daily", cells: c }); });
       var wrote = updates.length + appends.length + deletes.length;
       return verify(checks).then(function () { return apply(updates, appends, deletes); }).then(function () {
-        return { wrote: wrote, notYet: notYet, days: newDays };
+        return writeNapkin(napCh);
+      }).then(function (n) {
+        return { wrote: wrote + n, notYet: notYet, days: newDays };
       });
     }
     function flush() {
@@ -258,7 +282,6 @@
       }).then(function (res) {
         ["j", "h"].forEach(function (w) {
           var r = res[w]; if (!r) return;
-          if (r.notYet.napkin && !told.napkin) { told.napkin = true; o.toast(w, "Napkin ticks start saving in the next update (milestone 3), so this tick won't stay yet."); }
           if (r.notYet.shift && !told.shift) { told.shift = true; o.toast(w, "Shifts start saving in a later update (milestone 4), so this shift won't stay yet."); }
         });
         o.refresh(false);
@@ -298,7 +321,11 @@
     /* ---------- the way in, from sheetdb ---------- */
     function onWrite(path, data) {
       var w = path.indexOf(o.base.j + "/") === 0 ? "j" : path.indexOf(o.base.h + "/") === 0 ? "h" : null;
-      if (!w || !o.canEdit(w)) return root.SheetDb.IGNORE;                  // the napkin (milestone 3), meta, the other person's wheel
+      // the shared napkin collection: the engines write it alongside the day record (napSync). The day record is
+      // what gets saved (it holds every tick, Create and Future too), so this copy is only kept on the page, so the
+      // tick doesn't flicker off before the save finishes. The next read of the sheet replaces it either way.
+      if (/^household\/main\/napkin\/\d{4}-\d{2}-\d{2}$/.test(path)) return o.canEdit("j") || o.canEdit("h") ? Promise.resolve() : root.SheetDb.IGNORE;
+      if (!w || !o.canEdit(w)) return root.SheetDb.IGNORE;                  // meta, the other person's wheel
       var rest = path.slice(o.base[w].length + 1);
       if (/^days\/\d{4}-\d{2}-\d{2}$/.test(rest)) return queueDay(w, path, data);
       if (rest === "config/main" && data) return saveConfig(w, path, data);
