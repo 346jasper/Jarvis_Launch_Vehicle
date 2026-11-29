@@ -500,7 +500,9 @@ function createJ(root) {
     Object.keys(u.prev).forEach(function (k) { if (u.prev[k]) state.days[k] = u.prev[k]; else delete state.days[k]; });
     ui.sig = "";
     renderAll();
-    Object.keys(u.prev).forEach(function (k) { writeDay(k, u.prev[k]); });
+    // LV fix (milestone 4): a day that had no record before is written as an empty one (deleted), since
+    // writeDay(key, null) throws in napSync (CODEMAP quirk 8) and the undo said "Could not save"
+    Object.keys(u.prev).forEach(function (k) { writeDay(k, u.prev[k] || { date: k }); });
     toast("Undid: " + u.label);
   }
   function renderUndo() {

@@ -1,17 +1,19 @@
 /* sync.js: reads the sheet "2027 and Beyond" and fills the wheels' in-memory database (sheetdb.js).
    Reads on open and every Settings B24 seconds. Each log tab is read only from the first row dated in
    the last 8 days (today and the 7 days before), plus anything dated later (Haley's planned shifts,
-   tonight's sleep). Which row that is gets worked out from column A on open and every 10 minutes. */
+   tonight's sleep). Which row that is gets worked out from column A on open and every 10 minutes.
+   Shifts is read from 30 days back (milestone 4): Haley's planner edits past shifts that far back. */
 (function (root) {
   "use strict";
   var T = root.HelmTranslate;
   var DAYS_BACK = 7;                // today and the 7 days before = the last 8 days
+  var SHIFT_DAYS_BACK = 30;         // Haley's past-shift editor goes back 30 days
   var START_ROWS_EVERY = 10 * 60000;
   var LOGS = [                      // tab, last column, what the translator calls it
     { tab: "Time Log", last: "Q", name: "timeRows" },
     { tab: "Napkin Log", last: "P", name: "napkinRows" },
     { tab: "Daily", last: "F", name: "dailyRows" },
-    { tab: "Shifts", last: "E", name: "shiftRows" }
+    { tab: "Shifts", last: "E", name: "shiftRows", back: SHIFT_DAYS_BACK }
   ];
   // the names each wheel writes to Time Log C; checked against the Activities tab on every read
   var NEEDS = {
@@ -20,7 +22,7 @@
   };
 
   var q = root.HelmSheets.q;
-  function cutoffSerial(now) { var d = new Date(now); d.setDate(d.getDate() - DAYS_BACK); return T.keyToSerial(T.dayKey(d.getTime())); }
+  function cutoffSerial(now, back) { var d = new Date(now); d.setDate(d.getDate() - (back == null ? DAYS_BACK : back)); return T.keyToSerial(T.dayKey(d.getTime())); }
 
   function create(opts) {
     // opts: api, db, onData(info), onError(err), writer (optional, from milestone 2: see writer.js)
@@ -31,8 +33,8 @@
 
     function findStarts(now) {
       return batchGet(opts.api, LOGS.map(function (L) { return q(L.tab, "A2:A"); })).then(function (cols) {
-        var cut = cutoffSerial(now);
-        starts = cols.map(function (col) {
+        starts = cols.map(function (col, li) {
+          var cut = cutoffSerial(now, LOGS[li].back);
           for (var i = 0; i < col.length; i++) { var v = col[i] && col[i][0]; if (typeof v === "number" && v >= cut) return i + 2; }
           return col.length + 2;   // nothing recent yet: start where the next row will go
         });
@@ -48,15 +50,17 @@
       }).then(function (v) {
         // a save ran while this was being read: what came back may be from before it, so read again
         if (W && (W.gen() !== gen0 || !W.idle())) { var e = new Error("stale"); e.stale = true; throw e; }
-        var settings = v[0].map(function (r) { return r[0]; }), acts = v[1], types = v[2], cut = cutoffSerial(now), logs = {};
+        var settings = v[0].map(function (r) { return r[0]; }), acts = v[1], cut = cutoffSerial(now), shiftCut = cutoffSerial(now, SHIFT_DAYS_BACK), logs = {};
+        var types = v[2].map(function (r, j) { var c = r.slice(); c._row = j + 2; return c; });
         var all = {};
         LOGS.forEach(function (L, i) {
           all[L.name] = v[3 + i].map(function (r, j) { var c = r.slice(); c._row = starts[i] + j; return c; });
-          logs[L.name] = all[L.name].filter(function (c) { return typeof c[0] === "number" && c[0] >= cut; });
+          var lc = L.back ? shiftCut : cut;
+          logs[L.name] = all[L.name].filter(function (c) { return typeof c[0] === "number" && c[0] >= lc; });
         });
         // the writer keeps its own copy of every row read (with its row number, older dates included:
         // the hour bank adds rows for past days at the bottom) and works out the hour bank
-        var bank = W ? W.ingest({ settings: settings, logs: all, types: types, cut: cut, at: now }) : null;
+        var bank = W ? W.ingest({ settings: settings, logs: all, types: types, cut: cut, shiftCut: shiftCut, at: now }) : null;
         var people = { j: String(settings[7] || "").trim(), h: String(settings[8] || "").trim() };
         var accounts = { j: String(settings[24] || "").trim().toLowerCase(), h: String(settings[25] || "").trim().toLowerCase() };
         var out = { settings: settings, people: people, accounts: accounts, wheels: {}, problems: [], at: now,

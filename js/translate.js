@@ -206,15 +206,13 @@
       slotIdx[String(c[1]).trim()] = slots.length;
       slots.push({ n: String(c[1]).trim(), s: serialToHM(c[2]), e: serialToHM(c[3]) });
     });
-    var driveWindows = {};
     if (isH) (inp.shiftRows || []).forEach(function (c) {
       if (!isNum(c[0]) || String(c[1] || "").trim() !== person) return;
       var k = serialToKey(c[0]), nm = String(c[2] || "").trim(), i = slotIdx[nm];
       if (i == null) { problems.push("Shifts row " + (c._row || "?") + ": no shift type named \"" + nm + "\""); return; }
       day(k).shift = i;
-      var t = shiftTimes(k, slots[i]);
-      driveWindows[(t.a - H_DRIVE_MIN * M) + "-" + t.a] = true; driveWindows[t.b + "-" + (t.b + H_DRIVE_MIN * M)] = true;
     });
+    var driveWins = isH ? driveWindows(person, inp.shiftRows, inp.shiftTypes, inp.timeRows) : {};
 
     var rs = [];
     (inp.timeRows || []).forEach(function (c, i) {
@@ -250,7 +248,7 @@
     var legs = [];
     rs.forEach(function (r, i) {
       if (used[i] || r.act !== ACT_NAME.commute) return;
-      if (isH && r.type === COMMUTE_TYPE.drive && r.end != null && driveWindows[r.start + "-" + r.end]) { used[i] = true; return; }   // written from her shifts
+      if (isH && r.type === COMMUTE_TYPE.drive && r.end != null && driveWins[r.start + "-" + r.end]) { used[i] = true; return; }   // written from her shifts
       used[i] = true;
       var m = COMMUTE_KEY[r.type];
       if (!m) { m = "drive"; if (r.type) prob(r, "unknown commute type \"" + r.type + "\", read as Drive"); }
@@ -358,24 +356,37 @@
       bankBase: bank && isNum(bank.base) ? bank.base : 0, otYellow: b(21), otRed: b(22) };
   }
 
-  // Haley's drive windows ("startMs-endMs" -> true): the 15 minutes before and after each shift.
-  // Time Log Drive rows that match one are written from her shifts, not from her wheel.
-  function driveWindows(person, shiftRows, shiftTypes) {
-    var slots = {}, out = {};
+  // Haley's drive windows ("startMs-endMs" -> true): the 15 minutes before and after each shift, and around
+  // each of her Work rows. Time Log Drive rows that match one are written from her shifts, not from her wheel.
+  // A shift's times come from its Shifts row (D, E: the record), or from its shift type if those are blank.
+  function shiftRowTimes(c, typesByName) {
+    if (isNum(c[3]) && isNum(c[4])) return { a: serialToMs(c[3]), b: serialToMs(c[4]) };
+    var sl = typesByName[String(c[2] || "").trim()]; if (!sl || !isNum(c[0])) return null;
+    return shiftTimes(serialToKey(c[0]), sl);
+  }
+  function typesByName(person, shiftTypes) {
+    var out = {};
     (shiftTypes || []).forEach(function (c) {
       if (String(c[0] || "").trim() !== person || blank(c[1]) || !isNum(c[2]) || !isNum(c[3])) return;
-      slots[String(c[1]).trim()] = { s: serialToHM(c[2]), e: serialToHM(c[3]) };
+      out[String(c[1]).trim()] = { n: String(c[1]).trim(), s: serialToHM(c[2]), e: serialToHM(c[3]) };
     });
+    return out;
+  }
+  function driveWindows(person, shiftRows, shiftTypes, timeRows) {
+    var types = typesByName(person, shiftTypes), out = {};
+    function add(a, b) { out[(a - H_DRIVE_MIN * M) + "-" + a] = true; out[b + "-" + (b + H_DRIVE_MIN * M)] = true; }
     (shiftRows || []).forEach(function (c) {
       if (!isNum(c[0]) || String(c[1] || "").trim() !== person) return;
-      var sl = slots[String(c[2] || "").trim()]; if (!sl) return;
-      var t = shiftTimes(serialToKey(c[0]), sl);
-      out[(t.a - H_DRIVE_MIN * M) + "-" + t.a] = true; out[t.b + "-" + (t.b + H_DRIVE_MIN * M)] = true;
+      var t = shiftRowTimes(c, types); if (t) add(t.a, t.b);
+    });
+    (timeRows || []).forEach(function (c) {
+      if (String(c[TL.person] || "").trim() !== person || String(c[TL.act] || "").trim() !== WORK || !isNum(c[TL.start]) || !isNum(c[TL.end])) return;
+      add(serialToMs(c[TL.start]), serialToMs(c[TL.end]));
     });
     return out;
   }
 
-  var api = { fromSheet: fromSheet, driveWindows: driveWindows, daysToTimeRows: daysToTimeRows, rowToCells: rowToCells, daysToDailyRows: daysToDailyRows,
+  var api = { fromSheet: fromSheet, driveWindows: driveWindows, shiftTimes: shiftTimes, shiftRowTimes: shiftRowTimes, typesByName: typesByName, H_DRIVE_MIN: H_DRIVE_MIN, daysToTimeRows: daysToTimeRows, rowToCells: rowToCells, daysToDailyRows: daysToDailyRows,
     daysToNapkinRow: daysToNapkinRow, daysToShiftRows: daysToShiftRows, configFrom: configFrom,
     msToSerial: msToSerial, serialToMs: serialToMs, keyToSerial: keyToSerial, serialToKey: serialToKey, serialToHM: serialToHM, hmToSerial: hmToSerial,
     dayKey: dayKey, ACT_NAME: ACT_NAME, EX_TYPE: EX_TYPE, COMMUTE_TYPE: COMMUTE_TYPE, NAP_COLS: NAP_COLS, CHK_KEYS: CHK_KEYS, LEG: LEG, RIDING: RIDING, TL: TL };

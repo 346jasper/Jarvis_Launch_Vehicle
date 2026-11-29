@@ -2,9 +2,11 @@
    is turned into the few sheet cells and rows it really changes (plan.js), checked against the sheet,
    and written. Also keeps Jensen's hour bank (Daily F) up to date.
 
-   What is saved now: Time Log rows, water and PTO on Daily, the hour bank's daily ending value
-   (Daily F), the settings editors (Settings B12 to B18, B21, B22), and napkin ticks (Napkin Log, one
-   cell per tick, milestone 3). Not yet: Haley's shifts and shift types (milestone 4).
+   What is saved: Time Log rows, water and PTO on Daily, the hour bank's daily ending value
+   (Daily F), the settings editors (Settings B12 to B18, B21, B22), napkin ticks (Napkin Log, one
+   cell per tick, milestone 3), and Haley's shifts (milestone 4): Shifts rows, Shift Types, her Work and
+   15-minute drive rows once each shift has passed, and one calendar event per shift (Settings B11).
+   Only Haley's own signed-in phone writes her shifts, their Time Log rows and the calendar.
 
    Safety rules:
    - one save at a time (a queue); taps that land together are saved together
@@ -15,7 +17,8 @@
    - only rows the wheel itself was showing are ever changed or deleted */
 (function (root) {
   "use strict";
-  var T = root.HelmTranslate, P = root.HelmPlan;
+  var T = root.HelmTranslate, P = root.HelmPlan, S = root.HelmShifts;
+  var CAL_EVERY_MS = 10 * 60000;
   var DEBOUNCE_MS = 40;
 
   function clone(o) { return o == null ? o : JSON.parse(JSON.stringify(o)); }
@@ -39,7 +42,7 @@
     var told = {};
 
     /* ---------- the copy of the sheet's rows ---------- */
-    function tabRows(tab) { return tab === "Time Log" ? snap.logs.timeRows : tab === "Daily" ? snap.logs.dailyRows : null; }
+    function tabRows(tab) { return tab === "Time Log" ? snap.logs.timeRows : tab === "Daily" ? snap.logs.dailyRows : tab === "Shifts" ? snap.logs.shiftRows : tab === "Shift Types" ? snap.types : null; }
     // older Daily rows that the regular read doesn't already cover (it reads from its first row down)
     function olderOnly() {
       var first = snap.logs.dailyRows.reduce(function (m, c) { return Math.min(m, c._row); }, Infinity);
@@ -173,13 +176,14 @@
     }
 
     /* ---------- checking and writing ---------- */
-    var LAST = { "Time Log": "Q", "Daily": "F" };
+    var LAST = { "Time Log": "Q", "Daily": "F", "Shifts": "E", "Shift Types": "D" };
+    var WIDTH = { "Time Log": 17, "Daily": 6, "Shifts": 5, "Shift Types": 4 };
     // re-read each row about to change and make sure it still holds what we think (every column the app writes)
     function verify(checks) {
       if (!checks.length) return Promise.resolve();
       return sheets.batchGet(checks.map(function (c) { return sheets.q(c.tab, "A" + c.row + ":" + LAST[c.tab] + c.row); })).then(function (v) {
         checks.forEach(function (c, i) {
-          var got = v[i][0] || [], n = c.tab === "Time Log" ? 17 : 6;
+          var got = v[i][0] || [], n = WIDTH[c.tab];
           for (var j = 0; j < n; j++) {
             if (c.tab === "Time Log" && P.FORMULA_COLS[j]) continue;
             if (c.tab === "Daily" && j === 4) continue;
@@ -234,7 +238,7 @@
       var person = o.people()[w], isH = w === "h", isJ = w === "j", pre = o.base[w] + "/days/";
       var oldDays = {};
       Object.keys(o.db._docs).forEach(function (p) { if (p.indexOf(pre) === 0) oldDays[p.slice(pre.length)] = clone(o.db._docs[p]); });
-      var newDays = clone(oldDays), keys = [], notYet = {}, napCh = {};
+      var newDays = clone(oldDays), keys = [], napCh = {}, shiftKeys = [];
       items.forEach(function (it) {
         var k = it.path.slice(pre.length);
         if (keys.indexOf(k) < 0) keys.push(k);
@@ -244,9 +248,9 @@
         var a = oldDays[k], b = newDays[k];
         var nc = P.napkinChanges(a, b);
         if (nc.length) napCh[k] = nc;
-        if (isH && ((a && a.shift) == null ? null : a.shift) !== ((b && b.shift) == null ? null : b.shift)) notYet.shift = true;
+        if (isH && ((a && a.shift) == null ? null : a.shift) !== ((b && b.shift) == null ? null : b.shift)) shiftKeys.push(k);
       });
-      var drives = isH ? T.driveWindows(person, snap.logs.shiftRows, snap.types) : {};
+      var drives = isH ? T.driveWindows(person, snap.logs.shiftRows, snap.types, snap.logs.timeRows) : {};
       var tp = P.planTime(person, isH, oldDays, newDays, snap.logs.timeRows, drives);
       if (tp.missing) return Promise.reject(err(CONFLICT, { conflict: true }));
       var dp = P.planDaily(person, isJ, keys, oldDays, newDays, snap.logs.dailyRows);
@@ -257,11 +261,23 @@
       dp.updates.forEach(function (u) { checks.push({ tab: "Daily", row: u.row, expect: u.expect }); updates.push({ tab: "Daily", row: u.row, cols: u.cols }); });
       dp.deletes.forEach(function (d) { checks.push({ tab: "Daily", row: d.row, expect: d.expect }); deletes.push({ tab: "Daily", row: d.row }); });
       dp.appends.forEach(function (c) { appends.push({ tab: "Daily", cells: c }); });
+      if (shiftKeys.length) {
+        // Haley's shifts: one Shifts row per planned day, in the shift types the sheet has now
+        var sp = S.planShifts(person, shiftKeys, newDays, hSlots(), snap.logs.shiftRows);
+        if (sp.error) return Promise.reject(err(sp.error));
+        sp.updates.forEach(function (u) { checks.push({ tab: "Shifts", row: u.row, expect: u.expect }); updates.push({ tab: "Shifts", row: u.row, cols: u.cols }); });
+        sp.deletes.forEach(function (d) { checks.push({ tab: "Shifts", row: d.row, expect: d.expect }); deletes.push({ tab: "Shifts", row: d.row }); });
+        sp.appends.forEach(function (c) { appends.push({ tab: "Shifts", cells: c }); });
+      }
       var wrote = updates.length + appends.length + deletes.length;
       return verify(checks).then(function () { return apply(updates, appends, deletes); }).then(function () {
         return writeNapkin(napCh);
       }).then(function (n) {
-        return { wrote: wrote + n, notYet: notYet, days: newDays };
+        // the days whose shift changed get their Work and drive rows put right (once each shift has passed)
+        return (shiftKeys.length ? workUpkeep(shiftKeys) : Promise.resolve()).then(function () { return n; });
+      }).then(function (n) {
+        if (shiftKeys.length) calSoon(true);
+        return { wrote: wrote + n, days: newDays };
       });
     }
     function flush() {
@@ -279,11 +295,7 @@
           b.j.concat(b.h).forEach(function (it) { it.ok(); });
           return res;
         });
-      }).then(function (res) {
-        ["j", "h"].forEach(function (w) {
-          var r = res[w]; if (!r) return;
-          if (r.notYet.shift && !told.shift) { told.shift = true; o.toast(w, "Shifts start saving in a later update (milestone 4), so this shift won't stay yet."); }
-        });
+      }).then(function () {
         o.refresh(false);
       }, function (e) {
         e = plain(e);
@@ -306,16 +318,139 @@
         if (!snap) throw err("the sheet hasn't been read yet");
         var old = o.db._docs[path] || null;
         var plan = P.planConfig(w, old, data);
-        if (w === "h" && old && JSON.stringify(old.slots || []) !== JSON.stringify(data.slots || []) && !told.slots) {
-          told.slots = true; o.toast(w, "Shift types start saving in a later update (milestone 4).");
+        var slotsCh = w === "h" && old && JSON.stringify(old.slots || []) !== JSON.stringify(data.slots || []);
+        var types = slotsCh ? S.planTypes(o.people().h, old.slots || [], data.slots || [], snap.types) : null;
+        if (types && types.error) {
+          var msg = types.error === "conflict" ? CONFLICT : "Shift types not saved: " + types.error + ".";
+          throw err(msg, { conflict: types.error === "conflict", say: msg });
         }
-        if (!plan.length) return;
+        if (!plan.length) return types ? saveTypes(old.slots, data.slots, types) : undefined;
         // the cells must still hold what the wheel showed
         return sheets.batchGet(plan.map(function (p) { return sheets.q("Settings", p.cell); })).then(function (v) {
           plan.forEach(function (p, i) { var got = v[i][0] && v[i][0][0]; if (!P.sameCell(got, snap.settings[p.row - 1])) throw err(CONFLICT, { conflict: true }); });
           return sheets.batchUpdate(plan.map(function (p) { return { range: sheets.q("Settings", p.cell), values: [[p.value]] }; }));
-        }).then(function () { plan.forEach(function (p) { snap.settings[p.row - 1] = p.value; }); });
-      }).then(function () { o.refresh(false); }, function (e) { o.refresh(true); throw plain(e); });
+        }).then(function () { plan.forEach(function (p) { snap.settings[p.row - 1] = p.value; }); })
+          .then(function () { if (types) return saveTypes(old.slots, data.slots, types); });
+      }).then(function () { o.refresh(false); }, function (e) {
+        o.refresh(true);
+        e = plain(e);
+        // the wheel's own message for a failed shift-type save gives no reason; this one does (shown just after it)
+        if (w === "h" && e.say) setTimeout(function () { o.toast(w, e.say); }, 80);
+        throw e;
+      });
+    }
+
+    /* ---------- Haley's shifts ---------- */
+    function hSlots() {
+      var c = o.db._docs[o.base.h + "/config/main"];
+      return (c && c.slots) || [];
+    }
+    // Shift Types rows, then the Shifts rows that follow a changed type (renames: every row; new times: only
+    // shifts that haven't started, Jensen Nov 28). The whole Shifts tab is read for that (one row per shift day).
+    function saveTypes(oldSlots, newSlots, tp) {
+      return saveTypes0(oldSlots, newSlots, tp)["catch"](function (e) { e = plain(e); if (!e.say) e.say = "Shift types not saved: " + e.message + "."; throw e; });
+    }
+    function saveTypes0(oldSlots, newSlots, tp) {
+      var hn = o.people().h, checks = [], updates = [], deletes = [];
+      tp.updates.forEach(function (u) { checks.push({ tab: "Shift Types", row: u.row, expect: u.expect }); updates.push({ tab: "Shift Types", row: u.row, cols: u.cols }); });
+      tp.deletes.forEach(function (d) { checks.push({ tab: "Shift Types", row: d.row, expect: d.expect }); deletes.push({ tab: "Shift Types", row: d.row }); });
+      var appends = tp.appends.map(function (c) { return { tab: "Shift Types", cells: c }; });
+      return verify(checks).then(function () { return apply(updates, appends, deletes); }).then(function () {
+        return sheets.batchGet([sheets.q("Shifts", "A2:E")]);
+      }).then(function (v) {
+        var rows = (v[0] || []).map(function (r, i) { var c = r.slice(); c._row = i + 2; return c; });
+        var fol = S.planTypeFollow(hn, oldSlots, newSlots, rows, Date.now());
+        if (!fol.length) return;
+        return apply(fol.map(function (f) { return { tab: "Shifts", row: f.row, cols: f.cols }; }), [], []);
+      }).then(function () { calSoon(true); });
+    }
+    // reads Time Log from the first row dated fromKey or later (for days before the regular 8-day read)
+    function timeRowsFrom(fromKey) {
+      return sheets.batchGet([sheets.q("Time Log", "A2:A")]).then(function (v) {
+        var s = T.keyToSerial(fromKey), first = -1;
+        for (var i = 0; i < v[0].length; i++) { var x = v[0][i] && v[0][i][0]; if (typeof x === "number" && x >= s) { first = i + 2; break; } }
+        if (first < 0) return [];
+        return sheets.batchGet([sheets.q("Time Log", "A" + first + ":Q")]).then(function (w) {
+          return w[0].map(function (r, j) { var c = r.slice(); c._row = first + j; return c; });
+        });
+      });
+    }
+    // Haley's Work and 15-minute drive rows for these days, written from her Shifts rows once each shift has passed
+    function workUpkeep(dates) {
+      if (!dates.length || !o.canEdit("h")) return Promise.resolve();
+      var hn = o.people().h, sorted = dates.slice().sort(), cutKey = T.serialToKey(snap.cut);
+      var get = sorted[0] < cutKey ? timeRowsFrom(sorted[0]) : Promise.resolve(snap.logs.timeRows);
+      return get.then(function (rows) {
+        var p = S.planWork(hn, sorted, snap.logs.shiftRows, snap.types, rows, Date.now());
+        if (!p.appends.length && !p.deletes.length) return;
+        p.appends.forEach(function (c) { Object.keys(P.FORMULA_COLS).forEach(function (i) { if (c[i] != null) throw err("refusing to write a formula column"); }); });
+        return verify(p.deletes.map(function (d) { return { tab: "Time Log", row: d.row, expect: d.expect }; })).then(function () {
+          return apply([], p.appends.map(function (c) { return { tab: "Time Log", cells: c }; }), p.deletes.map(function (d) { return { tab: "Time Log", row: d.row }; }));
+        });
+      });
+    }
+    var work = { fullCut: null };
+    function workCheck() {
+      if (!o.canEdit("h") || !snap) return;
+      var hn = o.people().h, now = Date.now(), dates;
+      if (work.fullCut !== snap.cut) {
+        // once a day: every shift in the last 30 days (Time Log read from the oldest of them)
+        dates = {}; snap.logs.shiftRows.forEach(function (c) { if (typeof c[0] === "number" && c[0] >= snap.shiftCut && String(c[1] || "").trim() === hn) dates[T.serialToKey(c[0])] = true; });
+        dates = Object.keys(dates);
+        var cut = snap.cut;
+        run(function () { return workUpkeep(dates); }).then(function () { work.fullCut = cut; o.refresh(false); }, workFailed);
+        return;
+      }
+      dates = S.workNeeds(hn, snap.logs.shiftRows, snap.types, snap.logs.timeRows, now, T.serialToKey(snap.cut));
+      if (dates.length) run(function () { return workUpkeep(dates); }).then(function () { o.refresh(false); }, workFailed);
+    }
+    function workFailed(e) {
+      if (e && e.conflict) { o.refresh(true); return; }
+      if (!told.work) { told.work = true; o.toast("h", "Couldn't write your shift hours to the Time Log (" + plain(e).message + "). It will try again."); }
+    }
+
+    /* ---------- the calendar (one way, from the Shifts tab) ---------- */
+    var cal = { sig: null, at: 0, busy: false, again: false };
+    function calBase() { var id = String((snap && snap.settings[10]) || "").trim(); return id ? "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(id) + "/events" : null; }
+    function calSoon(force) {
+      if (!snap || !o.canEdit("h") || !calBase()) return;
+      var from = T.serialToKey(snap.shiftCut), want = S.wantEvents(o.people().h, "h", snap.logs.shiftRows, snap.types, from), sig = JSON.stringify(want);
+      if (!force && sig === cal.sig && Date.now() - cal.at < CAL_EVERY_MS) return;
+      if (cal.busy) { cal.again = true; return; }
+      cal.busy = true;
+      calSync(want, from).then(function () { cal.sig = sig; cal.at = Date.now(); told.cal = false; }, function (e) {
+        cal.sig = null;
+        if (!told.cal) { told.cal = true; o.toast("h", "Your shifts are saved, but the calendar wasn't updated (" + plain(e).message + "). It will try again."); }
+      }).then(function () { cal.busy = false; if (cal.again) { cal.again = false; calSoon(true); } });
+    }
+    function calList(base, from) {
+      var tmin = new Date(T.serialToMs(T.keyToSerial(from))).toISOString(), out = [];
+      function page(tok) {
+        return o.api(base + "?privateExtendedProperty=" + encodeURIComponent("lvShift=1") + "&timeMin=" + encodeURIComponent(tmin) +
+          "&singleEvents=true&showDeleted=false&maxResults=250" + (tok ? "&pageToken=" + encodeURIComponent(tok) : "")).then(function (j) {
+          out = out.concat(j.items || []);
+          return j.nextPageToken ? page(j.nextPageToken) : out;
+        });
+      }
+      return page(null);
+    }
+    function calSync(want, from) {
+      var base = calBase();
+      return calList(base, from).then(function (have) {
+        var plan = S.planCalendar(want, have, from, "h");
+        function body(b) { return { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) }; }
+        function put(b) {
+          // the event may not exist yet (add it) or may have been deleted before (then PUT brings it back)
+          return o.api(base + "/" + b.id, body(b))["catch"](function (e) {
+            if (e && e.code === 404) return o.api(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+            throw e;
+          });
+        }
+        function del(id) { return o.api(base + "/" + id, { method: "DELETE" })["catch"](function (e) { if (!(e && (e.code === 404 || e.code === 410))) throw e; }); }
+        return plan.put.reduce(function (p, b) { return p.then(function () { return put(b); }); }, Promise.resolve()).then(function () {
+          return plan.del.reduce(function (p, id) { return p.then(function () { return del(id); }); }, Promise.resolve());
+        });
+      });
     }
 
     /* ---------- the way in, from sheetdb ---------- */
@@ -340,6 +475,7 @@
         // after midnight the 8 days move on: the day that drops out of them must come from the full Daily read
         if (older.loaded && older.cut !== raw.cut) older.loaded = false;
         var b = bankForEngine();
+        setTimeout(function () { workCheck(); calSoon(false); }, 0);
         setTimeout(function () {
           if (!b27Key()) return;
           // the bank needs the day before the 8 days, which only the full Daily read has (once per day)
@@ -353,7 +489,8 @@
       },
       gen: function () { return gen; },
       idle: function () { return !running && !batch; },
-      _snap: function () { return snap; }
+      _snap: function () { return snap; },
+      _cal: function () { return cal; }
     };
   }
   root.HelmWriter = { create: create };

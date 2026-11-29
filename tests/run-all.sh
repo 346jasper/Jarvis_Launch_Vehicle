@@ -6,7 +6,9 @@ export TZ=America/Los_Angeles
 python3 tests/drive_engines.py
 node tests/test-translate.js
 node tests/test-plan.js
+node tests/test-shifts.js
 node tests/make-render-pairs.js > /tmp/pairs.json && python3 tests/render_check.py /tmp/pairs.json
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/page_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/save_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/napkin_check.py
+node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/shifts_check.py
