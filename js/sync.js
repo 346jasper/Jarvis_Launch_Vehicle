@@ -45,7 +45,7 @@
       var now = Date.now(), gen0 = W ? W.gen() : 0;
       var pre = forceStarts || !starts || now - startsAt > START_ROWS_EVERY ? findStarts(now) : Promise.resolve();
       return pre.then(function () {
-        var ranges = ["Settings!B1:B27", "Activities!A2:B", q("Shift Types", "A2:D")].concat(LOGS.map(function (L, i) { return q(L.tab, "A" + starts[i] + ":" + L.last); }));
+        var ranges = ["Settings!B1:B36", "Activities!A2:B", q("Shift Types", "A2:D")].concat(LOGS.map(function (L, i) { return q(L.tab, "A" + starts[i] + ":" + L.last); }));
         return batchGet(opts.api, ranges);
       }).then(function (v) {
         // a save ran while this was being read: what came back may be from before it, so read again

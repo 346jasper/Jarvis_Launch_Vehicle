@@ -7,7 +7,7 @@
   // From milestone 2 each person saves their own wheel (writer.js); the other wheel is view only.
   var SAVING = true;
 
-  var shell = document.getElementById("shell");
+  var shell = document.getElementById("shell"), T = window.HelmTranslate;
   function $(id) { return document.getElementById(id); }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
   function setView(v, d) {
@@ -29,7 +29,7 @@
   paintTheme();
   tbtn.addEventListener("click", function () { var n = isDark() ? "light" : "dark"; root.setAttribute("data-theme", n); store("jv-theme", n); paintTheme(); if (window.__rerenderAll) window.__rerenderAll(); });
   function tick() { $("shell-date").textContent = new Date().toLocaleDateString([], { weekday: "long", month: "short", day: "numeric" }); }
-  tick(); setInterval(tick, 60000);
+  tick(); setInterval(function () { tick(); if (started) paintHold(); }, 60000);   // open work turns into a hold as time passes, not only on a read
 
   /* ---------- who can edit what ---------- */
   var me = null, editable = { j: false, h: false };
@@ -110,6 +110,38 @@
     setLocked(false); signBtn.hidden = true;
     status.textContent = (people[me] || "") + " · " + (SAVING ? "" : "view only · ") + "updated " + new Date(info.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
     say("");
+    paintStorage(info.settings);
+    paintHold();
+  }
+  /* ---------- storage (milestone 5; Spec, Retention): nothing is deleted, the sheet watches its own size ---------- */
+  // Settings B32 review date, B33 review row line, B34 largest data tab, B35 its rows, B36 storage used (B35 / B33)
+  function paintStorage(st) {
+    var chip = $("lv-store"), rev = $("lv-review");
+    var date = st[31], line = st[32], tab = String(st[33] || "").trim(), rows = st[34], used = st[35];
+    var ok = typeof used === "number" && isFinite(used);
+    // the chip: Jensen's own phone only (and only while his wheel shows, see site.css)
+    if (me === "j" && ok) {
+      var pct = used * 100, txt = pct < 10 ? pct.toFixed(1) + "%" : Math.round(pct) + "%";
+      chip.textContent = txt;
+      chip.className = "lv-store num" + (used >= 1 ? " full" : used >= 0.8 ? " near" : "");
+      var label = "Sheet storage " + txt + " of the review line: " + (typeof rows === "number" ? rows.toLocaleString() : "?") + " rows on " + (tab || "the largest tab") + " of " + (typeof line === "number" ? line.toLocaleString() : "?") + ".";
+      chip.setAttribute("aria-label", label); chip.title = label;
+      chip.hidden = false;
+    } else chip.hidden = true;
+    // the review banner: both phones, once the line is reached or the review date has come
+    var today = T.keyToSerial(T.dayKey(Date.now()));
+    var why = ok && used >= 1 ? (tab || "A tab") + " has " + (typeof rows === "number" ? rows.toLocaleString() : "") + " rows, past the review line (Settings B33)."
+      : typeof date === "number" && today >= date ? "The data review date (Settings B32, " + T.serialToKey(date) + ") has come." : "";
+    if (why) { rev.textContent = "Time to review the sheet's data. " + why + " Nothing has been deleted; ask Claude in the Jarvis project to plan what to keep."; rev.hidden = false; }
+    else rev.hidden = true;
+  }
+  // open work (Spec, Hour bank): on Jensen's phone, name the day that holds the hour bank
+  function paintHold() {
+    var el = $("lv-hold"), k = writer && writer.bankHold ? writer.bankHold() : null;
+    if (!k) { el.hidden = true; return; }
+    var p = k.split("-"), when = new Date(+p[0], +p[1] - 1, +p[2]).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
+    el.textContent = "Hour bank on hold: work on " + when + " has a start but no end. Set its end in Recent days (edit that day), and the bank catches up.";
+    el.hidden = false;
   }
   function onError(e) {
     if (e && e.code === 401) { signBtn.hidden = false; signBtn.textContent = started ? "Reconnect to Google" : "Sign in with Google"; say(started ? "Google sign-in ran out (it lasts about an hour). Tap Reconnect; the wheels show what was last read." : "", started ? "warn" : ""); if (sync) sync.stop(); return; }

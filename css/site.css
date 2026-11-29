@@ -9,3 +9,11 @@
 /* until the sheet has been read, only the header and the sign-in strip show */
 #shell.lv-locked > .tabs, #shell.lv-locked > .dashtoggle, #shell.lv-locked > .app { display: none; }
 .settings input:disabled { opacity: .7; }
+/* storage (milestone 5): the chip on Jensen's wheel, next to the light/dark switch, and the data review banner */
+:root { --lv-store-ink: var(--ink-2); --lv-store-near: var(--warn); --lv-store-full: var(--over); }
+.lv-store { margin-left: 6px; min-width: 44px; min-height: 36px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--lv-store-ink); font-size: 12px; font-weight: 600; white-space: nowrap; }
+.lv-store.near { color: var(--lv-store-near); border-color: var(--lv-store-near); }
+.lv-store.full { color: var(--lv-store-full); border-color: var(--lv-store-full); }
+#shell:not([data-view="j"]) .lv-store { display: none; }
+.lv-review, .lv-hold { font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; }
+.lv-hold { border-color: var(--over); }

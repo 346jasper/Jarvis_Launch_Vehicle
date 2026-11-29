@@ -112,10 +112,19 @@
       var b27 = b27Key(), otWeek = snap.settings[17], now = Date.now(), today = T.dayKey(now);
       if (!b27 || typeof otWeek !== "number" || b27 >= today || !older.loaded) return false;
       var ends = storedEnds(), first = T.serialToKey(snap.cut);
-      for (var k = b27, g = 0; k < today && g < 4000; k = P.nextKey(k), g++) if (typeof ends[k] !== "number") return true;
+      // the first day with no end is the one on hold (open work): nothing to do until it gets an end
+      for (var k = b27, g = 0; k < today && g < 4000; k = P.nextKey(k), g++) if (typeof ends[k] !== "number") return k !== bankHold(now);
       var from = first < b27 ? b27 : first, base = from === b27 ? 0 : ends[P.prevKey(from)];
       return P.bankEnds({ start: b27, from: from, base: base, today: today, days: jDays(), otWeek: otWeek, now: now })
         .some(function (x) { return !(Math.abs(ends[x.key] - x.end) < 5e-5); });
+    }
+    // open work (Spec, Hour bank): the first finished day from B27 on with a Work punch or Break that started
+    // more than 16 hours ago and has no end, or null. Looks at the days on the page and any older days
+    // the bank had to read (kept until midnight).
+    function bankHold(now) {
+      var b27 = b27Key(); if (!snap || !b27) return null;
+      now = now || Date.now();
+      return P.firstOpenWork(Object.assign({}, older.days || {}, jDays()), b27, T.dayKey(now), now);
     }
     // daysNow: Jensen's day records as they are about to be saved (by default, what the wheel holds)
     function bankUpkeep(daysNow) {
@@ -134,6 +143,7 @@
         if (from !== b27 && typeof base !== "number") return;   // can't happen: `from` is the first day without an end
         var need = from < first ? olderDays(from) : Promise.resolve({});
         return need.then(function (old) {
+          if (from < first) older.days = old;
           var days = Object.assign({}, old, daysNow || jDays());
           var list = P.bankEnds({ start: b27, from: from, base: base, today: today, days: days, otWeek: otWeek, now: now });
           var todo = list.filter(function (x) { return !(typeof ends[x.key] === "number" && Math.abs(ends[x.key] - x.end) < 5e-5); });
@@ -473,7 +483,7 @@
       ingest: function (raw) {
         snap = raw;
         // after midnight the 8 days move on: the day that drops out of them must come from the full Daily read
-        if (older.loaded && older.cut !== raw.cut) older.loaded = false;
+        if (older.loaded && older.cut !== raw.cut) { older.loaded = false; older.days = null; }
         var b = bankForEngine();
         setTimeout(function () { workCheck(); calSoon(false); }, 0);
         setTimeout(function () {
@@ -487,6 +497,7 @@
         }, 0);
         return b;
       },
+      bankHold: function () { return o.canEdit("j") ? bankHold() : null; },
       gen: function () { return gen; },
       idle: function () { return !running && !batch; },
       _snap: function () { return snap; },

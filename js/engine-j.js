@@ -104,6 +104,20 @@ function createJ(root) {
     }
     return { total: total + spent, spent: spent, today: today, started: !!cf.bankStart && cf.bankStart <= (endKey || dayKey(now)) };
   }
+  // LV (Nov 29, Jensen's request): open work puts the hour bank on hold. The first finished day from the bank's
+  // start with a Work punch or Break that started more than 16 hours ago and has no end, or null.
+  var OPEN_MAX = 16 * H;
+  function openWorkKey(now) {
+    var cf = state.config, tk = dayKey(now);
+    if (!cf.bankStart) return null;
+    var ks = Object.keys(state.days).filter(function (k) { return k >= cf.bankStart && k < tk; }).sort();
+    for (var i = 0; i < ks.length; i++) {
+      var d = state.days[ks[i]];
+      if ((d.punches || []).some(function (p) { return p.out == null && now - p["in"] > OPEN_MAX; }) ||
+          (d.breaks || []).some(function (b) { return b.end == null && now - b.start > OPEN_MAX; })) return ks[i];
+    }
+    return null;
+  }
   // first time only: start the new daily bank from the balance the old weekly method showed, beginning tomorrow
   function ensureBank() {
     if (!state.ready || !state.cfgLoaded || state.config.bankStart) return;
@@ -676,7 +690,7 @@ function createJ(root) {
   function ratingColor(r) { return r === "good" ? "var(--slp)" : "var(--wine)"; }   // deep purple in range, red wine below it
   function dialSig(now, t) {
     var run = getRun(now), tk = dayKey(now), td = state.days[tk] || {}, st = napStatus(tk, now), sl = sleepOf(td), ex = actTotals(td, now);
-    return [run.mode, run.start, ui.sub || "", td.water || 0, st.done.map(function (x) { return x ? 1 : 0; }).join("") + (st.unlocked ? "u" : "l") + (st.houseMs >= CAP2H ? "c" : "") + (st.logMs >= CAP2H ? "g" : ""), Math.floor(t.worked / M), Math.floor(ex.house / M), Math.floor((ex[run.mode] || 0) / 30000), sl == null ? "" : sleepRate(sl), Math.round((st.avg || 0) / M), Math.round(overtimeInfo(now).total / (6 * M)), Math.round((productiveAvg(now) || 0) * 100), findOpenSide() ? 1 : 0, state.config.otWeek, state.config.otYellow, state.config.otRed, state.config.sleepGood, state.config.goal, state.config.cap, state.ready].join("|");
+    return [run.mode, run.start, ui.sub || "", td.water || 0, st.done.map(function (x) { return x ? 1 : 0; }).join("") + (st.unlocked ? "u" : "l") + (st.houseMs >= CAP2H ? "c" : "") + (st.logMs >= CAP2H ? "g" : ""), Math.floor(t.worked / M), Math.floor(ex.house / M), Math.floor((ex[run.mode] || 0) / 30000), sl == null ? "" : sleepRate(sl), Math.round((st.avg || 0) / M), Math.round(overtimeInfo(now).total / (6 * M)), openWorkKey(now) || "", Math.round((productiveAvg(now) || 0) * 100), findOpenSide() ? 1 : 0, state.config.otWeek, state.config.otYellow, state.config.otRed, state.config.sleepGood, state.config.goal, state.config.cap, state.ready].join("|");
   }
   function lockWrap(st, g, on) { return (st.unlocked || on) ? g : g.replace('<g class="seg"', '<g class="seg locked"'); }
   function renderDial(now, t) {
@@ -774,8 +788,11 @@ function createJ(root) {
     }
     // overtime HUD: running hours past the weekly line, bottom-left
     if (state.ready) {
-      var oi = overtimeInfo(now), oc = otColor(oi.total);
-      s += '<g class="hud" role="img" aria-label="Hour bank: ' + (oi.total / H).toFixed(1) + ' hours in the hour bank. Today so far ' + (oi.today / H).toFixed(1) + ' hours.">' +
+      var oi = overtimeInfo(now), oc = otColor(oi.total), ow = openWorkKey(now);
+      if (ow) s += '<g class="hud" role="img" aria-label="Hour bank on hold: work on ' + ow + ' has no end. Set its end in the day editor.">' +
+        '<text x="10" y="322" class="ot-n" style="fill:var(--over)">ERR</text>' +
+        '<text x="10" y="334" class="ot-l">HOUR BANK</text></g>';
+      else s += '<g class="hud" role="img" aria-label="Hour bank: ' + (oi.total / H).toFixed(1) + ' hours in the hour bank. Today so far ' + (oi.today / H).toFixed(1) + ' hours.">' +
         '<text x="10" y="322" class="ot-n" style="fill:' + oc + '">' + (oi.total / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text>' +
         '<text x="10" y="334" class="ot-l">HOUR BANK</text></g>';
     }
@@ -980,6 +997,7 @@ function createJ(root) {
 
   function renderWeek() {
     var now = Date.now(), ws = new Date(now), svg = $("week-chart");
+    var owk = openWorkKey(now);   // LV: open work puts the bank on hold (ERR from that day on)
     ws.setHours(0, 0, 0, 0); ws.setDate(ws.getDate() - 6);   // the last 7 days, ending today
     var cols = [], total = 0, workedDays = 0, i, keys = [];
     for (i = -1; i < 8; i++) { var dk = new Date(ws); dk.setDate(ws.getDate() + i); keys.push(dayKey(dk.getTime())); }
@@ -1030,7 +1048,8 @@ function createJ(root) {
       var cx = L + pw / 7 * (i + .5), day = state.days[c.k];
       // hour bank at the end of that day: red at 6, purple at 24, red again at 42
       var bk = overtimeInfo(now, c.k), bh = bk.total / H;
-      s += cell(cx, 0, bk.started && state.ready ? bh.toFixed(1) : null, bankColor(bh));
+      if (owk && c.k >= owk) s += cell(cx, 0, "ERR", "var(--over)");
+      else s += cell(cx, 0, bk.started && state.ready ? bh.toFixed(1) : null, bankColor(bh));
       // sleep: that night's hours, red at 5.5h or less, purple at 8.5h or more
       var sn = sleepOf(day), sv = sn == null ? null : sn / H;
       s += cell(cx, 1, sv == null ? null : sv.toFixed(1), sv == null ? "" : redPurple(sv, 5.5, 8.5));

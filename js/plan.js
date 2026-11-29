@@ -148,6 +148,19 @@
   function running(day) {
     return ((day && day.punches) || []).some(function (p) { return p.out == null; }) || ((day && day.breaks) || []).some(function (b) { return b.end == null; });
   }
+  // open work (decided Nov 29): a Work punch or Break with no end that started more than 16 hours ago.
+  // Younger than that it is just still running (a session across midnight). Puts the hour bank on hold.
+  var OPEN_MAX = 16 * H;
+  function openWork(day, now) {
+    return ((day && day.punches) || []).some(function (p) { return p.out == null && now - p["in"] > OPEN_MAX; }) ||
+      ((day && day.breaks) || []).some(function (b) { return b.end == null && now - b.start > OPEN_MAX; });
+  }
+  // the first day from `start` to the day before `today` with open work, or null
+  function firstOpenWork(days, start, today, now) {
+    var ks = Object.keys(days || {}).filter(function (k) { return k >= start && k < today; }).sort();
+    for (var i = 0; i < ks.length; i++) if (openWork(days[ks[i]], now)) return ks[i];
+    return null;
+  }
   function nextKey(k) { var p = k.split("-"); return T.dayKey(new Date(+p[0], +p[1] - 1, +p[2] + 1).getTime()); }
   function prevKey(k) { var p = k.split("-"); return T.dayKey(new Date(+p[0], +p[1] - 1, +p[2] - 1).getTime()); }
   function round4(x) { return Math.round(x * 10000) / 10000; }
@@ -223,7 +236,7 @@
     return { updates: updates, appends: appends };
   }
 
-  var api = { planTime: planTime, planDaily: planDaily, planConfig: planConfig, bankEnds: bankEnds, workedMs: workedMs, running: running,
+  var api = { planTime: planTime, planDaily: planDaily, planConfig: planConfig, bankEnds: bankEnds, workedMs: workedMs, running: running, openWork: openWork, firstOpenWork: firstOpenWork, OPEN_MAX: OPEN_MAX,
     napkinChanges: napkinChanges, planNapkin: planNapkin, NAP_LAST_COL: NAP_LAST_COL,
     timeSig: timeSig, sameCell: sameCell, norm: norm, colLetter: colLetter, nextKey: nextKey, prevKey: prevKey, round4: round4,
     hOwnedByShifts: hOwnedByShifts, CFG_CELL: CFG_CELL, FORMULA_COLS: FORMULA_COLS };
