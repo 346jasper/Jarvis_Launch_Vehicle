@@ -1010,7 +1010,8 @@ function createJ(root) {
       var cx = L + pw / 7 * (i + .5), over = c.v / H > cap;
       c.segs.forEach(function (sg) {
         var y1 = y(Math.max(sg.a, lo)), y2 = y(Math.min(sg.b, hi));
-        if (y2 > y1) s += '<rect class="s-' + sg.k + "" + '" x="' + (cx - bw / 2) + '" y="' + y1 + '" width="' + bw + '" height="' + Math.max(1.5, y2 - y1) + '" rx="2"/>';
+        // short sessions get at least 4 points so they stay visible (Jensen, Nov 28); kept inside the chart
+        if (y2 > y1) { var bh = Math.max(4, y2 - y1), by = Math.min(y1, y(hi) - bh); s += '<rect class="s-' + sg.k + "" + '" x="' + (cx - bw / 2) + '" y="' + by + '" width="' + bw + '" height="' + bh + '" rx="2"/>'; }
       });
       var today = c.k === tk;
       s += '<text x="' + cx + '" y="' + (Ht - 82) + '" text-anchor="middle"' + (today ? ' style="fill:var(--ink);font-weight:600"' : "") + '>' + c.d.toLocaleDateString([], { weekday: "short" }).slice(0, 3) + '</text>';

@@ -253,6 +253,8 @@ with sync_playwright() as p:
     check(len(yr) == 1 and len(log["appends"]) == a0 + 1, "Nov 27 Living Room and Meal prep ticked in the day editor: one new row dated Nov 27 (%s)" % log["appends"][a0:])
     check(ticked(YDAY) == sorted(["r3", "meals"]), "with exactly those two ticks (%s)" % ticked(YDAY))
     check(ticked(TODAY) == sorted(["plants", "r1", "r2", "r7", "budget", "future"]), "today's ticks untouched (%s)" % ticked(TODAY))
+    hs = page.evaluate("[...document.querySelectorAll('#app-j #week-chart rect[class^=\"s-\"]')].map(r => [+r.getAttribute('height'), +r.getAttribute('y')])")
+    check(hs and min(h for h, _ in hs) >= 4 and max(h + y for h, y in hs) <= 154.0001, "7-day chart: every session bar is at least 4 points tall and stays inside the chart (%d bars, shortest %.1f)" % (len(hs), min(h for h, _ in hs) if hs else -1))
     check(not page._errs, "no script errors (%s)" % page._errs)
     page.screenshot(path=SHOTS + "/9-napkin-jensen.png", full_page=True)
     ctx.close()
