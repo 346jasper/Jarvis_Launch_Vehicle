@@ -7,12 +7,14 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/purser.css">
+<link rel="stylesheet" href="css/nav.css">
 <script>try { var t = localStorage.getItem("jv-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
+<nav class="lv-parts" data-here="purser" aria-label="Launch Vehicle parts"></nav>
 <div class="p-wrap" id="p-shell">
-  <header class="p-head"><h1>The Purser</h1><a class="p-nav" href="./" aria-label="Go to the Helm">Helm</a></header>
+  <header class="p-head"><h1>The Purser</h1></header>
   <div class="p-bar">
     <div class="p-status num" id="p-status"></div>
     <div class="p-msg" id="p-msg" role="status" hidden></div>
@@ -25,9 +27,10 @@
       <div class="p-edithead" id="p-edithead" hidden><span id="p-edittext"></span><button type="button" class="p-link" id="p-cancel">Cancel</button></div>
 
       <div class="p-amtrow">
-        <label class="p-amt" for="p-amount"><span class="p-cur num" aria-hidden="true">$</span><input id="p-amount" class="num" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount"></label>
-        <button type="button" class="p-refund" id="p-refund" role="switch" aria-checked="false">Refund</button>
+        <label class="p-amt" for="p-amount"><span class="p-cur num" id="p-cur" aria-hidden="true">$</span><input id="p-amount" class="num" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount"></label>
+        <button type="button" class="p-refund num" id="p-refund" role="switch" aria-checked="false" aria-label="Money back (refund): flips the amount to minus">&plusmn;</button>
       </div>
+      <div class="p-hint p-signhint" id="p-signhint"></div>
 
       <label class="p-lab" for="p-vendor">Vendor</label>
       <input id="p-vendor" class="p-in" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Where?">
@@ -40,17 +43,17 @@
         <div class="p-hint" id="p-newvhint"></div>
       </div>
 
-      <div class="p-lab">Category</div>
-      <button type="button" class="p-catbtn" id="p-cat" aria-expanded="false"></button>
+      <div class="p-lab">Category <span class="p-catpick" id="p-cat"></span></div>
+      <div class="p-groups" id="p-groups" role="group" aria-label="Category group"></div>
+      <div class="p-catlist" id="p-catlist" role="group" hidden></div>
       <div class="p-hint" id="p-catnote"></div>
-      <div class="p-catgrid" id="p-catgrid" hidden></div>
 
       <div class="p-lab">Account</div>
       <div class="p-chips" id="p-acct" role="group" aria-label="Account"></div>
 
       <div class="p-daterow">
         <div class="p-datebox"><label class="p-lab" for="p-date">Date</label><input type="date" id="p-date" class="p-in num"></div>
-        <button type="button" class="p-chip" id="p-yday">Yesterday</button>
+        <button type="button" class="p-step num" id="p-dprev" aria-label="One day earlier">&minus;</button><button type="button" class="p-step num" id="p-dnext" aria-label="One day later">+</button>
       </div>
 
       <label class="p-lab" for="p-note">Note (optional)</label>
@@ -78,6 +81,7 @@
     </section>
   </main>
 </div>
+<script src="js/nav.js"></script>
 <script src="js/sheetapi.js"></script>
 <script src="js/google.js"></script>
 <script src="js/purser-plan.js"></script>

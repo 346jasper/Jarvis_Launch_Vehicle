@@ -8,10 +8,12 @@
   var sheets = HelmSheets.make(Google.api);
   var $ = function (id) { return document.getElementById(id); };
   var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:B", "Ledger!A2:N"];
-  var GROUPS = ["Habits", "Reoccuring", "Surprises", "Giving", "Income", "Transfer", "Savings"];
+  // the macro groups shown first (the sheet's Group words); everything else (Transfer, Savings) is under Other
+  var GROUPS = ["Habits", "Reoccuring", "Surprises", "Giving", "Income", "Other"];
+  function groupOf(c) { return GROUPS.indexOf(c.group) >= 0 && c.group !== "Other" ? c.group : "Other"; }
 
   var model = null, me = null, person = "", readAt = 0;
-  var f = blankForm(), editing = null, pendingWarn = null, busy = false;
+  var f = blankForm(), editing = null, pendingWarn = null, busy = false, openG = null;
   var chain = Promise.resolve();
 
   function today() { return P.dateKey(new Date()); }
@@ -80,16 +82,17 @@
     if (!f.catTouched || fromChip) { f.category = P.categoryFor(model, name) || ""; f.catTouched = false; }
     if (fromChip) $("p-vendor").value = name;
     paintVendor(); paintCategory();
-    if (!f.category && P.clean(name) && fromChip) openGrid(true);
   }
-  function openGrid(on) { $("p-catgrid").hidden = !on; $("p-cat").setAttribute("aria-expanded", on ? "true" : "false"); }
+  function openGrid(on) { if (!on) openG = null; }
 
   function paintAll() { paintForm(); paintVendor(); paintCategory(); paintAccounts(); paintRecent(); paintBusy(); }
   function paintForm() {
     $("p-amount").value = f.amount; $("p-vendor").value = f.vendor; $("p-date").value = f.dateKey; $("p-note").value = f.note;
-    $("p-date").max = today();
+    $("p-date").max = today(); paintDate();
     $("p-refund").setAttribute("aria-checked", f.refund ? "true" : "false");
     $("p-form").classList.toggle("p-form-refund", f.refund);
+    $("p-cur").textContent = f.refund ? "\u2212$" : "$";
+    $("p-signhint").textContent = f.refund ? "Minus: money back (a refund). It lowers the category's total." : "";
     $("p-edithead").hidden = !editing; $("p-del").hidden = !editing;
     if (editing) $("p-edittext").textContent = "Editing " + (editing[C.who] || "an") + "'s entry from " + P.serialToKey(editing[C.date]);
   }
@@ -115,27 +118,33 @@
     }
   }
   function paintCategory() {
-    var btn = $("p-cat"), note = $("p-catnote");
-    btn.textContent = f.category || "Pick a category";
-    btn.classList.toggle("empty", !f.category);
+    var pick = $("p-cat"), note = $("p-catnote");
+    var cur = f.category ? model.cmap[f.category.toLowerCase()] : null;
+    pick.textContent = cur ? cur.name : "pick a group, then the category";
+    pick.classList.toggle("empty", !cur);
     var known = P.knownVendor(model, f.vendor), def = known ? model.vmap[known.toLowerCase()].cat : null;
     var over = !!(f.category && def && def.toLowerCase() !== f.category.toLowerCase());
-    btn.classList.toggle("override", over);
+    pick.classList.toggle("override", over);
     note.textContent = over ? "Override: " + known + " is usually " + def + "." : "";
-    var g = $("p-catgrid"); g.innerHTML = "";
+    var gbox = $("p-groups"), list = $("p-catlist"); gbox.innerHTML = ""; list.innerHTML = "";
     GROUPS.forEach(function (grp) {
-      var cats = model.cats.filter(function (c) { return c.group === grp && c.name !== "Unassigned"; });
+      var cats = model.cats.filter(function (c) { return groupOf(c) === grp && c.name !== "Unassigned"; });
       if (!cats.length) return;
-      var h = document.createElement("h3"); h.textContent = grp; g.appendChild(h);
-      var d = document.createElement("div");
+      var b = document.createElement("button"); b.type = "button"; b.textContent = grp;
+      b.setAttribute("aria-expanded", openG === grp ? "true" : "false");
+      if (cur && groupOf(cur) === grp) b.classList.add("has");
+      b.addEventListener("click", function () { openG = openG === grp ? null : grp; paintCategory(); });
+      gbox.appendChild(b);
+      if (openG !== grp) return;
+      list.setAttribute("aria-label", grp + " categories");
       cats.forEach(function (c) {
-        var b = document.createElement("button"); b.type = "button"; b.textContent = c.name;
-        b.setAttribute("aria-pressed", c.name === f.category ? "true" : "false");
-        b.addEventListener("click", function () { f.category = c.name; f.catTouched = true; openGrid(false); paintCategory(); paintVendor(); });
-        d.appendChild(b);
+        var cb = document.createElement("button"); cb.type = "button"; cb.textContent = c.name;
+        cb.setAttribute("aria-pressed", cur && c.name === cur.name ? "true" : "false");
+        cb.addEventListener("click", function () { f.category = c.name; f.catTouched = true; openG = null; paintCategory(); paintVendor(); });
+        list.appendChild(cb);
       });
-      g.appendChild(d);
     });
+    list.hidden = !openG;
   }
   function paintAccounts() {
     var box = $("p-acct"); box.innerHTML = "";
@@ -265,11 +274,17 @@
   $("p-newv").addEventListener("click", function (ev) {
     var b = ev.target.closest("[data-vc]"); if (!b) return;
     f.vendorChoice = b.getAttribute("data-vc"); paintVendor();
-    if (!f.category) openGrid(true);
   });
-  $("p-cat").addEventListener("click", function () { openGrid($("p-catgrid").hidden); });
-  $("p-date").addEventListener("change", function () { f.dateKey = this.value; });
-  $("p-yday").addEventListener("click", function () { f.dateKey = P.addDays(today(), -1); $("p-date").value = f.dateKey; });
+  $("p-date").addEventListener("change", function () { f.dateKey = this.value; paintDate(); });
+  // − / + step the date a day; + stops at today (a future date can't be saved)
+  function stepDate(n) {
+    var k = P.validKey(f.dateKey) ? f.dateKey : today(), next = P.addDays(k, n);
+    if (next > today()) return;
+    f.dateKey = next; $("p-date").value = next; paintDate(); if (pendingWarn) hideWarns();
+  }
+  function paintDate() { $("p-dnext").disabled = !P.validKey(f.dateKey) || f.dateKey >= today(); }
+  $("p-dprev").addEventListener("click", function () { stepDate(-1); });
+  $("p-dnext").addEventListener("click", function () { stepDate(1); });
   $("p-note").addEventListener("input", function () { f.note = this.value; });
   $("p-save").addEventListener("click", function () { trySave(false); });
   $("p-warnok").addEventListener("click", function () { trySave(true); });

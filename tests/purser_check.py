@@ -173,14 +173,25 @@ with sync_playwright() as p:
     def pressed(page, box): return page.evaluate("(s) => [...document.querySelectorAll(s + ' button[aria-pressed=\"true\"]')].map(b => b.textContent)", box)
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
+    GROUP = {"J's Food Out": "Habits", "H's Food Out": "Habits", "Restaurants": "Habits", "Groceries": "Habits", "Gifts": "Habits", "Amazon": "Habits",
+             "Spectrum": "Reoccuring", "Misc": "Surprises", "Tithe": "Giving", "WET Design": "Income", "Transfer": "Other"}
     def pick_cat(page, name):
-        if not visible(page, "#p-catgrid button"): page.click("#p-cat")
-        page.locator("#p-catgrid button", has_text=re.compile("^" + re.escape(name) + "$")).click()
+        if not visible(page, "#p-catlist") or page.get_attribute("#p-groups button[aria-expanded=\"true\"]", "aria-expanded") is None or \
+           page.locator("#p-groups button[aria-expanded=\"true\"]").inner_text() != GROUP[name]:
+            page.locator("#p-groups button", has_text=re.compile("^" + GROUP[name] + "$")).click()
+        page.locator("#p-catlist button", has_text=re.compile("^" + re.escape(name) + "$")).click()
     def save(page): page.click("#p-save"); wait(page, 700)
 
     # ---------- 1. Jensen opens, nothing typed in yet ----------
     page = new_page()
     check(visible(page, "#p-main") and not visible(page, "#p-signin"), "signed in: the form shows, no sign-in button")
+    navs = page.evaluate("() => [...document.querySelectorAll('nav.lv-parts .lv-part')].map(e => [e.tagName, e.textContent, e.classList.contains('here'), e.getAttribute('href')])")
+    check(navs == [["BUTTON", "Crow's Nest", False, None], ["A", "Helm", False, "./"], ["BUTTON", "Chartroom", False, None], ["BUTTON", "Purser", True, None], ["BUTTON", "Galley", False, None]],
+          "icon bar: five parts, Purser marked here, Helm a link, the rest saved for later (%s)" % navs)
+    page.locator(".lv-part", has_text="Galley").click(force=True); wait(page, 50)
+    check("Galley isn't built yet" in txt(page, ".lv-parts-tip"), "tapping a part not built yet says so")
+    check(page.evaluate("() => document.querySelectorAll('#p-groups button').length") == 6 and not visible(page, "#p-catlist"),
+          "category: six groups shown, no long list until one is tapped")
     check("Jensen" in txt(page, "#p-status"), "status names Jensen")
     check(pressed(page, "#p-acct") == ["REI"], "Jensen's first account is REI")
     check(not visible(page, "#p-check"), "no sheet check problems")
@@ -223,13 +234,20 @@ with sync_playwright() as p:
 
     # ---------- 4. refund, and a new vendor with Always ----------
     page.fill("#p-amount", "8.99"); page.click("#p-refund"); page.fill("#p-vendor", "Corner Market"); wait(page, 50)
+    check(page.inner_text("#p-refund") == "\u00b1" and page.inner_text("#p-cur") == "\u2212$" and "money back" in txt(page, "#p-signhint"), "the \u00b1 button turns the amount to minus and says so")
     check(visible(page, "#p-newv") and "isn't on the Vendors list" in txt(page, "#p-newv"), "new vendor: Always / Just this once shows")
-    check(txt(page, "#p-cat") == "Pick a category", "nothing pre-picked for a vendor never seen")
+    check(txt(page, "#p-cat") == "pick a group, then the category", "nothing pre-picked for a vendor never seen")
     save(page)
     check("pick Always or Just this once" in txt(page, "#p-err") and "Pick a category" in txt(page, "#p-err"), "Save refused until both are picked")
     page.locator("#p-newv button", has_text="Always").click(); wait(page, 50)
-    check(visible(page, "#p-catgrid"), "Always opens the category list")
-    check(not page.locator("#p-catgrid button", has_text="Unassigned").count(), "Unassigned is never offered")
+    offered = []
+    for g in ("Habits", "Reoccuring", "Surprises", "Giving", "Income", "Other"):
+        page.locator("#p-groups button", has_text=re.compile("^" + g + "$")).click(); wait(page, 20)
+        offered += page.evaluate("() => [...document.querySelectorAll('#p-catlist button')].map(b => b.textContent)")
+    check("Unassigned" not in offered and sorted(offered) == sorted(["WET Design", "Tithe", "Spectrum", "J's Food Out", "H's Food Out", "Restaurants", "Amazon", "Groceries", "Gifts", "Misc", "Transfer"]),
+          "every category but Unassigned sits under exactly one group (%s)" % offered)
+    page.locator("#p-groups button", has_text="Other").click(); wait(page, 20)
+    check(not visible(page, "#p-catlist"), "tapping the open group again closes its list")
     pick_cat(page, "Groceries"); n_app = len(log["appends"]); save(page)
     vend = TABS["Vendors"][-1]
     check(vend[:2] == ["Corner Market", "Groceries"] and "Added from the Purser by Jensen, 2026-11-29" in vend[2], "Always added a Vendors row (%s)" % vend)
@@ -264,11 +282,17 @@ with sync_playwright() as p:
     page.click("#p-warnback")
     page.fill("#p-amount", "15"); page.fill("#p-date", "2026-11-30"); page.dispatch_event("#p-date", "change"); save(page)
     check("The date is in the future." in txt(page, "#p-err") and len(manual()) == n0 + 1, "a future date is refused")
-    page.click("#p-yday"); page.fill("#p-amount", "abc"); save(page)
+    page.fill("#p-date", "2026-11-29"); page.dispatch_event("#p-date", "change"); wait(page, 30)
+    check(page.is_disabled("#p-dnext"), "+ is off on today")
+    page.click("#p-dprev"); page.click("#p-dprev"); wait(page, 30)
+    check(page.input_value("#p-date") == "2026-11-27" and not page.is_disabled("#p-dnext"), "\u2212 twice steps back to 2026-11-27, + is on")
+    page.click("#p-dnext"); page.click("#p-dnext"); wait(page, 30)
+    check(page.input_value("#p-date") == "2026-11-29" and page.is_disabled("#p-dnext"), "+ steps forward and stops at today")
+    page.click("#p-dprev"); page.fill("#p-amount", "abc"); save(page)
     check("The amount should look like 12.34." in txt(page, "#p-err"), "a bad amount is explained")
     page.fill("#p-amount", "15"); page.dispatch_event("#p-amount", "input"); save(page)
     r = manual()[-1][1]
-    check(r[0] == ks("2026-11-28") and r[1] == "Spectrum" and r[2] == 15, "Yesterday sets the date (2026-11-28)")
+    check(r[0] == ks("2026-11-28") and r[1] == "Spectrum" and r[2] == 15, "\u2212 sets the date a day back (2026-11-28)")
 
     # ---------- 7. edit ----------
     target_row, target = [x for x in manual() if x[1][1] == "Als Asian"][0]
@@ -356,7 +380,7 @@ with sync_playwright() as p:
     # ---------- 14. layout ----------
     for w, theme in ((360, None), (360, "dark"), (390, "dark")):
         page = new_page(width=w, theme=theme)
-        page.fill("#p-amount", "12"); page.fill("#p-vendor", "Corner"); wait(page, 50); page.click("#p-cat"); wait(page, 50)
+        page.fill("#p-amount", "12"); page.click("#p-refund"); page.fill("#p-vendor", "Corner"); wait(page, 50); page.locator("#p-groups button", has_text="Habits").click(); wait(page, 50)
         over = page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
         small = page.evaluate("""() => [...document.querySelectorAll('#p-main button, #p-main input')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 40).map(e => e.id || e.textContent)""")
         check(over <= 0, "%d px %s: nothing wider than the screen (%d)" % (w, theme or "light", over))

@@ -1,0 +1,17 @@
+/* nav.css: the Launch Vehicle icon bar (js/nav.js). Its colors are --nav-* variables that fall back to the
+   page's own palette (the Purser's --p-*, the Helm's helm.css names), so the final theme can set them once. */
+:root {
+  --nav-ink: var(--p-ink-2, var(--ink-2, #5a6270));
+  --nav-here: var(--p-pick, var(--tab-j, #2a7fb8));
+  --nav-here-ink: var(--p-pick-ink, var(--on-fill, #ffffff));
+  --nav-bg: var(--p-surface, var(--surface, #ffffff));
+  --nav-line: var(--p-line, var(--line, #cfd4db));
+  --nav-later: .45;
+}
+.lv-parts { max-width: 520px; margin: 0 auto; padding: 8px 12px 0; box-sizing: border-box; display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.lv-part { min-height: 56px; padding: 6px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  border: 1px solid var(--nav-line); border-radius: 10px; background: var(--nav-bg); color: var(--nav-ink); text-decoration: none; font: 500 11px var(--p-font, var(--font-ui, system-ui, sans-serif)); }
+.lv-part span { white-space: nowrap; }
+.lv-part.here { background: var(--nav-here); border-color: var(--nav-here); color: var(--nav-here-ink); font-weight: 600; }
+.lv-part.later { opacity: var(--nav-later); }
+.lv-parts-tip { max-width: 496px; margin: 6px auto 0; font-size: 13px; color: var(--nav-ink); text-align: center; }
