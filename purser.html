@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>The Purser · Launch Vehicle</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/purser.css">
+<script>try { var t = localStorage.getItem("jv-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<div class="p-wrap" id="p-shell">
+  <header class="p-head"><h1>The Purser</h1><a class="p-nav" href="./" aria-label="Go to the Helm">Helm</a></header>
+  <div class="p-bar">
+    <div class="p-status num" id="p-status"></div>
+    <div class="p-msg" id="p-msg" role="status" hidden></div>
+    <button type="button" class="p-signin" id="p-signin" hidden>Sign in with Google</button>
+    <div class="p-check" id="p-check" role="status" hidden></div>
+  </div>
+
+  <main id="p-main" hidden>
+    <section class="p-card" id="p-form" aria-label="Enter a purchase">
+      <div class="p-edithead" id="p-edithead" hidden><span id="p-edittext"></span><button type="button" class="p-link" id="p-cancel">Cancel</button></div>
+
+      <div class="p-amtrow">
+        <label class="p-amt" for="p-amount"><span class="p-cur num" aria-hidden="true">$</span><input id="p-amount" class="num" inputmode="decimal" placeholder="0.00" autocomplete="off" aria-label="Amount"></label>
+        <button type="button" class="p-refund" id="p-refund" role="switch" aria-checked="false">Refund</button>
+      </div>
+
+      <label class="p-lab" for="p-vendor">Vendor</label>
+      <input id="p-vendor" class="p-in" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Where?">
+      <div class="p-sugg" id="p-sugg" aria-label="Suggested vendors"></div>
+      <div class="p-newv" id="p-newv" hidden>
+        <div id="p-newvtext"></div>
+        <div class="p-seg" role="group" aria-label="New vendor">
+          <button type="button" data-vc="always">Always</button><button type="button" data-vc="once">Just this once</button>
+        </div>
+        <div class="p-hint" id="p-newvhint"></div>
+      </div>
+
+      <div class="p-lab">Category</div>
+      <button type="button" class="p-catbtn" id="p-cat" aria-expanded="false"></button>
+      <div class="p-hint" id="p-catnote"></div>
+      <div class="p-catgrid" id="p-catgrid" hidden></div>
+
+      <div class="p-lab">Account</div>
+      <div class="p-chips" id="p-acct" role="group" aria-label="Account"></div>
+
+      <div class="p-daterow">
+        <div class="p-datebox"><label class="p-lab" for="p-date">Date</label><input type="date" id="p-date" class="p-in num"></div>
+        <button type="button" class="p-chip" id="p-yday">Yesterday</button>
+      </div>
+
+      <label class="p-lab" for="p-note">Note (optional)</label>
+      <input id="p-note" class="p-in" autocomplete="off" placeholder="">
+
+      <div class="p-err" id="p-err" role="alert" hidden></div>
+      <div class="p-warn" id="p-warn" role="alert" hidden>
+        <div id="p-warntext"></div>
+        <div class="p-seg"><button type="button" id="p-warnok">Save anyway</button><button type="button" id="p-warnback">Go back</button></div>
+      </div>
+      <div class="p-warn p-confirm" id="p-confirm" role="alert" hidden>
+        <div id="p-confirmtext"></div>
+        <div class="p-seg"><button type="button" id="p-confirmok" class="p-danger">Delete it</button><button type="button" id="p-confirmback">Keep it</button></div>
+      </div>
+      <button type="button" class="p-save" id="p-save">Save</button>
+      <button type="button" class="p-del" id="p-del" hidden>Delete this entry</button>
+    </section>
+
+    <section class="p-card p-done" id="p-done" role="status" hidden></section>
+
+    <section class="p-card">
+      <h2>Recent entries</h2>
+      <p class="p-hint">Tap one to fix or delete it. Entries the bank has matched can't be changed here.</p>
+      <ul class="p-recent" id="p-recent"></ul>
+    </section>
+  </main>
+</div>
+<script src="js/sheetapi.js"></script>
+<script src="js/google.js"></script>
+<script src="js/purser-plan.js"></script>
+<script src="js/purser.js"></script>
+</body>
+</html>

@@ -17,3 +17,6 @@
 #shell:not([data-view="j"]) .lv-store { display: none; }
 .lv-review, .lv-hold { font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; }
 .lv-hold { border-color: var(--over); }
+/* link to the Purser (its own page, purser.html) in the Helm header */
+.lv-head-r { display: inline-flex; align-items: center; gap: 10px; }
+.lv-nav { min-height: 36px; padding: 0 12px; display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); color: var(--ink); font-size: 13px; text-decoration: none; }

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs every check for the Helm port. Needs node, python3 with playwright, and Google Chrome.
+# Runs every check for the Helm port and the Purser. Needs node, python3 with playwright, and Google Chrome.
 set -e
 cd "$(dirname "$0")/.."
 export TZ=America/Los_Angeles
@@ -14,3 +14,5 @@ node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/save_check
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/napkin_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/shifts_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/storage_check.py
+node tests/test-purser.js
+python3 tests/purser_check.py
