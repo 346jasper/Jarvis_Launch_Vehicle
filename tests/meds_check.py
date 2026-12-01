@@ -264,9 +264,13 @@ with sync_playwright() as p:
             check(ob["l"] >= ob["pr"] - 1 and abs(ob["t"] - ob["pt"]) < 2, "%d %s: the orange slice sits right of the pill, same height" % (width, theme))
             gaps = page.evaluate("""() => { function bb(sel) { return document.querySelector('#app-h #dial ' + sel).getBoundingClientRect(); }
               var m = bb('[data-do="med"]'), v = bb('[data-do="vit"]'), w1 = bb('[data-do="water:2"]'), w2 = bb('[data-do="water:4"]');
-              return { mv: v.left - m.right, ww: w2.left - w1.right, wt: Math.abs(w1.top - w2.top), sw: m.width }; }""")
-            check(gaps["mv"] >= 4 and gaps["ww"] >= 4 and abs(gaps["mv"] - gaps["ww"]) < 1 and gaps["wt"] < 1,
-                  "%d %s: pill and slice tap areas don't touch (gap %.1f px), and the two water dots are spaced the same (%.1f px)" % (width, theme, gaps["mv"], gaps["ww"]))
+              var s1 = document.querySelector('#app-h #dial [data-do="water:2"] .hud-dot').getBoundingClientRect(), s2 = document.querySelector('#app-h #dial [data-do="water:4"] .hud-dot').getBoundingClientRect();
+              var mi = document.querySelector('#app-h #dial [data-do="med"] .hud-med').getBoundingClientRect(), vi = document.querySelector('#app-h #dial [data-do="vit"] .hud-vit').getBoundingClientRect();
+              return { mv: v.left - m.right, hit: w2.left - w1.right, seam: s2.left - s1.right, wt: Math.abs(s1.top - s2.top) + Math.abs(s1.height - s2.height),
+                       slot: s2.right - s1.left, pair: ((vi.left + vi.right) - (mi.left + mi.right)) / 2 }; }""")
+            check(gaps["mv"] >= 4, "%d %s: pill and slice tap areas don't touch (gap %.1f px)" % (width, theme, gaps["mv"]))
+            check(gaps["wt"] < 1 and 0 < gaps["seam"] < 4 and gaps["hit"] > -0.5,
+                  "%d %s: water is one slot in two halves (seam %.1f px), tap halves side by side, not overlapping" % (width, theme, gaps["seam"]))
             ok = bx["pill"] and bx["ante"] and bx["ns"] and bx["shift"]
             check(ok, "%d %s: pill, antelope and next shift all drawn" % (width, theme))
             if ok:
