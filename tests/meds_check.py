@@ -267,10 +267,11 @@ with sync_playwright() as p:
               var s1 = document.querySelector('#app-h #dial [data-do="water:2"] .hud-dot').getBoundingClientRect(), s2 = document.querySelector('#app-h #dial [data-do="water:4"] .hud-dot').getBoundingClientRect();
               var mi = document.querySelector('#app-h #dial [data-do="med"] .hud-med').getBoundingClientRect(), vi = document.querySelector('#app-h #dial [data-do="vit"] .hud-vit').getBoundingClientRect();
               return { mv: v.left - m.right, hit: w2.left - w1.right, seam: s2.left - s1.right, wt: Math.abs(s1.top - s2.top) + Math.abs(s1.height - s2.height),
-                       slot: s2.right - s1.left, pair: ((vi.left + vi.right) - (mi.left + mi.right)) / 2 }; }""")
+                       slot: s2.right - s1.left, sw1: s1.width, tall: s1.height, dotw: 24 * document.querySelector('#app-h #dial').getBoundingClientRect().width / 340, pair: ((vi.left + vi.right) - (mi.left + mi.right)) / 2 }; }""")
             check(gaps["mv"] >= 4, "%d %s: pill and slice tap areas don't touch (gap %.1f px)" % (width, theme, gaps["mv"]))
-            check(gaps["wt"] < 1 and 0 < gaps["seam"] < 4 and gaps["hit"] > -0.5,
-                  "%d %s: water is one slot in two halves (seam %.1f px), tap halves side by side, not overlapping" % (width, theme, gaps["seam"]))
+            check(gaps["wt"] < 1 and gaps["hit"] >= 4 and abs(gaps["seam"] - (gaps["pair"] - gaps["sw1"])) < 1.5,
+                  "%d %s: water is two slots side by side, tap areas don't touch (gap %.1f px), centers as far apart as the pill and slice" % (width, theme, gaps["hit"]))
+            check(gaps["tall"] > gaps["sw1"] + 4 and abs(gaps["sw1"] - gaps["dotw"]) < 0.6, "%d %s: each slot is taller than wide and as wide as the old dots (%.1f px)" % (width, theme, gaps["sw1"]))
             ok = bx["pill"] and bx["ante"] and bx["ns"] and bx["shift"]
             check(ok, "%d %s: pill, antelope and next shift all drawn" % (width, theme))
             if ok:

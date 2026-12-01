@@ -818,19 +818,15 @@ function createH(root) {
       s += '<rect x="' + (C - 56) + '" y="' + (C - R_OUT1 + 2) + '" width="112" height="' + (R_OUT1 - R_OUT0 - 4) + '" rx="12" style="fill:var(--surface);stroke:' + col + ';stroke-width:2"/>' +
         '<text x="' + C + '" y="' + (C - (R_OUT0 + R_OUT1) / 2) + '" text-anchor="middle" dominant-baseline="central" class="pill-t">' + pillText + '</text>';
     }
-    // water HUD: one slot in the top-right corner split in two halves, one per bottle (Dec 1; was two dots).
-    // It spans the same width as the pill and orange slice opposite (x 256 to 325); tap a half to set the count.
+    // water HUD: two upright slots in the top-right corner, one per bottle (Dec 1; were round dots). Each is as wide
+    // as the old dots (24) and taller (y 3 to 37), centered at x 268 and 313, mirroring the pill and orange slice; tap one to set the count.
     if (state.ready) {
       var wl = td.water || 0;
-      var WSLOT = [
-        { hit: 'x="250" y="2" width="40.5" height="36"', d: "M289,8 L268,8 A12,12 0 0 0 268,32 L289,32 Z" },
-        { hit: 'x="290.5" y="2" width="40.5" height="36"', d: "M292,8 L313,8 A12,12 0 0 1 313,32 L292,32 Z" }
-      ];
       s += '<g class="hud">';
-      for (var q = 0; q < 2; q++) {   // her bottle is double size: each half is two of the usual four
-        var on = wl > 2 * q, full = wl >= 2 * (q + 1);
-        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '"><rect ' + WSLOT[q].hit + ' fill="transparent"/>' +
-          '<path d="' + WSLOT[q].d + '" class="hud-dot' + (on ? " on" : "") + '"/></g>';
+      for (var q = 0; q < 2; q++) {   // her bottle is double size: each slot is two of the usual four
+        var cxq = 268 + q * 45, on = wl > 2 * q, full = wl >= 2 * (q + 1);
+        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '"><rect x="' + (cxq - 18) + '" y="0" width="36" height="40" fill="transparent"/>' +
+          '<rect x="' + (cxq - 12) + '" y="3" width="24" height="34" rx="12" class="hud-dot' + (on ? " on" : "") + '"/></g>';
       }
       s += '</g>';
     }
@@ -862,7 +858,7 @@ function createH(root) {
       var wwk = weekWorked(now), wclr = weekColor(wwk);
       s += '<g class="hud" role="img" aria-label="Sleep 7 day average ' + shr + ' hours. Worked in the last 7 days ' + (wwk / H).toFixed(1) + ' hours.">' +
         '<text x="27" y="55" text-anchor="middle" class="ot-n hd-n" style="fill:' + sclr + '">' + shr + (lastNight == null ? "" : '<tspan class="ot-u">h</tspan>') + '</text>' +
-        '<text x="290" y="47" text-anchor="middle" class="ot-n hd-n" style="fill:' + wclr + '">' + (wwk / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text></g>';
+        '<text x="290" y="55" text-anchor="middle" class="ot-n hd-n" style="fill:' + wclr + '">' + (wwk / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text></g>';
     }
     // productive time HUD: 7-day average share of the day, bottom-right (mirrors the overtime HUD)
     if (state.ready) {
