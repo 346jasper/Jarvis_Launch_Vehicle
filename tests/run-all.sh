@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs every check for the Helm port and the Purser. Needs node, python3 with playwright, and Google Chrome.
+# Runs every check for the Helm port, the Purser and the Crow's Nest. Needs node, python3 with playwright, and Google Chrome.
 set -e
 cd "$(dirname "$0")/.."
 export TZ=America/Los_Angeles
@@ -16,3 +16,5 @@ node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/shifts_che
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/storage_check.py
 node tests/test-purser.js
 python3 tests/purser_check.py
+node tests/test-crows-nest.js
+python3 tests/crows_check.py

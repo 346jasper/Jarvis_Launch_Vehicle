@@ -186,8 +186,8 @@ with sync_playwright() as p:
     page = new_page()
     check(visible(page, "#p-main") and not visible(page, "#p-signin"), "signed in: the form shows, no sign-in button")
     navs = page.evaluate("() => [...document.querySelectorAll('nav.lv-parts .lv-part')].map(e => [e.tagName, e.textContent, e.classList.contains('here'), e.getAttribute('href')])")
-    check(navs == [["BUTTON", "Crow's Nest", False, None], ["A", "Helm", False, "./"], ["BUTTON", "Chartroom", False, None], ["BUTTON", "Purser", True, None], ["BUTTON", "Galley", False, None]],
-          "icon bar: five parts, Purser marked here, Helm a link, the rest saved for later (%s)" % navs)
+    check(navs == [["A", "Crow's Nest", False, "crows-nest.html"], ["A", "Helm", False, "./"], ["BUTTON", "Chartroom", False, None], ["BUTTON", "Purser", True, None], ["BUTTON", "Galley", False, None]],
+          "icon bar: five parts, Purser marked here, Crow's Nest and Helm links, the rest saved for later (%s)" % navs)
     page.locator(".lv-part", has_text="Galley").click(force=True); wait(page, 50)
     check("Galley isn't built yet" in txt(page, ".lv-parts-tip"), "tapping a part not built yet says so")
     check(page.evaluate("() => document.querySelectorAll('#p-groups button').length") == 6 and not visible(page, "#p-catlist"),

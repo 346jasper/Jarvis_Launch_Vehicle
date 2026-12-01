@@ -5,7 +5,7 @@
   "use strict";
   var S = 'fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"';
   var PARTS = [
-    { id: "crows", label: "Crow's Nest", href: null,
+    { id: "crows", label: "Crow's Nest", href: "crows-nest.html",
       svg: '<circle cx="12" cy="12" r="9" ' + S + '/><path d="M3 13h18M8 13a4 4 0 0 1 8 0" ' + S + '/>' },
     { id: "helm", label: "Helm", href: "./",
       svg: '<circle cx="12" cy="12" r="6.5" ' + S + '/><circle cx="12" cy="12" r="2" ' + S + '/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" ' + S + '/>' },

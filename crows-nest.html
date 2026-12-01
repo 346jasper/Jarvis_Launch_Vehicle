@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Crow's Nest · Launch Vehicle</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira:wght@400;500;600;700&family=Atkinson+Hyperlegible:wght@400;700&display=swap">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/crows-nest.css">
+<link rel="stylesheet" href="css/nav.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head><body>
+<nav class="lv-parts" data-here="crows" aria-label="Launch Vehicle parts"></nav>
+<main>
+  <header class="top"><h1>Crow's Nest</h1><span id="last">Not refreshed on this phone yet</span></header>
+
+  <section aria-label="Savings horizon">
+    <div class="port shut" id="port">
+      <svg id="port-svg" viewBox="0 0 400 400" aria-hidden="true"></svg>
+      <div class="glass">
+        <div class="half up"><span class="big" id="p-ay">—</span><span class="when" id="p-ad">&nbsp;</span></div>
+        <p class="hz up"><b id="p-ar"></b>5y avg VTI growth matches overhead</p>
+        <div class="rate">Rate needed now<b id="p-rate">—</b></div>
+        <p class="hz down"><b id="p-cr"></b>NET return matches overhead</p>
+        <div class="half down"><span class="big" id="p-cy">—</span><span class="when" id="p-cd">&nbsp;</span></div>
+      </div>
+      <p class="shutnote">Press Refresh</p>
+    </div>
+  </section>
+
+  <section class="refresh">
+    <button type="button" class="go" id="go">Refresh</button>
+    <p class="status err" id="status" role="status" hidden></p>
+    <details class="notes"><summary>Notes</summary>
+      <dl id="notes"><dt>Press Refresh</dt><dd>The notes fill in with this refresh's numbers.</dd></dl>
+    </details>
+  </section>
+
+
+  <section class="panel orbit" aria-labelledby="orbit-h">
+    <div class="head"><h2 id="orbit-h">Orbit tracker</h2><div class="seg" role="group" aria-label="Detail"><button type="button" data-m="s">Simple</button><button type="button" data-m="d">Detailed</button></div></div>
+    <div class="fig ofig" id="o-fig"><svg id="o-svg" role="img" aria-label="Monthly paychecks and overhead, with weekly napkin, work and exercise lines"></svg><div class="omonths" id="o-months"></div><p class="empty" id="o-empty">Press Refresh to draw the Orbit tracker.</p></div>
+    <p class="oread" id="o-read" aria-live="polite"></p>
+    <div class="chips" id="o-chips"></div>
+  </section>
+
+  <div class="pair">
+  <section class="napkin" id="napkin" aria-labelledby="nap-h">
+    <h2 id="nap-h">Napkin today</h2>
+    <div class="nap-row"><span class="nap-num" id="nap-num">—</span><span class="nap-of">of 15</span></div>
+    <div class="pips" id="pips"></div>
+  </section>
+  <section class="panel" aria-labelledby="tithe-h">
+    <div class="head"><h2 id="tithe-h">Tithe</h2><span>last 3 months</span></div>
+    <div id="tithe"><p class="empty">Press Refresh</p></div>
+  </section>
+  </div>
+
+  <section class="panel" aria-labelledby="vti-h">
+    <div class="head"><h2 id="vti-h">VTI and its anchor</h2><span>last 12 months</span></div>
+    <div class="fig" id="vti-fig"><svg id="vti-svg" role="img" aria-label="VTI close and V1 anchor, last 12 months"></svg><p class="empty" id="vti-empty">Press Refresh to draw the chart.</p></div>
+    <div class="legend"><span><i style="background:var(--vti)"></i>VTI close</span><span><i style="background:var(--anchor);height:4px"></i>V1 anchor</span></div>
+  </section>
+
+
+  <section class="mission" aria-labelledby="mis-h">
+    <h2 id="mis-h">Our mission</h2>
+    <p class="lead">Our mission as <b>Haley and Jensen</b> is to serve the Lord by making our lives mirror the Garden to the best of our ability. To do this we will orient our ideas and our lifestyle to be in congruence with Truth.</p>
+    <div class="pillar"><span>Pillar 1</span><h3>Structure + Whimsy = Organism</h3><p>We maintain a level of schedule and organization that is simultaneously rigid enough to maintain growth, flexible enough to allow for uncertainty, and whimsy enough to prioritize joy and creativity. We build tools into our environment that supports our trajectory by reducing our mental and physical load.</p></div>
+    <div class="pillar"><span>Pillar 2</span><h3>Tranquil Resilience</h3><p>We guard our bodies so that we can move easily through the world. We preserve our ability to play, to breathe, to create, to rest, and to explore. We steward our bodies as temples to the Lord. We denounce insecurity and anxiety. We are mentally and physically ready to rise against challenges. We turn neither to the left nor to the right.</p></div>
+    <div class="pillar"><span>Pillar 3</span><h3>The Shared Table</h3><p>We will consume less than we create. We will not harvest to the edges of our fields. We invite the people immediately around us into our home with our excess. We will hold back our first fruits for the Lord. We surrender to the Lord's plan.</p></div>
+  </section>
+  <p class="foot">Launch Vehicle · Crow's Nest. Reads the sheet “2027 and Beyond”. A Refresh writes only new VTI closes, Settings B5, B6 and B31, and blank Monthly G cells of finished months.</p>
+</main>
+<script src="js/nav.js"></script>
+<script src="js/sheetapi.js"></script>
+<script src="js/google.js"></script>
+<script src="js/crows-nest-core.js"></script>
+<script src="js/crows-nest.js"></script>
+</body></html>

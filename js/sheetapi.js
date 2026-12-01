@@ -36,6 +36,25 @@
           return +m[1];
         });
       },
+      // ---- for the Crow's Nest (its data module contract): formatted reads, USER_ENTERED writes ----
+      // one range as the sheet shows it ("$6,210", "Aug 2026", "2026-11-27"); trailing empty rows left off by the API
+      getFormatted: function (range) {
+        var url = BASE + "/values:batchGet?ranges=" + encodeURIComponent(range) + "&valueRenderOption=FORMATTED_VALUE&majorDimension=ROWS";
+        return api(url).then(function (j) { var vr = (j.valueRanges || [])[0]; return (vr && vr.values) || []; });
+      },
+      // writes typed text the way a person typing would (so "2026-11-30 20:15" becomes a date-time)
+      writeEntered: function (range, values) {
+        return api(BASE + "/values:batchUpdate", json({ valueInputOption: "USER_ENTERED", data: [{ range: range, values: values }] }));
+      },
+      // appendRow, but USER_ENTERED (a "2026-11-30" date string becomes a date). One row per call, OVERWRITE, like appendRow.
+      appendEntered: function (tab, lastCol, cells) {
+        var url = BASE + "/values/" + encodeURIComponent(q(tab, "A1:" + lastCol)) + ":append?valueInputOption=USER_ENTERED&insertDataOption=OVERWRITE&includeValuesInResponse=false";
+        return api(url, json({ values: [cells] })).then(function (j) {
+          var m = /![A-Z]+(\d+)/.exec((j.updates && j.updates.updatedRange) || "");
+          if (!m) throw new Error("the sheet didn't say where the new row went");
+          return +m[1];
+        });
+      },
       // the numeric id of each tab (needed to delete rows)
       sheetIds: function () {
         if (ids) return Promise.resolve(ids);

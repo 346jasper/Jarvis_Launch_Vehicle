@@ -1,10 +1,10 @@
-# CODEMAP: Launch Vehicle (The Helm and The Purser)
+# CODEMAP: Launch Vehicle (The Helm, The Purser and the Crow's Nest)
 
 Which file does what, and where the key parts are. Later chats read this and only the parts they change; they don't need the Jarvis artifact any more. The sheet's **Spec** tab is the authority on tab names, columns and rules.
 
 Status: **milestone 4 (Haley's shifts)**. Each person saves their own wheel: Time Log rows, water and PTO on Daily, the hour bank's daily ending value (Daily F), the settings editors, napkin ticks (Napkin Log, one cell per tick, shared by both), and Haley's shifts: Shifts rows, Shift Types, her Work and 15-minute drive rows once each shift has passed, and one Google Calendar event per shift. "Level" is the ticked tier-2 items, 0 to 15. Milestone 5 (upkeep, Nov 29): nothing is deleted from the sheet (Spec, Retention); instead a storage chip on Jensen's wheel (Settings B36), a data review banner on both phones (B36 at 100% or the review date B32), and the hour bank on hold when a finished day has open work (Work or a Break with no end, started more than 16 hours ago).
 
-The Purser (money entry, its own page `purser.html`) is described in **The Purser** near the end; it shares only `google.js`, `sheetapi.js` and `base.css` with the Helm.
+The Purser (money entry, its own page `purser.html`) is described in **The Purser** near the end; it shares only `google.js`, `sheetapi.js` and `base.css` with the Helm. The Crow's Nest (savings horizon, its own page `crows-nest.html`) is in **The Crow's Nest** after it; same sharing.
 
 ## How it fits together
 
@@ -117,6 +117,22 @@ Its own page, `purser.html`. Every page has the **icon bar** at the top: `<nav c
 
 Ledger facts the Purser relies on: E2, G2, H2, I2, J2 hold whole-column ARRAYFORMULAs **in row 2** (not the header row as on the Helm's log tabs), so the Purser never deletes row 2 (it is a Statement row anyway). Rows 489 to 1000 were formatted yyyy-mm-dd in A and M on Nov 29 (format only). Known gap: between the fresh read and the write of an edit there is about a second in which a delete on the other phone could shift rows; accepted as very unlikely, see purser-open-issues.md.
 
+## The Crow's Nest (site move, Nov 30)
+
+Its own page, `crows-nest.html`, first in the icon bar. Moved from the approved artifact "Crow's Nest" (slug 5161185a-f72c-4530-9d39-082dff0d389d) without changing its look or math; the contract is the project doc crows-nest-handoff.md and the Spec's Crow's Nest, Crow's Nest math, VTI price and anchor, Orbit tracker and Tithe tracker rows. Nothing shows and nothing is read until Refresh; the last result stays on the phone (localStorage `lv-crows-nest-v2`; Orbit view choices `lv-orbit-view`). The page reads the Crow's Nest tab by label and never writes it; all money math is on the sheet.
+
+| File | What it is |
+|---|---|
+| `crows-nest.html` | The artifact's markup, unchanged except: the icon bar on top, the sample-mode "would write" list removed, the footer line. Script order: nav, sheetapi, google, crows-nest-core, crows-nest. |
+| `css/crows-nest.css` | The artifact's styles, unchanged (fixed night palette, every color a variable in `:root`). Added at the end: the icon bar's `--nav-*` colors, set on `nav.lv-parts` because nav.css loads after it. |
+| `js/crows-nest-core.js` | The math, from the artifact: `anchorFit` (V1 anchor, same code as the Squigs 7 Tracker), `refresh(S, now)` (the Spec's Refresh order), `orbitMonths` / `orbitWeeks` / `readOrbit`, parsing (`toISO`, `monthKey`, `num`: formatted strings or numbers). No network: it talks to the sheet only through `S = {getRange, writeRange, appendRows}`. Changes from the artifact: exercise minimums from Settings B38:B39 (was `EXERCISE_MIN`; a blank cell means that person's days never count); before appending, VTI History A2:B is re-read and dates already there are skipped (the other phone's closes still count in the math); each Monthly G is re-read (A:G of its row) right before writing and written only if still blank and still the same month. Node-loadable for tests. |
+| `js/crows-nest.js` | The artifact's UI code, unchanged except the data module: `getRange` = `sheetapi.getFormatted` (FORMATTED_VALUE), `writeRange` = `writeEntered` (USER_ENTERED), `appendRows` = `appendEntered` one row per call (USER_ENTERED, OVERWRITE); every write goes through one save queue (one at a time, in order). Ranges are quoted with `HelmSheets.q` ('Crow''s Nest'). Sign-in happens on the Refresh tap when there's no valid token (Google's window needs a tap); an expired token says "Tap Refresh to reconnect" and keeps the last result. The button is disabled while a Refresh runs, so a double tap runs one. `window.__crows = {Sheet, refresh}` for tests and the console. |
+| `js/sheetapi.js` | Three functions added for the Crow's Nest (the Helm and Purser functions are unchanged): `getFormatted(range)`, `writeEntered(range, values)`, `appendEntered(tab, lastCol, cells)`. |
+
+What a Refresh writes, and nothing else, ever: new VTI History rows (today's close from VTI Feed B2 when B3 is 16:00 or later, plus any day missing from VTI Feed's history block A6:B), Settings B5 (anchor, 4 decimals), B6 (time, "yyyy-mm-dd hh:mm"), B31 (growth, 6 decimals), and Monthly G for each finished month whose G is blank. Reads, in order: VTI History A2:B, VTI Feed A6:B, VTI Feed B2:B3, (VTI History A2:B again just before an append), Monthly A2:G (and each A:G row again before its G), then Crow's Nest A1:B60, Settings B2:B3, and for the Orbit Monthly A2:V, Settings B7:B9, Time Log A2:F, Napkin Log A2:Q, Settings B27:B29, B38:B39.
+
+Tests: `test-crows-nest.js` (the Refresh on a stand-in sheet with the real public VTI closes: exactly which cells and values, a second Refresh, two phones at once, a pre-16:00 quote, a typed G, gap fill, the Orbit weeks and minimums) and `crows_check.py` (the real page). Stand-in sheet: `crows-sheet.js` + `crows-vti.js` (public prices; money made up).
+
 ## Tests
 
 All in `tests/`. Run everything with `sh tests/run-all.sh` (needs node, python3 + playwright, Google Chrome).
@@ -134,4 +150,5 @@ All in `tests/`. Run everything with `sh tests/run-all.sh` (needs node, python3 
 - `test-purser.js` (112 checks): the Purser's rules on a made-up stand-in sheet (no real figures: the repo is public): dates and serials, amount parsing, the category formula in JS, month totals (refunds, overrides, tithe paybacks, other months, every row counted once), defaults, suggestions, validation and warnings, exactly which cells a new row and an edit write, finding an entry again after rows move.
 - `purser_check.py` (87 checks): the real `purser.html` with Google faked and a stand-in sheet that works out the Ledger's formula columns: the icon bar, saving with a suggestion, the two-step category (every category under exactly one group), the ± switch, the − / + date buttons, Override, refund, new vendor Always / Just this once, double-entry, big-amount, future-date and bad-amount checks, Yesterday, edit (only A:D, F, K), delete with confirm, an entry moved or changed by the other phone, a reconciled entry locked, expired sign-in keeping the form, Haley's phone (Free; edits Jensen's entry), an unknown account, signed out, the sheet check, 360 / 390 px light and dark with nothing wider than the screen. Never writes E, G to J or M.
 - `page_check.py` opens the real `index.html` with Google faked (sign-in, and a stand-in sheet from `make-fake-sheet.js` that answers the same range requests) and checks sign-in, who sees which wheel, view only, the 8-day read, refresh, an expired sign-in, and that the site draws exactly what the engines draw. Screenshots go to `/tmp/lv-shots`.
+- `test-crows-nest.js` (31 checks) and `crows_check.py` (42): see The Crow's Nest above.
 - **Private fixture:** `tests/fixtures/artifact-days.json` holds real days from the Jarvis artifact, so it is kept out of this public repo (`.gitignore`). Copy it from Jensen's Jarvis folder, `Launch Vehicle/The Helm/test-data/artifact-days.json`, before running the tests.
