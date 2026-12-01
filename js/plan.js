@@ -99,17 +99,18 @@
   }
 
   /* ---------- Daily (water and PTO) ---------- */
-  // Daily columns: A Date, B Person, C Water (oz), D PTO used (h), E Month (formula), F Hour bank end (h)
+  // Daily columns: A Date, B Person, C Water (oz), D PTO used (h), E Month (formula), F Hour bank end (h), G Vitamins ("Yes" or blank; Haley)
+  var VIT_YES = "Yes";
   function dailyWant(day, isJ) {
-    var oz = ((day && day.water) || 0) * 24, pto = isJ ? ((day && day.bankSpent) || 0) : 0;
-    return { c: oz > 0 ? oz : "", d: pto > 0 ? pto : "" };
+    var oz = ((day && day.water) || 0) * 24, pto = isJ ? ((day && day.bankSpent) || 0) : 0, vit = !!(day && day.vit);
+    return { c: oz > 0 ? oz : "", d: pto > 0 ? pto : "", g: vit ? VIT_YES : "" };
   }
   function findDaily(rows, key, person) {
     var s = T.keyToSerial(key);
     return rows.filter(function (c) { return typeof c[0] === "number" && Math.abs(c[0] - s) < 1e-6 && String(c[1] || "").trim() === person; });
   }
   /* planDaily: for each day key that changed, the Daily cells to write.
-     Returns { updates: [{row, cols, expect}], appends: [cells A to F], deletes: [{row, expect}] } */
+     Returns { updates: [{row, cols, expect}], appends: [cells A to G], deletes: [{row, expect}] } */
   function planDaily(person, isJ, keys, oldDays, newDays, dailyRows) {
     var plan = { updates: [], appends: [], deletes: [] };
     keys.forEach(function (k) {
@@ -120,13 +121,14 @@
         if (!sameCell(r[2], now.c)) cols[2] = now.c;
         if (isJ && !sameCell(r[3], now.d)) cols[3] = now.d;
         if (!isJ && !sameCell(r[3], "")) cols[3] = "";   // Haley's rows never carry PTO
+        if (!sameCell(r[6], now.g)) cols[6] = now.g;
         if (!Object.keys(cols).length) return;
-        var empty = now.c === "" && now.d === "" && norm(r[5]) === "";
+        var empty = now.c === "" && now.d === "" && now.g === "" && norm(r[5]) === "";
         if (empty) plan.deletes.push({ row: r._row, expect: r });
         else plan.updates.push({ row: r._row, cols: cols, expect: r });
-      } else if (now.c !== "" || now.d !== "") {
-        if (was.c === now.c && was.d === now.d) return;
-        plan.appends.push([T.keyToSerial(k), person, now.c, now.d, null, ""]);
+      } else if (now.c !== "" || now.d !== "" || now.g !== "") {
+        if (was.c === now.c && was.d === now.d && was.g === now.g) return;
+        plan.appends.push([T.keyToSerial(k), person, now.c, now.d, null, "", now.g]);
       }
     });
     return plan;

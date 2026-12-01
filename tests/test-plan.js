@@ -149,6 +149,34 @@ dd = [];
 var hw = clone(w0); hw[D].water = 2;
 var dp5 = dplan("Haley", false, w0, hw);
 check(dp5.appends.length === 1 && dp5.appends[0][2] === 48 && dp5.appends[0][3] === "", "Haley: one 48 oz bottle (two 24 oz units) = 48 oz, no PTO");
+// Haley's vitamins (Daily G, decided Dec 1: "Yes" or blank; a tier-1 box on her wheel)
+dd = [];
+var hv = clone(w0); hv[D].vit = true;
+var dv1 = dplan("Haley", false, w0, hv);
+check(dv1.appends.length === 1 && dv1.appends[0][2] === "" && dv1.appends[0][3] === "" && dv1.appends[0][4] === null && dv1.appends[0][5] === "" && dv1.appends[0][6] === "Yes", "vitamins with no water: a Daily row with only G = Yes (E not written)");
+dd = [dv1.appends[0].slice()]; dd[0]._row = 2;
+var hvw = clone(hv); hvw[D].water = 2;
+var dv2 = dplan("Haley", false, hv, hvw);
+check(dv2.updates.length === 1 && JSON.stringify(dv2.updates[0].cols) === JSON.stringify({ 2: 48 }) && !dv2.appends.length && !dv2.deletes.length, "water on a vitamins day changes only C of the same row");
+dd[0][2] = 48;
+var hw2 = clone(hvw); delete hw2[D].vit;
+var dv3 = dplan("Haley", false, hvw, hw2);
+check(dv3.updates.length === 1 && JSON.stringify(dv3.updates[0].cols) === JSON.stringify({ 6: "" }) && !dv3.deletes.length, "untick vitamins with water still logged: G is blanked, the row stays");
+dd[0][6] = "";
+var dv4 = dplan("Haley", false, hw2, w0);
+check(dv4.deletes.length === 1, "no water and no vitamins: the row is deleted");
+dd[0][2] = ""; dd[0][6] = "Yes";
+var dv5 = dplan("Haley", false, hv, w0);
+check(dv5.deletes.length === 1, "untick vitamins on a day with nothing else: the row is deleted");
+var dv6 = dplan("Haley", false, w0, hv);
+check(!dv6.updates.length && !dv6.appends.length && !dv6.deletes.length, "vitamins already Yes on the sheet: nothing written");
+var vrows = [[T.keyToSerial(D), "Haley", "", "", "Dec 2026", "", "Yes"], [T.keyToSerial(D), "Jensen", 24, "", "Dec 2026", 1, "Yes"]];
+var vread = T.fromSheet({ person: "Haley", wheel: "h", timeRows: [], dailyRows: vrows, napkinRows: [], shiftRows: [], shiftTypes: [], settings: [] }).days;
+check(vread[D] && vread[D].vit === true, "reading: Haley's G = Yes makes a day with vit, even with no water");
+var jread = T.fromSheet({ person: "Jensen", wheel: "j", timeRows: [], dailyRows: vrows, napkinRows: [], shiftRows: [], shiftTypes: [], settings: [] }).days;
+check(jread[D] && !jread[D].vit, "reading: Jensen's wheel never gets vit");
+var vread2 = T.fromSheet({ person: "Haley", wheel: "h", timeRows: [], dailyRows: [[T.keyToSerial(D), "Haley", 48, "", "Dec 2026", ""]], napkinRows: [], shiftRows: [], shiftTypes: [], settings: [] }).days;
+check(vread2[D] && !vread2[D].vit, "reading: a row with no G is not taken");
 
 /* ---------- 5. the hour bank ---------- */
 function wday(k, hours, pto) {

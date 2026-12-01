@@ -83,6 +83,9 @@ svg#dial .hud-leaf.on path:first-child { fill: var(--in); stroke: var(--in); }
 svg#dial .hud-leaf.on .stem { stroke: var(--in); }
 svg#dial .hud-leaf.on { filter: drop-shadow(0 0 3px var(--in)); }
 svg#dial .hud-leaf.on .vein { stroke: var(--surface); }
+/* Haley's vitamins pill (top-left corner): --vit is her tier-1 color, set on .app-h so it follows her light and dark palettes */
+.app-h { --vit: var(--tier1); }
+svg#dial .hud-pill.on { filter: drop-shadow(0 0 3px var(--vit)); }
 svg#dial .hud-dot.on { fill: var(--wtr); stroke: var(--wtr); filter: drop-shadow(0 0 3px var(--wtr)); }
 svg#dial .ot-n { font-family: var(--font-num); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 svg#dial .hd-n { font-size: 16px; }

@@ -155,6 +155,7 @@
   function daysToDailyRows(person, days) {
     return Object.keys(days).sort().map(function (k) {
       var d = days[k], oz = (d.water || 0) * 24, pto = d.bankSpent || 0;
+      if (d.vit) return [keyToSerial(k), person, oz > 0 ? oz : "", pto > 0 ? pto : "", null, "", "Yes"];   // G Vitamins
       return oz > 0 || pto > 0 ? [keyToSerial(k), person, oz > 0 ? oz : "", pto > 0 ? pto : ""] : null;
     }).filter(Boolean);
   }
@@ -317,12 +318,13 @@
       d.breaks.sort(function (p, q) { return p.start - q.start; });
     });
 
-    // Daily: water (oz -> 24 oz bottles) and PTO
+    // Daily: water (oz -> 24 oz bottles), PTO, and G Vitamins (any value = taken; Haley's wheel)
     (inp.dailyRows || []).forEach(function (c) {
       if (!isNum(c[0]) || String(c[1] || "").trim() !== person) return;
       var d = day(serialToKey(c[0]));
       if (isNum(c[2])) d.water = Math.round(c[2] / 24);
       if (isNum(c[3]) && !isH) d.bankSpent = c[3];
+      if (isH && !blank(c[6]) && c[6] !== false && String(c[6]).trim() !== "") d.vit = true;
     });
     // Napkin Log: one shared row per day; every tick counts for both people
     var napkin = {};
@@ -342,7 +344,7 @@
   }
   function isEmpty(d, isH) {
     return !d.punches.length && !d.breaks.length && !d.nap.length && !d.acts.length && d.leftHome == null && d.backHome == null &&
-      d.bed == null && d.wake == null && !d.sleeps.length && !(d.water > 0) && !(d.bankSpent > 0) && !Object.keys(d.chk).length &&
+      d.bed == null && d.wake == null && !d.sleeps.length && !(d.water > 0) && !(d.bankSpent > 0) && !d.vit && !Object.keys(d.chk).length &&
       !Object.keys(d.rooms).length && d.cpause == null && !(isH && d.shift != null);
   }
   // settings: the Settings column B values, B1 first (so B12 is s[11])

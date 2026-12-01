@@ -83,7 +83,7 @@
       if (older.loaded) return Promise.resolve();
       if (older.loading) return older.loading;
       var cut = snap.cut;
-      older.loading = sheets.batchGet([sheets.q("Daily", "A2:F")]).then(function (v) {
+      older.loading = sheets.batchGet([sheets.q("Daily", "A2:G")]).then(function (v) {
         older.daily = v[0].map(function (r, i) { var c = r.slice(); c._row = i + 2; return c; }).filter(function (c) { return typeof c[0] === "number" && c[0] < cut; });
         older.loaded = true; older.loading = null; older.cut = cut;
       }, function (e) { older.loading = null; throw e; });
@@ -186,8 +186,8 @@
     }
 
     /* ---------- checking and writing ---------- */
-    var LAST = { "Time Log": "Q", "Daily": "F", "Shifts": "E", "Shift Types": "D" };
-    var WIDTH = { "Time Log": 17, "Daily": 6, "Shifts": 5, "Shift Types": 4 };
+    var LAST = { "Time Log": "Q", "Daily": "G", "Shifts": "E", "Shift Types": "D" };
+    var WIDTH = { "Time Log": 17, "Daily": 7, "Shifts": 5, "Shift Types": 4 };
     // re-read each row about to change and make sure it still holds what we think (every column the app writes)
     function verify(checks) {
       if (!checks.length) return Promise.resolve();

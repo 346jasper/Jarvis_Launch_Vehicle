@@ -15,6 +15,7 @@ node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/napkin_che
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/shifts_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/storage_check.py
 node tests/test-purser.js
+node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/vitamins_check.py
 python3 tests/purser_check.py
 node tests/test-crows-nest.js
 python3 tests/crows_check.py
