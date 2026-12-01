@@ -262,6 +262,11 @@ with sync_playwright() as p:
             check(m and int(m.group(3)) > int(m.group(1)) + 60, "%d %s: her water dots glow blue (%s)" % (width, theme, gl))
             ob = page.evaluate("() => { var e = document.querySelector('#app-h #dial [data-do=\"vit\"]'), r = e.getBoundingClientRect(), p = document.querySelector('#app-h #dial [data-do=\"med\"]').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, pr: p.right, pt: p.top }; }")
             check(ob["l"] >= ob["pr"] - 1 and abs(ob["t"] - ob["pt"]) < 2, "%d %s: the orange slice sits right of the pill, same height" % (width, theme))
+            gaps = page.evaluate("""() => { function bb(sel) { return document.querySelector('#app-h #dial ' + sel).getBoundingClientRect(); }
+              var m = bb('[data-do="med"]'), v = bb('[data-do="vit"]'), w1 = bb('[data-do="water:2"]'), w2 = bb('[data-do="water:4"]');
+              return { mv: v.left - m.right, ww: w2.left - w1.right, wt: Math.abs(w1.top - w2.top), sw: m.width }; }""")
+            check(gaps["mv"] >= 4 and gaps["ww"] >= 4 and abs(gaps["mv"] - gaps["ww"]) < 1 and gaps["wt"] < 1,
+                  "%d %s: pill and slice tap areas don't touch (gap %.1f px), and the two water dots are spaced the same (%.1f px)" % (width, theme, gaps["mv"], gaps["ww"]))
             ok = bx["pill"] and bx["ante"] and bx["ns"] and bx["shift"]
             check(ok, "%d %s: pill, antelope and next shift all drawn" % (width, theme))
             if ok:

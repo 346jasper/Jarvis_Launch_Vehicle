@@ -818,13 +818,13 @@ function createH(root) {
       s += '<rect x="' + (C - 56) + '" y="' + (C - R_OUT1 + 2) + '" width="112" height="' + (R_OUT1 - R_OUT0 - 4) + '" rx="12" style="fill:var(--surface);stroke:' + col + ';stroke-width:2"/>' +
         '<text x="' + C + '" y="' + (C - (R_OUT0 + R_OUT1) / 2) + '" text-anchor="middle" dominant-baseline="central" class="pill-t">' + pillText + '</text>';
     }
-    // water HUD: four dots in the top-right corner, tap a dot to set the count
+    // water HUD: two big dots in the top-right corner, 45 apart (Dec 1), tap a dot to set the count
     if (state.ready) {
       var wl = td.water || 0;
       s += '<g class="hud">';
       for (var q = 0; q < 2; q++) {   // her bottle is double size: each big dot is two of the usual four
-        var cxq = 271 + q * 29, on = wl > 2 * q, full = wl >= 2 * (q + 1);
-        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '"><circle cx="' + cxq + '" cy="20" r="15" fill="transparent"/>' +
+        var cxq = 268 + q * 45, on = wl > 2 * q, full = wl >= 2 * (q + 1);
+        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '"><circle cx="' + cxq + '" cy="20" r="18" fill="transparent"/>' +
           '<circle cx="' + cxq + '" cy="20" r="12" class="hud-dot' + (on ? " on" : "") + '"/></g>';
       }
       s += '</g>';
@@ -844,12 +844,12 @@ function createH(root) {
     // meds, top left: a pill, tap to mark today taken (a tier-1 box; Daily G)
     if (state.ready) {
       var vd = !!td.med;
-      s += '<g class="hud"><g class="seg" data-do="med" tabindex="0" role="button" aria-label="' + (vd ? "Meds taken, tap to undo" : "Mark meds taken") + '"><circle cx="27" cy="20" r="15" fill="transparent"/>' +
+      s += '<g class="hud"><g class="seg" data-do="med" tabindex="0" role="button" aria-label="' + (vd ? "Meds taken, tap to undo" : "Mark meds taken") + '"><circle cx="27" cy="20" r="18" fill="transparent"/>' +
         '<g class="hud-med' + (vd ? " on" : "") + '">' + ico("pill", 27, 20, vd ? "var(--med)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
-      // vitamins, next to the pill: an orange slice, yes/no only (Daily H; not tier 1)
+      // vitamins, next to the pill (45 apart, like her two water dots, so a tap can't hit the wrong one): an orange slice, yes/no only (Daily H; not tier 1)
       var vt = !!td.vit;
-      s += '<g class="hud"><g class="seg" data-do="vit" tabindex="0" role="button" aria-label="' + (vt ? "Vitamins taken, tap to undo" : "Mark vitamins taken") + '"><circle cx="58" cy="20" r="15" fill="transparent"/>' +
-        '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", 58, 20, vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
+      s += '<g class="hud"><g class="seg" data-do="vit" tabindex="0" role="button" aria-label="' + (vt ? "Vitamins taken, tap to undo" : "Mark vitamins taken") + '"><circle cx="72" cy="20" r="18" fill="transparent"/>' +
+        '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", 72, 20, vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
     }
     // sleep hours under the meds pill, work hours under the water dots
     if (state.ready) {
@@ -857,7 +857,7 @@ function createH(root) {
       var wwk = weekWorked(now), wclr = weekColor(wwk);
       s += '<g class="hud" role="img" aria-label="Sleep 7 day average ' + shr + ' hours. Worked in the last 7 days ' + (wwk / H).toFixed(1) + ' hours.">' +
         '<text x="27" y="55" text-anchor="middle" class="ot-n hd-n" style="fill:' + sclr + '">' + shr + (lastNight == null ? "" : '<tspan class="ot-u">h</tspan>') + '</text>' +
-        '<text x="285" y="47" text-anchor="middle" class="ot-n hd-n" style="fill:' + wclr + '">' + (wwk / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text></g>';
+        '<text x="290" y="47" text-anchor="middle" class="ot-n hd-n" style="fill:' + wclr + '">' + (wwk / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text></g>';
     }
     // productive time HUD: 7-day average share of the day, bottom-right (mirrors the overtime HUD)
     if (state.ready) {
