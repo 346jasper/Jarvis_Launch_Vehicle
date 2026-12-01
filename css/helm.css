@@ -83,9 +83,11 @@ svg#dial .hud-leaf.on path:first-child { fill: var(--in); stroke: var(--in); }
 svg#dial .hud-leaf.on .stem { stroke: var(--in); }
 svg#dial .hud-leaf.on { filter: drop-shadow(0 0 3px var(--in)); }
 svg#dial .hud-leaf.on .vein { stroke: var(--surface); }
-/* Haley's vitamins pill (top-left corner): --vit is her tier-1 color, set on .app-h so it follows her light and dark palettes */
-.app-h { --vit: var(--tier1); }
-svg#dial .hud-pill.on { filter: drop-shadow(0 0 3px var(--vit)); }
+/* Haley's meds pill (top-left corner): --med is her tier-1 color, set on .app-h so it follows her light and dark palettes.
+   Her vitamins orange slice next to it: --vit, in her palettes below (Dec 1: her water --wtr is blue there too). */
+.app-h { --med: var(--tier1); }
+svg#dial .hud-vit.on { filter: drop-shadow(0 0 3px var(--vit)); }
+svg#dial .hud-med.on { filter: drop-shadow(0 0 3px var(--med)); }
 svg#dial .hud-dot.on { fill: var(--wtr); stroke: var(--wtr); filter: drop-shadow(0 0 3px var(--wtr)); }
 svg#dial .ot-n { font-family: var(--font-num); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
 svg#dial .hd-n { font-size: 16px; }
@@ -252,13 +254,13 @@ input[type=text], input[type=time], .slotrow select { font: inherit; font-size: 
 @media (prefers-color-scheme: light) { :root:not([data-theme="dark"]) { --bg: #dfe2ea; } }
 :root[data-theme="light"] { --bg: #dfe2ea; }
 .app-j { --in: #2a7fb8; --nap: #8a63c9; --com: #7f98ab; --accent: #1f9aa8; --lord: #4b55c4; --slp: #1f2f73; --wine: #6b4f8f; --tier1: #7c92d8; --wtr: #4aa8d8; --hse: #5a6fa8; --peace: #8a7fc0; --brk: #7f98ab; --surface: #e8ecf6; --surface-2: #f7f9fd; --line: #bcc6dc; --icon-off: #a5b0cb; --accent-ink: #ffffff; }
-.app-h { --in: #c4881a; --nap: #6b4a2f; --com: #a89a68; --accent: #e0a82e; --lord: #7f8a3a; --slp: #3d2b20; --wine: #8b3a2b; --tier1: #e3b53e; --wtr: #d3a45a; --hse: #8a6a2f; --peace: #b89260; --brk: #a89a68; --surface: #f5ecd5; --surface-2: #fcf7e8; --line: #d3c49b; --icon-off: #c2b388; --accent-ink: #ffffff; }
+.app-h { --in: #c4881a; --nap: #6b4a2f; --com: #a89a68; --accent: #e0a82e; --lord: #7f8a3a; --slp: #3d2b20; --wine: #8b3a2b; --tier1: #e3b53e; --wtr: #2f8fd0; --vit: #ee8420; --hse: #8a6a2f; --peace: #b89260; --brk: #a89a68; --surface: #f5ecd5; --surface-2: #fcf7e8; --line: #d3c49b; --icon-off: #c2b388; --accent-ink: #ffffff; }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .app-j { --in: #5aa3e0; --nap: #a98cf0; --com: #9fb4c4; --accent: #3cc3d0; --lord: #7f8cf5; --slp: #6070e0; --wine: #a48bc9; --tier1: #8fa6f0; --wtr: #62b8ea; --hse: #8a9fd0; --peace: #a99bdc; --brk: #9fb4c4; --surface: #151a26; --surface-2: #232b3c; --line: #2d3750; --icon-off: #465270; --accent-ink: #0b1018; }
-  :root:not([data-theme="light"]) .app-h { --in: #e3a63a; --nap: #a67a52; --com: #c2b27c; --accent: #f2c14e; --lord: #a3ae52; --slp: #8a6a52; --wine: #c4604b; --tier1: #eac75a; --wtr: #dfb877; --hse: #d7b46a; --peace: #cfa878; --brk: #c2b27c; --surface: #1f1a13; --surface-2: #312a1d; --line: #433a29; --icon-off: #5c5036; --accent-ink: #1a130a; }
+  :root:not([data-theme="light"]) .app-h { --in: #e3a63a; --nap: #a67a52; --com: #c2b27c; --accent: #f2c14e; --lord: #a3ae52; --slp: #8a6a52; --wine: #c4604b; --tier1: #eac75a; --wtr: #5bb4ee; --vit: #ffa040; --hse: #d7b46a; --peace: #cfa878; --brk: #c2b27c; --surface: #1f1a13; --surface-2: #312a1d; --line: #433a29; --icon-off: #5c5036; --accent-ink: #1a130a; }
 }
 :root[data-theme="dark"] .app-j { --in: #5aa3e0; --nap: #a98cf0; --com: #9fb4c4; --accent: #3cc3d0; --lord: #7f8cf5; --slp: #6070e0; --wine: #a48bc9; --tier1: #8fa6f0; --wtr: #62b8ea; --hse: #8a9fd0; --peace: #a99bdc; --brk: #9fb4c4; --surface: #151a26; --surface-2: #232b3c; --line: #2d3750; --icon-off: #465270; --accent-ink: #0b1018; }
-:root[data-theme="dark"] .app-h { --in: #e3a63a; --nap: #a67a52; --com: #c2b27c; --accent: #f2c14e; --lord: #a3ae52; --slp: #8a6a52; --wine: #c4604b; --tier1: #eac75a; --wtr: #dfb877; --hse: #d7b46a; --peace: #cfa878; --brk: #c2b27c; --surface: #1f1a13; --surface-2: #312a1d; --line: #433a29; --icon-off: #5c5036; --accent-ink: #1a130a; }
+:root[data-theme="dark"] .app-h { --in: #e3a63a; --nap: #a67a52; --com: #c2b27c; --accent: #f2c14e; --lord: #a3ae52; --slp: #8a6a52; --wine: #c4604b; --tier1: #eac75a; --wtr: #5bb4ee; --vit: #ffa040; --hse: #d7b46a; --peace: #cfa878; --brk: #c2b27c; --surface: #1f1a13; --surface-2: #312a1d; --line: #433a29; --icon-off: #5c5036; --accent-ink: #1a130a; }
 .app { display: contents; }
 #shell { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-content: start; }
 #shell > header, #shell > .tabs, #shell > .dashtoggle, #shell .p-banner, #shell .p-dial, #shell .p-dash, #shell .p-rest { grid-column: 1 / -1; }

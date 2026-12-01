@@ -12,7 +12,7 @@
   var LOGS = [                      // tab, last column, what the translator calls it
     { tab: "Time Log", last: "Q", name: "timeRows" },
     { tab: "Napkin Log", last: "P", name: "napkinRows" },
-    { tab: "Daily", last: "G", name: "dailyRows" },
+    { tab: "Daily", last: "H", name: "dailyRows" },
     { tab: "Shifts", last: "E", name: "shiftRows", back: SHIFT_DAYS_BACK }
   ];
   // the names each wheel writes to Time Log C; checked against the Activities tab on every read
