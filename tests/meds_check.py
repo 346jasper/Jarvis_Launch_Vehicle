@@ -271,7 +271,7 @@ with sync_playwright() as p:
             check(gaps["mv"] >= 4, "%d %s: pill and slice tap areas don't touch (gap %.1f px)" % (width, theme, gaps["mv"]))
             check(gaps["wt"] < 1 and gaps["hit"] >= 4 and abs(gaps["seam"] - (gaps["pair"] - gaps["sw1"])) < 1.5,
                   "%d %s: water is two slots side by side, tap areas don't touch (gap %.1f px), centers as far apart as the pill and slice" % (width, theme, gaps["hit"]))
-            check(gaps["tall"] > gaps["sw1"] + 4 and abs(gaps["sw1"] - gaps["dotw"]) < 0.6, "%d %s: each slot is taller than wide and as wide as the old dots (%.1f px)" % (width, theme, gaps["sw1"]))
+            check(gaps["sw1"] > gaps["tall"] + 4 and abs(gaps["tall"] - gaps["dotw"]) < 0.6, "%d %s: each slot is wider than tall and as tall as the old dots (%.1f px)" % (width, theme, gaps["tall"]))
             ok = bx["pill"] and bx["ante"] and bx["ns"] and bx["shift"]
             check(ok, "%d %s: pill, antelope and next shift all drawn" % (width, theme))
             if ok:
