@@ -6,6 +6,7 @@
 (function (root) {
   "use strict";
   var COL = { date: 0, vendor: 1, amount: 2, account: 3, defCat: 4, override: 5, cat: 6, group: 7, kind: 8, month: 9, note: 10, source: 11, recon: 12, who: 13 };
+  // L Source = Statement, Jensen or Haley (merged Dec 2026). Rows from before the merge say Manual in L and the name in N (who); both are read.
   var FIRST_ACCOUNT = { Jensen: "REI", Haley: "Free" };   // before a person has any Manual row (Jensen, Nov 29)
   var BIG_CENTS = 100000;      // $1,000 and up asks "are you sure?"
   var OLD_DAYS = 31;           // a date more than a month back asks too
@@ -74,6 +75,14 @@
 
   // the Ledger's own formulas, in JS: E = vendor's Vendors category or Unassigned; G = F if set, else E
   function defaultCat(m, vendor) { var v = m.vmap[lc(vendor)]; return v ? v.cat : "Unassigned"; }
+  // who typed a row: L when it holds a name, N for an old "Manual" row; "" for Statement rows (and blank L)
+  function whoOf(row) {
+    var s = clean(row[COL.source]);
+    if (s === "" || s === "Statement") return "";
+    if (s === "Manual") return clean(row[COL.who]) || "Someone";
+    return s;
+  }
+  function isManual(row) { return whoOf(row) !== ""; }
   function rowCat(m, row) { var o = str(row[COL.override]); return o !== "" ? o : defaultCat(m, row[COL.vendor]); }
   // rows where the sheet's G disagrees with ours (shown as a sheet check, so a rule change on the sheet can't go unnoticed)
   function selfCheck(m) {
@@ -120,7 +129,7 @@
     var names = m.accounts.map(function (a) { return a.name; });
     for (var i = m.rows.length - 1; i >= 0; i--) {
       var r = m.rows[i];
-      if (r[COL.source] === "Manual" && r[COL.who] === person && names.indexOf(r[COL.account]) >= 0) return r[COL.account];
+      if (whoOf(r) === person && names.indexOf(r[COL.account]) >= 0) return r[COL.account];
     }
     var f = FIRST_ACCOUNT[person]; if (f && names.indexOf(f) >= 0) return f;
     return names[0] || "";
@@ -177,7 +186,7 @@
     if (validKey(e.dateKey) && keyToSerial(todayK) - keyToSerial(e.dateKey) > OLD_DAYS) w.push("The date is more than a month ago (" + e.dateKey + ").");
     var d = duplicates(m, e, skipRow);
     if (d.length) {
-      var r = d[d.length - 1], who = r[COL.source] === "Manual" ? (r[COL.who] || "Someone") + " already entered" : "The bank statement already has";
+      var r = d[d.length - 1], who = isManual(r) ? whoOf(r) + " already entered" : "The bank statement already has";
       w.push(who + " " + money(toCents(r[COL.amount])) + " at " + clean(r[COL.vendor]) + " on " + e.dateKey + ". Save another one?");
     }
     return w;
@@ -196,17 +205,16 @@
     return e.vendorChoice === "always" ? "" : e.category;
   }
   function vendorName(m, e) { return knownVendor(m, e.vendor) || clean(e.vendor); }
-  // a new Ledger row, A to N. null = not written (the formula columns E, G to J, and M Reconciled).
+  // a new Ledger row, A to M. null = not written (the formula columns E, G to J, and M Reconciled). L Source = the person's name.
   function newRow(m, e, person) {
-    var c = new Array(14).fill(null);
+    var c = new Array(13).fill(null);
     c[COL.date] = keyToSerial(e.dateKey);
     c[COL.vendor] = vendorName(m, e);
     c[COL.amount] = (e.refund ? -e.cents : e.cents) / 100;
     c[COL.account] = e.account;
     var o = overrideFor(m, e); if (o) c[COL.override] = o;
     if (clean(e.note)) c[COL.note] = clean(e.note);
-    c[COL.source] = "Manual";
-    c[COL.who] = person;
+    c[COL.source] = person;
     return c;
   }
   // an edit: the cells of row r that change (A to D, F, K only), as [{range, values}]
@@ -219,7 +227,7 @@
     ];
   }
   // an entry that can be edited or deleted: typed by one of us and not yet matched to the bank
-  function editable(row) { return row[COL.source] === "Manual" && str(row[COL.recon]) === ""; }
+  function editable(row) { return isManual(row) && str(row[COL.recon]) === ""; }
   // the entry as the form shows it
   function toEntry(m, row) {
     var a = toCents(row[COL.amount]) || 0;
@@ -227,7 +235,7 @@
       account: str(row[COL.account]), category: rowCat(m, row), note: str(row[COL.note]), vendorChoice: null };
   }
   // the newest Manual rows, either person, newest (lowest on the sheet) first
-  function recent(m, n) { return m.rows.filter(function (r) { return r[COL.source] === "Manual"; }).slice(-(n || 8)).reverse(); }
+  function recent(m, n) { return m.rows.filter(isManual).slice(-(n || 8)).reverse(); }
 
   // the typed columns that say "this is the same entry" (A to D, F, K to N)
   var KEY_COLS = [0, 1, 2, 3, 5, 10, 11, 12, 13];
@@ -251,7 +259,7 @@
     return { why: "This entry was changed or deleted on the other phone (or on the sheet). The list has been refreshed." };
   }
 
-  var api = { COL: COL, FIRST_ACCOUNT: FIRST_ACCOUNT, BIG_CENTS: BIG_CENTS, dateKey: dateKey, keyToSerial: keyToSerial, serialToKey: serialToKey,
+  var api = { COL: COL, whoOf: whoOf, isManual: isManual, FIRST_ACCOUNT: FIRST_ACCOUNT, BIG_CENTS: BIG_CENTS, dateKey: dateKey, keyToSerial: keyToSerial, serialToKey: serialToKey,
     validKey: validKey, addDays: addDays, toCents: toCents, money: money, parseAmount: parseAmount, clean: clean, buildModel: buildModel,
     defaultCat: defaultCat, rowCat: rowCat, selfCheck: selfCheck, kindOf: kindOf, suggest: suggest, categoryFor: categoryFor,
     knownVendor: knownVendor, defaultAccount: defaultAccount, monthSpend: monthSpend, spendLine: spendLine, duplicates: duplicates,

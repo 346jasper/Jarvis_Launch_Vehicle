@@ -9,8 +9,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:B", "Ledger!A2:N"];
   // the macro groups shown first (the sheet's Group words); everything else (Transfer, Savings) is under Other
-  var GROUPS = ["Habits", "Reoccuring", "Surprises", "Giving", "Income", "Other"];
-  function groupOf(c) { return GROUPS.indexOf(c.group) >= 0 && c.group !== "Other" ? c.group : "Other"; }
+  var GROUPS = ["Habits", "Reoccurring", "Surprises", "Giving", "Income", "Other"];
+  function groupOf(c) { var g = c.group === "Reoccuring" ? "Reoccurring" : c.group;   // old spelling, before the Dec 2026 rename
+    return GROUPS.indexOf(g) >= 0 && g !== "Other" ? g : "Other"; }
 
   var model = null, me = null, person = "", readAt = 0;
   var f = blankForm(), editing = null, pendingWarn = null, busy = false, openG = null;
@@ -94,7 +95,7 @@
     $("p-cur").textContent = f.refund ? "\u2212$" : "$";
     $("p-signhint").textContent = f.refund ? "Minus: money back (a refund). It lowers the category's total." : "";
     $("p-edithead").hidden = !editing; $("p-del").hidden = !editing;
-    if (editing) $("p-edittext").textContent = "Editing " + (editing[C.who] || "an") + "'s entry from " + P.serialToKey(editing[C.date]);
+    if (editing) $("p-edittext").textContent = "Editing " + (P.whoOf(editing) || "an") + "'s entry from " + P.serialToKey(editing[C.date]);
   }
   function paintVendor() {
     var box = $("p-sugg"); box.innerHTML = "";
@@ -166,7 +167,7 @@
       var v = document.createElement("span"); v.className = "v"; v.textContent = P.clean(r[C.vendor]);
       var a = document.createElement("span"); a.className = "a" + (amt < 0 ? " neg" : ""); a.textContent = amt == null ? "?" : P.money(amt);
       var d = document.createElement("span"); d.className = "d";
-      d.textContent = P.serialToKey(r[C.date]) + " · " + P.rowCat(model, r) + " · " + r[C.account] + " · " + (r[C.who] || "?");
+      d.textContent = P.serialToKey(r[C.date]) + " · " + P.rowCat(model, r) + " · " + r[C.account] + " · " + (P.whoOf(r) || "?");
       if (!P.editable(r)) { var t = document.createElement("span"); t.className = "tag"; t.textContent = "matched"; d.appendChild(t); b.disabled = true; }
       b.appendChild(v); b.appendChild(a); b.appendChild(d);
       if (P.editable(r)) b.addEventListener("click", function () { startEdit(r); });
@@ -208,7 +209,7 @@
   }
   function saveNew(e) {
     var cells = P.newRow(model, e, person);
-    return addVendor(e).then(function () { return sheets.appendRow("Ledger", "N", cells); }).then(function (row) {
+    return addVendor(e).then(function () { return sheets.appendRow("Ledger", "M", cells); }).then(function (row) {
       return read().then(function (m) {
         var got = m.rows.filter(function (r) { return r._row === row; })[0];
         var okRow = got && P.sameRow(got, cells);
@@ -257,7 +258,7 @@
         if (at.why) throw Object.assign(new Error(at.why), { located: true });
         var now = fresh.filter(function (r) { return r._row === at.row; })[0];
         if (!P.editable(now)) throw Object.assign(new Error("This entry has been matched to the bank since, so it can't be deleted here."), { located: true });
-        if (at.row < 3) throw Object.assign(new Error("Refusing to delete a row this close to the Ledger's formulas (row 2)."), { located: true });
+        if (at.row < 2) throw Object.assign(new Error("Refusing to delete the Ledger's header row (its formulas live there)."), { located: true });
         return sheets.deleteRows("Ledger", [at.row]);
       }).then(function () { return read(); }).then(function () {
         var box = $("p-done"); box.innerHTML = ""; var t = document.createElement("div"); t.className = "p-big";

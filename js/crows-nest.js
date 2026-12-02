@@ -70,7 +70,7 @@ function render(res){
   const N = k => esc(cn[k] ?? '—'), pc = v => { const x = num(v); return isFinite(x) ? ((Math.abs(x) > 1 ? x : x*100).toFixed(1) + '%') : '—'; };
   const rt = res.rates || [], ga = res.growth, b4 = num(rt[1]);
   $('notes').innerHTML = `
-    <dt>Overhead</dt><dd>Reoccuring + Habits averaged over the last ${N('Complete months averaged')} full months, plus Surprises averaged over the last ${N('Surprise months averaged')} (${N('Average monthly surprises')}/mo): <b>${N('Average monthly expenses')}/mo</b>, <b>${N('12-month overhead')}/yr</b>.</dd>
+    <dt>Overhead</dt><dd>Reoccurring + Habits averaged over the last ${N('Complete months averaged')} full months, plus Surprises averaged over the last ${N('Surprise months averaged')} (${N('Average monthly surprises')}/mo): <b>${N('Average monthly expenses')}/mo</b>, <b>${N('12-month overhead')}/yr</b>.</dd>
     <dt>Savings pace</dt><dd>J's + H's checks + Passive − tithe, averaged over the same months, minus overhead: <b>${N('Average monthly net')}/mo</b>. Surprise income is left out.</dd>
     <dt>Invested</dt><dd>${N('VTI shares')} VTI shares × today's anchor ${N('VTI anchor price')} = <b>${N('Invested value')}</b>. The anchor is VTI's 8.74-year trimmed trend, fitted on closes through ${esc(res.through || '—')}.</dd>
     <dt>Top: ${pc(rt[0])}</dt><dd>VTI anchor growth, averaged over the last 60 month ends. Target = overhead ÷ ${pc(rt[0])} = <b>${N('Target, aggressive rate')}</b>: the year's growth on what we hold matches a year of overhead.</dd>
@@ -104,7 +104,7 @@ const vtiObs = new ResizeObserver(drawVti); vtiObs.observe($('vti-fig'));
 const OSER = {
   inc: {name: 'Paychecks', color: 'var(--o-inc)', mode: 's'}, exp: {name: 'Overhead', color: 'var(--o-exp)', mode: 's'},
   T: {name: "J's checks", color: 'var(--o-t)', mode: 'd'}, U: {name: "H's checks", color: 'var(--o-u)', mode: 'd'}, R: {name: 'Passive', color: 'var(--o-r)', mode: 'd'},
-N: {name: 'Reoccuring', color: 'var(--o-n)', mode: 'd'}, O: {name: 'Habits', color: 'var(--o-o)', mode: 'd'}, P: {name: 'Surprises', color: 'var(--o-p)', mode: 'd'},
+N: {name: 'Reoccurring', color: 'var(--o-n)', mode: 'd'}, O: {name: 'Habits', color: 'var(--o-o)', mode: 'd'}, P: {name: 'Surprises', color: 'var(--o-p)', mode: 'd'},
   nap: {name: 'Napkin', color: 'var(--o-nap)', line: 1}, work: {name: 'Work hours', color: 'var(--o-work)', line: 1}, ex: {name: 'Exercise', color: 'var(--o-ex)', line: 1}
 };
 let orbit = null, oMode = 's', oHidden = new Set(), oPick = null;

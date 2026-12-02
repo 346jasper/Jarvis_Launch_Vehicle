@@ -39,9 +39,9 @@ var raw = {
     ledgerRow("2026-11-09", "Chase Savings (tithe)", -22.5, "Chs Chk", "Groceries"),  // tithe payback covering groceries
     ledgerRow("2026-10-30", "Vallarta", 99, "Disco"),                  // October: not in November's total
     ledgerRow("2026-11-10", "Amazon", -15, "Amzn"),                    // a refund
-    ledgerRow("2026-11-12", "Taqueria Pico", 18, "Free", "Restaurants", "Manual", "", "Haley"),
-    ledgerRow("2026-11-20", "Vallarta", 33.33, "REI", "", "Manual", "", "Jensen"),
-    ledgerRow("2026-11-21", "Als Asian", 41, "Disco", "", "Manual", S("2026-11-25"), "Jensen")   // reconciled
+    ledgerRow("2026-11-12", "Taqueria Pico", 18, "Free", "Restaurants", "Haley", ""),         // merged Source: L = the name
+    ledgerRow("2026-11-20", "Vallarta", 33.33, "REI", "", "Jensen", ""),
+    ledgerRow("2026-11-21", "Als Asian", 41, "Disco", "", "Manual", S("2026-11-25"), "Jensen")   // reconciled; old style: L Manual, N name
   ]
 };
 // fill G the way the sheet does, so selfCheck has something to compare
@@ -112,9 +112,9 @@ eq(P.warnings(m, E({ dateKey: "2026-10-28" }), T), ["The date is more than a mon
 
 // ---- rows written ----
 var r1 = P.newRow(m, E({ vendor: "vallarta", note: "  milk  " }), "Jensen");
-eq(r1, [S(T), "Vallarta", 12.5, "REI", null, null, null, null, null, null, "milk", "Manual", null, "Jensen"], "known vendor, own category: Vendors spelling, no Override, formula columns and M left alone");
+eq(r1, [S(T), "Vallarta", 12.5, "REI", null, null, null, null, null, null, "milk", "Jensen", null], "known vendor, own category: Vendors spelling, no Override, formula columns and M left alone, L = the name, A to M only");
 var r2 = P.newRow(m, E({ category: "Gifts", refund: true }), "Haley");
-eq([r2[C.amount], r2[C.override], r2[C.who]], [-12.5, "Gifts", "Haley"], "changed category = Override; refund negative");
+eq([r2[C.amount], r2[C.override], r2[C.source], r2.length], [-12.5, "Gifts", "Haley", 13], "changed category = Override; refund negative");
 eq(P.newRow(m, E({ vendor: "Trader  Joes ", vendorChoice: "always" }), "Jensen")[C.override], null, "Always: no Override (the new Vendors row sorts it)");
 eq(P.newRow(m, E({ vendor: "Trader Joes", vendorChoice: "always" }), "Jensen")[C.vendor], "Trader Joes", "vendor name tidied");
 eq(P.vendorRow(m, E({ vendor: "Trader Joes", vendorChoice: "always" }), "Jensen", T), ["Trader Joes", "Groceries", "Added from the Purser by Jensen, 2026-11-29."], "Always adds a Vendors row");
@@ -131,6 +131,13 @@ ok(P.editable(m.rows[8]) && P.editable(m.rows[9]), "unreconciled Manual rows are
 ok(!P.editable(m.rows[10]), "a reconciled Manual row is not");
 ok(!P.editable(m.rows[0]), "a Statement row is not");
 eq(P.recent(m, 8).map(function (r) { return r._row; }), [12, 11, 10], "recent: Manual rows only, newest first");
+// ---- merged Source (Dec 2026): who typed a row ----
+eq(m.rows.map(P.whoOf).slice(7), ["", "Haley", "Jensen", "Jensen"], "whoOf: Statement = nobody; L name; old L Manual reads N");
+var odd = ledgerRow("2026-11-22", "X", 1, "REI", "", "Manual", "", "");
+eq([P.whoOf(odd), P.isManual(odd)], ["Someone", true], "old Manual row with no N still counts as typed");
+var blankL = ledgerRow("2026-11-22", "X", 1, "REI", "", " ", ""); blankL[C.source] = "";
+eq([P.whoOf(blankL), P.isManual(blankL), P.editable(blankL)], ["", false, false], "blank L: not a typed row, not editable");
+eq(P.warnings(m, E({ dateKey: "2026-11-12", vendor: "Taqueria Pico", cents: 1800 }), T)[0].slice(0, 23), "Haley already entered $", "double-entry warning names the person from L");
 var e9 = P.toEntry(m, m.rows[8]);
 eq(e9, { dateKey: "2026-11-12", vendor: "Taqueria Pico", cents: 1800, refund: false, account: "Free", category: "Restaurants", note: "", vendorChoice: null }, "row back to the form");
 eq(P.toEntry(m, m.rows[7]).refund, true, "a negative row opens as a refund");

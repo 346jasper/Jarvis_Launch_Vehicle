@@ -25,19 +25,19 @@ def ks(k): return (datetime.strptime(k, "%Y-%m-%d") - datetime(1899, 12, 30)).da
 
 SETTINGS = ["Value", 0.12, 0.04, 0.07, "", "", "Work", "Jensen", "Haley", "", "cal", 8, 9, 7, 6, 7, 6, 42, "", "", 30, 40, 96, 45, "jensen.test@example.com", "haley.test@example.com"]
 def base_tabs():
-    st = lambda k, v, a, acct: [ks(k), v, a, acct, "", "", "", "", "", "", "", "Statement", ks("2026-11-29"), ""]
+    st = lambda k, v, a, acct: [ks(k), v, a, acct, "", "", "", "", "", "", "", "Statement", ks("2026-11-29")]
     return {
         "Settings": [["Setting %d" % (i + 1), v] for i, v in enumerate(SETTINGS)],
         "Vendors": [["Vendor", "Default category", "Notes"], ["Vallarta", "Groceries", ""], ["Als Asian", "Restaurants", ""], ["Amazon", "Amazon", ""],
                     ["Chase Freedom card payment", "Transfer", ""], ["Spectrum", "Spectrum", ""]],
         "Categories": [["Category", "Group", "Kind", "Monthly budget", "Notes"], ["WET Design", "Income", "Income", 5000, ""], ["Tithe", "Giving", "Expense", 500, ""],
-                       ["Spectrum", "Reoccuring", "Expense", 100, ""], ["J's Food Out", "Habits", "Expense", 100, ""], ["H's Food Out", "Habits", "Expense", 100, ""],
+                       ["Spectrum", "Reoccurring", "Expense", 100, ""], ["Laundry", "Reoccuring", "Expense", 10, "old spelling still grouped"], ["J's Food Out", "Habits", "Expense", 100, ""], ["H's Food Out", "Habits", "Expense", 100, ""],
                        ["Restaurants", "Habits", "Expense", 200, ""], ["Amazon", "Habits", "Expense", 100, ""], ["Groceries", "Habits", "Expense", 900, ""],
                        ["Gifts", "Habits", "Expense", 50, ""], ["Misc", "Surprises", "Expense", 300, ""], ["Transfer", "Transfer", "Transfer", "-", ""],
                        ["Unassigned", "Surprises", "Expense", 0, ""]],
         "Accounts": [["Account", "Used by", "Type"], ["WF Chk", "J", "Checking"], ["Chs Chk", "J&H", "Checking"], ["Disco", "J", "Credit card"],
                      ["Free", "H", "Credit card"], ["Amzn", "J", "Credit card"], ["REI", "J", "Credit card"]],
-        "Ledger": [["Date", "Vendor", "Amount", "Account", "Default category", "Override", "Category", "Group", "Kind", "Month", "Notes", "Source", "Reconciled", "Entered by"],
+        "Ledger": [["Date", "Vendor", "Amount", "Account", "Default category", "Override", "Category", "Group", "Kind", "Month", "Notes", "Source", "Reconciled"],
                    st("2026-11-02", "Vallarta", 100.25, "Disco"), st("2026-11-05", "Als Asian", 60, "Disco"), st("2026-11-08", "Venmo", 12, "Chs Chk"),
                    st("2026-10-30", "Vallarta", 99, "Disco"), st("2026-11-10", "Chase Freedom card payment", 400, "Chs Chk")]
     }
@@ -152,7 +152,7 @@ threading.Thread(target=srv.serve_forever, daemon=True).start()
 URL = "http://127.0.0.1:%d/purser.html" % PORT
 
 def ledger(): return computed("Ledger")
-def manual(): return [(i + 1, r) for i, r in enumerate(ledger()) if i > 0 and len(r) > 11 and r[11] == "Manual"]
+def manual(): return [(i + 1, r) for i, r in enumerate(ledger()) if i > 0 and len(r) > 11 and r[11] not in ("", None, "Statement")]
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
@@ -211,7 +211,7 @@ with sync_playwright() as p:
     check(len(rows) == 1, "one Manual row added")
     r = rows[0][1]
     check(rows[0][0] == 7 and r[:4] == [ks("2026-11-29"), "Vallarta", 12.5, "REI"], "row 7: A date serial, B vendor, C amount, D account (%s)" % r[:4])
-    check(r[5] == "" and r[10] == "milk" and r[11] == "Manual" and r[12] == "" and r[13] == "Jensen", "F blank, K note, L Manual, M blank, N Jensen")
+    check(r[5] == "" and r[10] == "milk" and r[11] == "Jensen" and r[12] == "" and r[13] == "", "F blank, K note, L Jensen (merged Source), M blank, nothing in N")
     check(r[6] == "Groceries", "the sheet's own formula gives it Groceries")
     done = txt(page, "#p-done")
     check("Saved: $12.50 at Vallarta (Groceries, REI)" in done, "saved line (%s)" % done)
@@ -241,10 +241,10 @@ with sync_playwright() as p:
     check("pick Always or Just this once" in txt(page, "#p-err") and "Pick a category" in txt(page, "#p-err"), "Save refused until both are picked")
     page.locator("#p-newv button", has_text="Always").click(); wait(page, 50)
     offered = []
-    for g in ("Habits", "Reoccuring", "Surprises", "Giving", "Income", "Other"):
+    for g in ("Habits", "Reoccurring", "Surprises", "Giving", "Income", "Other"):
         page.locator("#p-groups button", has_text=re.compile("^" + g + "$")).click(); wait(page, 20)
         offered += page.evaluate("() => [...document.querySelectorAll('#p-catlist button')].map(b => b.textContent)")
-    check("Unassigned" not in offered and sorted(offered) == sorted(["WET Design", "Tithe", "Spectrum", "J's Food Out", "H's Food Out", "Restaurants", "Amazon", "Groceries", "Gifts", "Misc", "Transfer"]),
+    check("Unassigned" not in offered and sorted(offered) == sorted(["WET Design", "Tithe", "Spectrum", "J's Food Out", "H's Food Out", "Restaurants", "Amazon", "Groceries", "Gifts", "Misc", "Transfer", "Laundry"]),
           "every category but Unassigned sits under exactly one group (%s)" % offered)
     page.locator("#p-groups button", has_text="Other").click(); wait(page, 20)
     check(not visible(page, "#p-catlist"), "tapping the open group again closes its list")
@@ -304,7 +304,7 @@ with sync_playwright() as p:
     r = computed("Ledger")[target_row - 1]
     check(len(TABS["Ledger"]) == nrows and r[2] == 32.4 and r[5] == "" and r[6] == "Restaurants", "edit changed row %d in place: amount 32.40, back to the vendor's own category (F cleared)" % target_row)
     check(log["updates"][nupd:] == ["Ledger!A%d:D%d" % (target_row, target_row), "Ledger!F%d" % target_row, "Ledger!K%d" % target_row], "edit wrote only A:D, F and K of that row")
-    check(r[11] == "Manual" and r[13] == "Jensen", "L and N untouched by the edit")
+    check(r[11] == "Jensen", "L untouched by the edit")
     check("Changed: $32.40 at Als Asian" in txt(page, "#p-done") and not visible(page, "#p-edithead"), "edit confirmed, form back to new entry")
 
     # ---------- 8. delete ----------
@@ -331,7 +331,7 @@ with sync_playwright() as p:
     check(len(log["updates"]) == nupd and "changed or deleted on the other phone" in txt(page, "#p-msg"), "a changed entry is not overwritten; it says why (%s / %s)" % (txt(page, "#p-msg"), log["updates"][nupd:]))
     check(not visible(page, "#p-edithead") and "$-9.99" not in txt(page, "#p-recent") and "-$9.99" in txt(page, "#p-recent"), "the list refreshed to the sheet's version")
     # a reconciled entry is locked
-    TABS["Ledger"][cm - 1][12] = ks("2026-11-29"); page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
+    _r = TABS["Ledger"][cm - 1]; _r += [""] * (13 - len(_r)); _r[12] = ks("2026-11-29");   # the sheet's hand, not the app page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))")
     page.clock.run_for(31000); page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))"); wait(page, 500)
     check(page.evaluate("() => [...document.querySelectorAll('#p-recent button')].some(b => b.disabled && /Corner Market/.test(b.textContent) && /matched/.test(b.textContent))"), "a reconciled entry shows 'matched' and can't be tapped")
     check(not page._errs, "no page errors on Jensen's phone (%s)" % page._errs)
@@ -349,12 +349,21 @@ with sync_playwright() as p:
     check("Haley" in txt(page, "#p-status") and pressed(page, "#p-acct") == ["Free"], "Haley: her first account is Free")
     page.fill("#p-amount", "9"); page.fill("#p-vendor", "Als Asian"); wait(page, 30); pick_cat(page, "H's Food Out"); save(page)
     r = manual()[-1][1]
-    check(r[13] == "Haley" and r[3] == "Free" and r[5] == "H's Food Out", "Haley's entry: N Haley, Free, Override H's Food Out")
+    check(r[11] == "Haley" and r[3] == "Free" and r[5] == "H's Food Out", "Haley's entry: L Haley, Free, Override H's Food Out")
+    TABS["Ledger"].append([ks("2026-11-28"), "Vallarta", 3.5, "REI", "", "", "", "", "", "", "", "Manual", "", "Jensen"])   # typed before the Source merge
+    old_row = len(TABS["Ledger"])
+    page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))"); page.clock.run_for(31000); page.evaluate("() => document.dispatchEvent(new Event('visibilitychange'))"); wait(page, 500)
+    old = page.evaluate("() => [...document.querySelectorAll('#p-recent button')].map(b => b.textContent).filter(t => /3\\.50/.test(t))")
+    check(len(old) == 1 and "Jensen" in old[0] and "matched" not in old[0], "an old-style row (L Manual, N Jensen) shows as Jensen's and can be edited (%s)" % old)
+    page.locator("#p-recent button", has_text="3.50").click(); wait(page, 50)
+    page.fill("#p-note", "old row"); page.dispatch_event("#p-note", "input"); page.click("#p-save"); wait(page, 700)
+    o = TABS["Ledger"][old_row - 1]
+    check(o[10] == "old row" and o[11] == "Manual" and o[13] == "Jensen", "editing it changes only the note; L and N stay as they were (%s)" % o[10:])
     jr = [x for x in manual() if x[1][1] == "Spectrum"][0][0]
     page.locator("#p-recent button", has_text="Spectrum").click(); wait(page, 50)
     check("Editing Jensen's entry" in txt(page, "#p-edithead"), "Haley can open Jensen's entry (either person may edit)")
     page.fill("#p-note", "checked by H"); page.dispatch_event("#p-note", "input"); page.click("#p-save"); wait(page, 700)
-    check(TABS["Ledger"][jr - 1][10] == "checked by H" and TABS["Ledger"][jr - 1][13] == "Jensen", "Haley's edit keeps N = Jensen")
+    check(TABS["Ledger"][jr - 1][10] == "checked by H" and TABS["Ledger"][jr - 1][11] == "Jensen", "Haley's edit keeps L = Jensen")
     page.screenshot(path=SHOTS + "/purser-390-haley.png", full_page=True)
     check(not page._errs, "no page errors on Haley's phone (%s)" % page._errs)
     page.context.close()
