@@ -226,7 +226,9 @@ body { background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font);
 .g-splot svg { display: block; cursor: pointer; }
 .g-ticks { position: relative; height: 16px; font-size: 11px; color: var(--p-ink-2); }
 .g-ticks span { position: absolute; top: 2px; white-space: nowrap; }
-.g-tip { font-size: 13px; background: var(--p-surface-2); border-radius: 8px; padding: 8px 10px; }
+.g-tiprow { display: flex; gap: 6px; align-items: stretch; }
+.g-tiprow .g-arrow { flex: none; height: auto; min-height: 48px; }
+.g-tip { flex: 1; min-width: 0; font-size: 13px; background: var(--p-surface-2); border-radius: 8px; padding: 8px 10px; }
 .g-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--p-ink-2); align-items: center; }
 .g-sw { display: inline-block; width: 14px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; border: 1px solid var(--p-line); }
 .g-tbar { position: relative; height: 14px; border-radius: 7px; background: var(--p-bar-track); overflow: hidden; }

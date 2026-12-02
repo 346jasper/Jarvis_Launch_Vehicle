@@ -220,7 +220,7 @@ with sync_playwright() as p:
     check("imported: 2 marked, 1 added, Statements row added. Read back: matches." in txt(page, "#c-recon"), "it says what it did and that it read back")
     check(cards(page) == ["Different amount", "On the statement, not entered", "Possible double charge", "Entered, not on a statement"], "the 4 cards (%s)" % cards(page))
     check("Inbox · 4" in txt(page, ".c-head"), "Inbox · 4")
-    check("REI" in txt(page, ".c-stmts") and "Dec 10" in txt(page, ".c-stmts") and "No statements yet: WF Chk, Chs Chk, Free, Amzn." in txt(page, "#c-recon"), "last statement per card (%s)" % txt(page, ".c-stmts"))
+    check("REI" in txt(page, ".c-stmts") and "Dec 10" in txt(page, ".c-stmts") and "No statements yet: WF Chk, Chs Chk, Free, Amzn." in txt(page, "#c-rings"), "last statement per card (%s)" % txt(page, ".c-stmts"))
     for wd, theme in ((360, None), (390, None), (360, "dark"), (390, "dark")):
         page.set_viewport_size({"width": wd, "height": 900})
         if theme: page.emulate_media(color_scheme="dark")

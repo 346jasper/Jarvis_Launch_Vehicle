@@ -19,7 +19,7 @@
   function svgEl(tag, attrs) { var e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
   function btn(text, cls, fn) { var b = el("button", cls, text); b.type = "button"; b.addEventListener("click", fn); return b; }
   function today() { return P.dateKey(new Date()); }
-  function dollars(c) { return P.money(c).replace(/\.\d\d$/, ""); }
+  function dollars(c) { return P.money(Math.round(c / 100) * 100).replace(/\.00$/, ""); }   // to the nearest dollar
   function ymName(ym) { return MONTHS[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4); }
   function dayName(k) { var d = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10))); return WEEK[d.getUTCDay()] + " " + MON[+k.slice(5, 7) - 1] + " " + (+k.slice(8, 10)); }
   function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
@@ -56,6 +56,12 @@
     });
     return hit;
   }
+  // the first month on the Monthly tab ("yyyy-mm"), or null
+  function firstMonthly() {
+    var f = null;
+    (extra ? extra.monthly : []).forEach(function (r) { if (r && typeof r[0] === "number") { var y = P.serialToKey(r[0]).slice(0, 7); if (!f || y < f) f = y; } });
+    return f;
+  }
   // differences between the rings and Monthly for a finished month: ["Habits: $1.00 here, $2.00 on Monthly", ...]
   function compare(mr, row) {
     if (!row) return null;
@@ -88,7 +94,7 @@
     return s;
   }
   function ringsCard(m, todayK, dark) {
-    var card = el("section", "p-card g-card"), months = G.ringMonths(m, todayK);
+    var card = el("section", "p-card g-card"), months = G.ringMonths(m, todayK, firstMonthly());
     if (!ui.ym || months.indexOf(ui.ym) < 0) ui.ym = months[months.length - 1];
     var i = months.indexOf(ui.ym), cur = ui.ym === todayK.slice(0, 7);
     var nav = el("div", "g-mon");
@@ -199,12 +205,20 @@
     if (ui.day) {
       var c = sz.cards.filter(function (x) { return x.account === ui.day.account; })[0], d = c && c.days.filter(function (x) { return x.k === ui.day.k; })[0];
       if (d) {
+        // the stripes are thin, so ‹ › step the picked day one day at a time on the same card (never past today)
+        var j = sz.days.indexOf(d.k), row = el("div", "g-tiprow");
+        var back = btn("‹", "g-arrow", function () { ui.day = { account: c.account, k: sz.days[j - 1] }; paint(); });
+        back.disabled = j <= 0; back.setAttribute("aria-label", "Day before");
+        var fwd = btn("›", "g-arrow", function () { ui.day = { account: c.account, k: sz.days[j + 1] }; paint(); });
+        fwd.disabled = j >= sz.days.length - 1 || sz.days[j + 1] > todayK; fwd.setAttribute("aria-label", "Day after");
         var tip = el("div", "g-tip"); tip.appendChild(el("b", null, dayName(d.k) + " · " + c.short));
         tip.appendChild(document.createTextNode(" · " + (d.n ? P.money(d.cents) + " · " + d.n + " entr" + (d.n === 1 ? "y" : "ies") : "no spending") +
           " · " + (d.statement ? "on a statement" : "typed only") + (d.ghost != null ? " · average month " + P.money(d.ghost) : "")));
-        card.appendChild(tip);
+        row.appendChild(back); row.appendChild(tip); row.appendChild(fwd);
+        card.appendChild(row);
       }
     }
+    if (!ui.day) card.appendChild(el("p", "p-hint", "Tap a day for its details; ‹ › then step day by day."));
     var leg = el("div", "g-legend");
     [["--p-seis-stmt", "on a statement"], ["--p-seis-man", "typed only"], ["--p-seis-ghost", "ghost (average month)"]].forEach(function (x) {
       var s = el("span"), sw = el("i", "g-sw"); sw.style.background = "var(" + x[0] + ")"; s.appendChild(sw); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
@@ -241,6 +255,7 @@
     var dark = isDark(), todayK = today(), r = ringsCard(m, todayK, dark);
     box.appendChild(r.card);
     box.appendChild(seismoCard(m, v.st, todayK, dark));
+    var last = root.PurserCover.lastCard(); if (last) box.appendChild(last);   // Reconcile's "Last statement" card (moved here, Dec 1)
     box.appendChild(titheCard(r.mr));
   }
 

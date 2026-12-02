@@ -79,6 +79,9 @@ var oct = G.monthRings(m, "2026-10", 0.1);
 eq(oct.rings[0].cents, 260000 + 100000, "October Income includes Passive");
 eq(oct.extra.surpriseIncome, 30000, "Surprise income on its own line, not the ring");
 eq(G.ringMonths(m, TODAY), ["2026-09", "2026-10", "2026-11", "2026-12"], "arrows from the first Ledger month to this month");
+eq(G.ringMonths(m, TODAY, "2026-10"), ["2026-10", "2026-11", "2026-12"], "never before the first Monthly row");
+eq(G.ringMonths(m, TODAY, "2026-08"), ["2026-09", "2026-10", "2026-11", "2026-12"], "a Monthly row before the Ledger's first month changes nothing");
+eq(G.ringMonths(m, TODAY, "2027-03"), ["2026-12"], "a Monthly tab that starts later still shows this month");
 eq(G.queueCounts(m), { unassigned: 3, paybacks: 1 }, "queue counts: Unassigned rows; Tithe rows with a minus (an Override Transfer payback is not Tithe)");
 
 // ---- seismograph ----

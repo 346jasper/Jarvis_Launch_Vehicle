@@ -27,7 +27,7 @@ MAIL_J = "jensen@" + "example.com"; MAIL_H = "haley@" + "example.com"
 SETTINGS = ["Value", 0.12, 0.04, 0.07, "", "", "Work", "Jensen", "Haley", "", "cal", 8, 9, 7, 6, 7, 6, 42, "", "", 30, 40, 96, 45, MAIL_J, MAIL_H]
 SETTINGS += [""] * (36 - len(SETTINGS)) + [0.1]      # B37 tithe rate
 def L(k, v, a, acct, src="Statement", over=""): return [ks(k), v, a, acct, "", over, "", "", "", "", "", src, ""]
-LEDGER = [L("2026-09-01", "Landlord", 1500, "WF Chk"), L("2026-09-03", "Market", 82.15, "Amzn"), L("2026-09-03", "Market", 12.4, "Amzn"),
+LEDGER = [L("2026-07-20", "Market", 5, "Amzn"), L("2026-09-01", "Landlord", 1500, "WF Chk"), L("2026-09-03", "Market", 82.15, "Amzn"), L("2026-09-03", "Market", 12.4, "Amzn"),
           L("2026-09-10", "Diner", 45.5, "REI"), L("2026-09-15", "Payroll", 2500, "WF Chk"), L("2026-09-12", "Chase Savings (tithe)", 250, "Chs Chk"),
           L("2026-09-20", "Chase Savings (tithe)", -25.5, "Chs Chk"), L("2026-09-05", "Card payment", 800, "WF Chk"), L("2026-09-09", "Garage", 640, "WF Chk"),
           L("2026-10-01", "Landlord", 1500, "WF Chk"), L("2026-10-02", "Market", 70, "Amzn"), L("2026-10-03", "Market", 31, "Amzn"), L("2026-10-03", "Diner", 22, "Amzn"),
@@ -35,7 +35,7 @@ LEDGER = [L("2026-09-01", "Landlord", 1500, "WF Chk"), L("2026-09-03", "Market",
           L("2026-10-20", "Chase Savings (tithe)", 260, "Chs Chk"), L("2026-10-24", "Mystery shop", 19.99, "REI"),
           L("2026-11-01", "Landlord", 1500, "WF Chk"), L("2026-11-14", "Market", 40, "Amzn"), L("2026-11-14", "Market", 26.4, "Amzn"), L("2026-11-14", "Market", 20, "Amzn"),
           L("2026-11-15", "Payroll", 2600, "WF Chk"), L("2026-11-18", "Chase Savings (tithe)", -12, "Chs Chk"), L("2026-11-20", "Garage", 2400, "REI"),
-          L("2026-12-01", "Landlord", 1500, "WF Chk", "Jensen"), L("2026-12-02", "Market", 64.1, "Amzn", "Jensen"), L("2026-12-05", "Diner", 38, "Free", "Haley"),
+          L("2026-12-01", "Landlord", 1500, "WF Chk", "Jensen"), L("2026-12-02", "Market", 64.1, "Amzn", "Jensen"), L("2026-12-05", "Diner", 38, "Free", "Haley"), L("2026-12-06", "Market", 0.4, "Amzn", "Jensen"),
           L("2026-12-10", "Payroll", 1300, "WF Chk", "Jensen")]
 def base_tabs():
     return {
@@ -155,12 +155,15 @@ with sync_playwright() as p:
     head = txt(page, ".c-head")
     check("+ 1 Unassigned · 2 tithe paybacks (Round 5)" in head, "Inbox heading: Unassigned and tithe paybacks (%r)" % head)
     check(page.locator("#c-rings .g-card").count() == 3, "three cards below Reconcile: rings, seismograph, tithe")
+    order = page.evaluate("() => [...document.querySelectorAll('#c-rings > section')].map(c => (c.querySelector('h2') || c.querySelector('.g-mtitle b')).textContent)")
+    check(order == ["December 2026", "Seismograph", "Last statement on the Ledger", "Tithe · December"], "order: rings, seismograph, last statement, tithe (%s)" % order)
+    check(not page.locator("#c-recon .c-stmts").count(), "the last-statement card left Reconcile's part")
     check(page.evaluate("() => { var a = document.getElementById('c-recon'), b = document.getElementById('c-rings'); return !!(a.compareDocumentPosition(b) & 4); }"), "they sit below Reconcile's part")
     check("December 2026" in txt(page, ".g-mtitle") and "This month so far" in txt(page, ".g-mtitle"), "opens on this month, marked so far")
     r = rings(page)
     check([x[0] for x in r] == ["Income", "Reoccurring", "Habits", "Surprises"], "four rings in Groups order (%s)" % [x[0] for x in r])
     check([x[3] for x in r][:3] == ["#229944", "#EEAA00", "#EE7711"], "ring colors from Groups B (%s)" % [x[3] for x in r])
-    check(r[0][1:3] == ["16%", "$1,300 of $8,000"] and r[1][1:3] == ["100%", "$1,500 of $1,500"] and r[2][1:3] == ["13%", "$102 of $800"], "December: %% and amounts (%s)" % r)
+    check(r[0][1:3] == ["16%", "$1,300 of $8,000"] and r[1][1:3] == ["100%", "$1,500 of $1,500"] and r[2][1:3] == ["13%", "$103 of $800"], "December: %% and amounts (%s)" % r)
     check(r[3][1] == "0%" and r[3][3] == "", "an empty ring draws no arc")
     check(not page.locator(".g-small").count(), "no small line when Surprise income and To Webull are both zero")
     check(page.locator(".g-arrow").nth(1).is_disabled(), "› stops at this month")
@@ -173,11 +176,11 @@ with sync_playwright() as p:
     check("November 2026" in txt(page, ".g-mtitle") and "Finished month" in txt(page, ".g-mtitle"), "‹ goes to November, a finished month")
     r = rings(page)
     check(r[3][1] == "800%" and r[3][3] == "#DD2222" and page.locator(".g-ring").nth(3).locator("circle").count() == 3, "over 100%%: a second inner lap, Surprises color (%s)" % r[3])
-    for ym in ["November", "October", "September"]:
-        check(not page.locator("#c-rings .p-check").count(), ym + ": the rings match Monthly (no Sheet check line)")
-        if ym != "September": tap(page.locator(".g-arrow").first, page)
-    check(page.locator(".g-arrow").first.is_disabled(), "‹ stops at the first month with Ledger rows")
-    tap(page.locator(".g-arrow").nth(1), page)
+    for ym in ["November", "October", "September", "August"]:
+        check(ym + " 2026" in txt(page, ".g-mtitle") and not page.locator("#c-rings .p-check").count(), ym + ": the rings match Monthly (no Sheet check line)")
+        if ym != "August": tap(page.locator(".g-arrow").first, page)
+    check(page.locator(".g-arrow").first.is_disabled(), "‹ stops at August, the first Monthly row, though the Ledger has a July row")
+    tap(page.locator(".g-arrow").nth(1), page); tap(page.locator(".g-arrow").nth(1), page)
     check("October 2026" in txt(page, ".g-mtitle") and "Surprise income $300.00" in txt(page, ".g-small"), "October's small line: Surprise income")
     tap(page.locator(".g-ring").nth(2), page)
     cats = txt(page, ".g-cats")
@@ -212,8 +215,15 @@ with sync_playwright() as p:
     check(sel == 1, "the tapped stripe is outlined")
     fills = page.evaluate("() => [...document.querySelectorAll('.g-splot svg rect')].map(r => r.getAttribute('fill'))")
     check(all(re.match(r"^#[0-9a-f]{6}$", f) or f.startswith("rgba") for f in fills) and "#000000" not in fills, "every stripe has a real color, none black (%s)" % sorted(set(fills))[:8])
+    tap(page.locator(".g-tiprow .g-arrow").nth(1), page)
+    check("Sun Nov 15 · Amzn" in txt(page, ".g-tip") and "no spending" in txt(page, ".g-tip"), "› steps to the next day on the same card (%r)" % txt(page, ".g-tip"))
+    tap(page.locator(".g-tiprow .g-arrow").first, page); tap(page.locator(".g-tiprow .g-arrow").first, page)
+    check("Fri Nov 13 · Amzn" in txt(page, ".g-tip"), "‹ steps back (%r)" % txt(page, ".g-tip"))
+    hs = page.evaluate("() => [...document.querySelectorAll('.g-tiprow .g-arrow')].map(b => b.getBoundingClientRect().height)")
+    check(all(h >= 44 for h in hs), "the day arrows are big enough to tap (%s)" % hs)
+    tap(page.locator(".g-tiprow .g-arrow").nth(1), page)
     page.mouse.click(box["x"] + (44.5 / 92) * box["width"], box["y"] + 4 * 40 + 20); wait(page)
-    check(not page.locator(".g-tip").count(), "tapping it again closes the tip")
+    check(not page.locator(".g-tip").count(), "tapping the picked day again closes the tip")
     page.mouse.click(box["x"] + (34.5 / 92) * box["width"], box["y"] + 3 * 40 + 20); wait(page)
     check("Free" in txt(page, ".g-tip") and "no spending · typed only" in txt(page, ".g-tip"), "a quiet day on a card with no statements: typed only (%r)" % txt(page, ".g-tip"))
     page.mouse.click(box["x"] + (80.5 / 92) * box["width"], box["y"] + 20); wait(page)

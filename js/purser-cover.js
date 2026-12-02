@@ -345,8 +345,8 @@
     view.fresh.forEach(function (x) { box.appendChild(freshCard(x)); });
     view.dbl.forEach(function (x) { box.appendChild(dblCard(x)); });
     view.never.forEach(function (x) { box.appendChild(neverCard(x)); });
-    box.appendChild(lastCard());
-    if (root.PurserCoverRings) root.PurserCoverRings.paint();   // Round 4: rings, seismograph, tithe bar in #c-rings
+    // Round 4: rings, seismograph, then this "Last statement" card, then the tithe bar, in #c-rings (Jensen, Dec 1)
+    if (root.PurserCoverRings) root.PurserCoverRings.paint(); else box.appendChild(lastCard());
   }
 
   root.PurserCover = {
@@ -354,6 +354,7 @@
     onRead: function () { return refresh(); },
     paint: paint,
     categoryPicker: categoryPicker,
+    lastCard: function () { return view ? lastCard() : null; },   // drawn by purser-cover-rings.js below the seismograph
     view: function () { return view; }, ui: function () { return ui; }
   };
 })(this);

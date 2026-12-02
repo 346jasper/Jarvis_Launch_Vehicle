@@ -40,10 +40,12 @@
   }
 
   /* ---------- rings ---------- */
-  // the months the arrows step through: the first month with a Ledger row up to this month
-  function ringMonths(m, todayK) {
+  // the months the arrows step through: the first month with a Ledger row up to this month, but never before
+  // firstYm (the first Monthly row, Aug 2026: the Ledger holds only part of July; Jensen, Dec 1)
+  function ringMonths(m, todayK, firstYm) {
     var first = ymOf(todayK);
     m.rows.forEach(function (r) { if (typeof r[C.date] === "number") { var y = P.serialToKey(r[C.date]).slice(0, 7); if (y < first) first = y; } });
+    if (firstYm && first < firstYm) first = firstYm < ymOf(todayK) ? firstYm : ymOf(todayK);
     var out = []; for (var ym = first; ym <= ymOf(todayK); ym = addMonths(ym, 1)) out.push(ym);
     return out;
   }
