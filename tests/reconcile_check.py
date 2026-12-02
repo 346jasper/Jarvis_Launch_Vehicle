@@ -48,6 +48,7 @@ def base_tabs():
                    L("2026-12-08", "Lamp Shop", 40, "REI"),                                     # row 6: bank Dec 1 (+7 days)
                    L("2026-12-02", "Vallarta", 12, "Free", "Haley")],                           # row 7: Free has no statements
         "Statements": [["Account", "From", "To", "Notes"], ["REI", ks("2026-10-12"), ks("2026-11-10"), "older"]],
+        "Monthly": [["Month"]],   # read by the Cover's rings (Round 4); tests/rings_check.py checks them
         "Statement Inbox": [["Account", "From", "To", "Date", "Bank text", "Vendor", "Amount", "Kind", "Notes"],
                             I("", "", "", 203.87, "Total out", note="REI Mastercard 2026-11-11 to 2026-12-10.pdf"),
                             I("2026-12-03", "TRADER JOE'S #552", "Trader Joes", 48.12), I("2026-12-01", "SPOTIFY USA", "Spotify", 18.99),
@@ -288,7 +289,7 @@ with sync_playwright() as p:
     led = ledger()
     check(led[-1][1] == "Mystery LLC" and led[-1][6] == "Unassigned" and led[-1][10] == "Bank: MYSTERY LLC 4471" and led[-1][11] == "Statement", "Not sure yet: added as Unassigned with the bank text")
     check(TABS["Vendors"] == base_tabs()["Vendors"], "Not sure yet adds no vendor")
-    check("+ 2 Unassigned (Round 5)" in txt(page, ".c-head"), "the Unassigned count goes up from 1 (Vallarta) to 2 (%r)" % txt(page, ".c-head"))
+    check("+ 2 Unassigned · 0 tithe paybacks (Round 5)" in txt(page, ".c-head"), "the Unassigned count goes up from 1 (Vallarta) to 2 (%r)" % txt(page, ".c-head"))
     page.context.close()
     TABS = base_tabs(); TABS["Statement Inbox"] = [TABS["Statement Inbox"][0], I("", "", "", 48.12, "Total out"), I("2026-12-03", "TRADER JOE'S #552", "Trader Joes", 48.12), I("", "", "", 0, "Total in")]
     page = new_page()

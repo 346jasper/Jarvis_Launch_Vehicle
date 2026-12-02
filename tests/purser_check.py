@@ -45,6 +45,7 @@ def base_tabs():
                    st("2026-11-02", "Vallarta", 100.25, "Disco"), st("2026-11-05", "Als Asian", 60, "Disco"), st("2026-11-08", "Venmo", 12, "Chs Chk"),
                    st("2026-10-30", "Vallarta", 99, "Disco"), st("2026-11-10", "Chase Freedom card payment", 400, "Chs Chk")],
         "Statements": [["Account", "From", "To", "Notes"]],          # read by the Cover (Round 3); Reconcile itself is tests/reconcile_check.py
+        "Monthly": [["Month"]],                                      # read by the Cover's rings (Round 4); tests/rings_check.py checks them
         "Statement Inbox": [["Account", "From", "To", "Date", "Bank text", "Vendor", "Amount", "Kind", "Notes"]]
     }
 TABS = base_tabs()

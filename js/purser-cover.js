@@ -3,7 +3,7 @@
    entered but never posted). The rules are in purser-reconcile.js; this file only draws and saves. Every save goes
    through purser.js's save queue (ctx.run): a fresh read of every tab it touches, the card or import worked out again
    on that read (so the other phone's changes are seen), ONE all-or-nothing spreadsheets.batchUpdate, then a read-back
-   of every cell written. Round 4 adds the rings and the seismograph; Round 5 the Unassigned inbox (categoryPicker is
+   of every cell written. Round 4's rings, seismograph and tithe bar are in purser-cover-rings.js (#c-rings); Round 5 the Unassigned inbox (categoryPicker is
    meant to be reused there). */
 (function (root) {
   "use strict";
@@ -61,11 +61,16 @@
     });
     out.noStatements = m.accounts.filter(function (a) { return !out.last.some(function (l) { return l.account === a.name; }); }).map(function (a) { return a.name; });
     out.unassigned = m.rows.filter(function (r) { return P.rowCat(m, r) === "Unassigned"; }).length;
+    out.paybacks = root.PurserRings ? root.PurserRings.queueCounts(m).paybacks : 0;   // Round 4: tithe paybacks waiting for Round 5
     out.count = out.amt.length + out.fresh.length + out.dbl.length + out.never.length;
     return out;
   }
   function refresh() {
-    return fetchAll().then(function (d) { view = compute(d); paint(); }, function (e) {
+    return fetchAll().then(function (d) {
+      view = compute(d);
+      // Round 4: the rings' own small read (Groups, Settings B37, Monthly); a failure there only greys the rings
+      return root.PurserCoverRings ? root.PurserCoverRings.onRead(ctx.sheets) : null;
+    }).then(function () { paint(); }, function (e) {
       view = null; say("The Cover couldn't read the Statements or Statement Inbox tab: " + ((e && e.message) || e) + ". Scribe and the Ledger still work.", true); paint();
     });
   }
@@ -334,13 +339,14 @@
     if (!view) return;
     view.waiting.forEach(function (w) { box.appendChild(waitingCard(w)); });
     var head = el("div", "c-head"); head.appendChild(el("h2", null, "Inbox · " + view.count));
-    head.appendChild(el("span", "p-hint", "+ " + view.unassigned + " Unassigned (Round 5)")); box.appendChild(head);
+    head.appendChild(el("span", "p-hint", "+ " + view.unassigned + " Unassigned · " + view.paybacks + " tithe payback" + (view.paybacks === 1 ? "" : "s") + " (Round 5)")); box.appendChild(head);
     if (!view.count) box.appendChild(el("p", "p-hint c-empty", "Nothing needs an answer."));
     view.amt.forEach(function (x) { box.appendChild(amtCard(x)); });
     view.fresh.forEach(function (x) { box.appendChild(freshCard(x)); });
     view.dbl.forEach(function (x) { box.appendChild(dblCard(x)); });
     view.never.forEach(function (x) { box.appendChild(neverCard(x)); });
     box.appendChild(lastCard());
+    if (root.PurserCoverRings) root.PurserCoverRings.paint();   // Round 4: rings, seismograph, tithe bar in #c-rings
   }
 
   root.PurserCover = {
