@@ -9,8 +9,9 @@
   var $ = function (id) { return document.getElementById(id); };
   var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:B", "Ledger!A2:N"];
   // the macro groups shown first (the sheet's Group words); everything else (Transfer, Savings) is under Other
-  var GROUPS = ["Habits", "Reoccurring", "Surprises", "Giving", "Income", "Other"];
-  function groupOf(c) { var g = c.group === "Reoccuring" ? "Reoccurring" : c.group;   // old spelling, before the Dec 2026 rename
+  var GROUPS = ["Habits", "Reoccurring", "Surprises", "Tithe", "Income", "Other"];
+  var OLD_GROUP = { "Reoccuring": "Reoccurring", "Giving": "Tithe" };   // the group words before the Dec 2026 renames
+  function groupOf(c) { var g = OLD_GROUP[c.group] || c.group;
     return GROUPS.indexOf(g) >= 0 && g !== "Other" ? g : "Other"; }
 
   var model = null, me = null, person = "", readAt = 0;

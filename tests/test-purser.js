@@ -27,7 +27,7 @@ function ledgerRow(key, vendor, amt, acct, over, src, recon, who, note) {
 var raw = {
   settings: [["Value"], [0.12], [0.04], [0.07], [""], [""], ["Work"], ["Jensen"], ["Haley"], [""], ["cal"], [8], [9], [7], [6], [7], [6], [42], [""], [""], [30], [40], [96], [45], ["jensen.test@example.com"], ["haley.test@example.com"]],
   vendors: [["Vallarta", "Groceries", ""], ["Als Asian", "Restaurants", ""], ["Amazon", "Amazon", ""], ["Chase Savings (tithe)", "Tithe", ""], ["WET Design payroll", "WET Design", ""], ["Chase Freedom card payment", "Transfer", ""], ["vallarta", "Misc", "a later duplicate: VLOOKUP takes the first"]],
-  categories: [["WET Design", "Income", "Income", 5000], ["Tithe", "Giving", "Expense", 500], ["Restaurants", "Habits", "Expense", 200], ["J's Food Out", "Habits", "Expense", 100],
+  categories: [["WET Design", "Income", "Income", 5000], ["Tithe", "Tithe", "Expense", 500], ["Restaurants", "Habits", "Expense", 200], ["J's Food Out", "Habits", "Expense", 100],
     ["Groceries", "Habits", "Expense", 900], ["Amazon", "Habits", "Expense", 100], ["Misc", "Surprises", "Expense", 300], ["Transfer", "Transfer", "Transfer", "-"], ["Unassigned", "Surprises", "Expense", 0], ["Gifts", "Habits", "Expense", 50]],
   accounts: [["WF Chk", "J"], ["Chs Chk", "J&H"], ["Disco", "J"], ["Free", "H"], ["Amzn", "J"], ["REI", "J"]],
   ledger: [

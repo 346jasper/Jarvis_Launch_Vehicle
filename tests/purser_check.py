@@ -30,7 +30,7 @@ def base_tabs():
         "Settings": [["Setting %d" % (i + 1), v] for i, v in enumerate(SETTINGS)],
         "Vendors": [["Vendor", "Default category", "Notes"], ["Vallarta", "Groceries", ""], ["Als Asian", "Restaurants", ""], ["Amazon", "Amazon", ""],
                     ["Chase Freedom card payment", "Transfer", ""], ["Spectrum", "Spectrum", ""]],
-        "Categories": [["Category", "Group", "Kind", "Monthly budget", "Notes"], ["WET Design", "Income", "Income", 5000, ""], ["Tithe", "Giving", "Expense", 500, ""],
+        "Categories": [["Category", "Group", "Kind", "Monthly budget", "Notes"], ["WET Design", "Income", "Income", 5000, ""], ["Tithe", "Tithe", "Expense", 500, ""], ["Church gift", "Giving", "Expense", 0, "old group word still grouped"],
                        ["Spectrum", "Reoccurring", "Expense", 100, ""], ["Laundry", "Reoccuring", "Expense", 10, "old spelling still grouped"], ["J's Food Out", "Habits", "Expense", 100, ""], ["H's Food Out", "Habits", "Expense", 100, ""],
                        ["Restaurants", "Habits", "Expense", 200, ""], ["Amazon", "Habits", "Expense", 100, ""], ["Groceries", "Habits", "Expense", 900, ""],
                        ["Gifts", "Habits", "Expense", 50, ""], ["Misc", "Surprises", "Expense", 300, ""], ["Transfer", "Transfer", "Transfer", "-", ""],
@@ -174,7 +174,7 @@ with sync_playwright() as p:
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
     GROUP = {"J's Food Out": "Habits", "H's Food Out": "Habits", "Restaurants": "Habits", "Groceries": "Habits", "Gifts": "Habits", "Amazon": "Habits",
-             "Spectrum": "Reoccuring", "Misc": "Surprises", "Tithe": "Giving", "WET Design": "Income", "Transfer": "Other"}
+             "Spectrum": "Reoccurring", "Misc": "Surprises", "Tithe": "Tithe", "WET Design": "Income", "Transfer": "Other"}
     def pick_cat(page, name):
         if not visible(page, "#p-catlist") or page.get_attribute("#p-groups button[aria-expanded=\"true\"]", "aria-expanded") is None or \
            page.locator("#p-groups button[aria-expanded=\"true\"]").inner_text() != GROUP[name]:
@@ -241,10 +241,10 @@ with sync_playwright() as p:
     check("pick Always or Just this once" in txt(page, "#p-err") and "Pick a category" in txt(page, "#p-err"), "Save refused until both are picked")
     page.locator("#p-newv button", has_text="Always").click(); wait(page, 50)
     offered = []
-    for g in ("Habits", "Reoccurring", "Surprises", "Giving", "Income", "Other"):
+    for g in ("Habits", "Reoccurring", "Surprises", "Tithe", "Income", "Other"):
         page.locator("#p-groups button", has_text=re.compile("^" + g + "$")).click(); wait(page, 20)
         offered += page.evaluate("() => [...document.querySelectorAll('#p-catlist button')].map(b => b.textContent)")
-    check("Unassigned" not in offered and sorted(offered) == sorted(["WET Design", "Tithe", "Spectrum", "J's Food Out", "H's Food Out", "Restaurants", "Amazon", "Groceries", "Gifts", "Misc", "Transfer", "Laundry"]),
+    check("Unassigned" not in offered and sorted(offered) == sorted(["WET Design", "Tithe", "Spectrum", "J's Food Out", "H's Food Out", "Restaurants", "Amazon", "Groceries", "Gifts", "Misc", "Transfer", "Laundry", "Church gift"]),
           "every category but Unassigned sits under exactly one group (%s)" % offered)
     page.locator("#p-groups button", has_text="Other").click(); wait(page, 20)
     check(not visible(page, "#p-catlist"), "tapping the open group again closes its list")
