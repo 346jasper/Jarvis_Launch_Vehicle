@@ -65,6 +65,7 @@
       $("p-main").hidden = false; $("p-signin").hidden = true;
       $("p-status").textContent = person + " · updated " + new Date(readAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
       paintAll();
+      if (window.PurserCover) PurserCover.onRead();   // Reconcile (Round 3): reads Statements and the Statement Inbox on its own
       return m;
     });
   }
@@ -297,6 +298,7 @@
     document.querySelectorAll(".p-tabs button").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-tab") === t ? "true" : "false"); });
     ["scribe", "ledger", "cover"].forEach(function (k) { $("p-tab-" + k).hidden = k !== t; });
     if (t === "ledger") paintLedger();
+    if (t === "cover" && window.PurserCover) PurserCover.paint();
   }
   document.querySelector(".p-tabs").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-tab]"); if (!b) return;
@@ -494,6 +496,8 @@
   });
   // whatever is typed changes what Save would warn about, so an old warning is dropped
   ["p-amount", "p-vendor", "p-date", "p-note"].forEach(function (id) { $(id).addEventListener("input", function () { if (pendingWarn) hideWarns(); }); });
+
+  if (window.PurserCover) PurserCover.init({ run: run, sheets: sheets, reload: load, person: function () { return person; }, busy: function () { return busy; } });
 
   Google.init(function () {
     if (Google.valid()) load();

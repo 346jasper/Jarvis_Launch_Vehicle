@@ -43,7 +43,9 @@ def base_tabs():
                    ["Surprises", "#DD2222", 4, ""], ["Tithe", "#6644DD", 5, ""], ["Transfer", "#888888", 6, ""], ["Savings", "#444444", 7, ""]],
         "Ledger": [["Date", "Vendor", "Amount", "Account", "Default category", "Override", "Category", "Group", "Kind", "Month", "Notes", "Source", "Reconciled"],
                    st("2026-11-02", "Vallarta", 100.25, "Disco"), st("2026-11-05", "Als Asian", 60, "Disco"), st("2026-11-08", "Venmo", 12, "Chs Chk"),
-                   st("2026-10-30", "Vallarta", 99, "Disco"), st("2026-11-10", "Chase Freedom card payment", 400, "Chs Chk")]
+                   st("2026-10-30", "Vallarta", 99, "Disco"), st("2026-11-10", "Chase Freedom card payment", 400, "Chs Chk")],
+        "Statements": [["Account", "From", "To", "Notes"]],          # read by the Cover (Round 3); Reconcile itself is tests/reconcile_check.py
+        "Statement Inbox": [["Account", "From", "To", "Date", "Bank text", "Vendor", "Amount", "Kind", "Notes"]]
     }
 TABS = base_tabs()
 SHEET_IDS = {t: 100 + i for i, t in enumerate(TABS)}

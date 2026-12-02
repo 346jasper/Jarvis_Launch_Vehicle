@@ -62,6 +62,11 @@
           ids = {}; (j.sheets || []).forEach(function (s) { ids[s.properties.title] = s.properties.sheetId; }); return ids;
         });
       },
+      // several structural changes in one request, all or nothing (the Purser's Reconcile, Round 3: cells by row + row deletes)
+      structural: function (requests) {
+        if (!requests.length) return Promise.resolve(null);
+        return api(BASE + ":batchUpdate", json({ requests: requests }));
+      },
       // deletes whole rows (sheet row numbers, 1 = header). Bottom first, in one request, so the numbers stay right.
       deleteRows: function (tab, rows) {
         if (!rows.length) return Promise.resolve(null);
