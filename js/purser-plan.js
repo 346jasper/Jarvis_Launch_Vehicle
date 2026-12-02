@@ -37,6 +37,7 @@
   }
 
   /* ---------- names: Google's VLOOKUP(…, FALSE) matches case-insensitively, so we do too ---------- */
+  function hexOr(v, dflt) { var t = clean(v); return /^#[0-9a-fA-F]{6}$/.test(t) ? t.toUpperCase() : dflt; }
   function lc(s) { return String(s == null ? "" : s).toLowerCase(); }
   function clean(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
   function str(v) { return v == null ? "" : String(v); }
@@ -60,7 +61,13 @@
       var c = { name: name, group: clean(r[1]), kind: clean(r[2]), budget: budget };
       m.cats.push(c); m.cmap[lc(name)] = c;
     });
-    (raw.accounts || []).forEach(function (r) { var a = clean(r[0]); if (a) m.accounts.push({ name: a, usedBy: clean(r[1]) }); });
+    (raw.accounts || []).forEach(function (r) { var a = clean(r[0]); if (a) m.accounts.push({ name: a, usedBy: clean(r[1]), color: hexOr(r[4], ""), short: clean(r[5]) }); });
+    m.groups = [];   // Groups tab: A Group, B Color, C Order (Dec 2026); read by the Ledger tab only
+    (raw.groups || []).forEach(function (r, i) {
+      var g = clean(r[0]); if (!g) return;
+      var o = Number(r[2]); m.groups.push({ name: g, color: hexOr(r[1], ""), order: isFinite(o) && clean(r[2]) !== "" ? o : 1000 + i });
+    });
+    m.groups.sort(function (a, b) { return a.order - b.order; });
     (raw.ledger || []).forEach(function (r, i) {
       if (!r || !r.some(function (v) { return v !== "" && v != null; })) return;
       var row = r.slice(); while (row.length < 14) row.push("");
@@ -259,12 +266,113 @@
     return { why: "This entry was changed or deleted on the other phone (or on the sheet). The list has been refreshed." };
   }
 
+
+  /* ---------- the Ledger tab (Round 2, Dec 2026): the list, its filters and its time window ---------- */
+  var OLD_GROUP = { "Reoccuring": "Reoccurring", "Giving": "Tithe" };   // group words before the Dec 2026 renames
+  var MAIN_GROUPS = ["Income", "Reoccurring", "Habits", "Surprises"];   // every other group (Tithe, Transfer, Savings) is under "Other"
+  function normGroup(g) { g = clean(g); return OLD_GROUP[g] || g; }
+  function filterGroupOf(g) { g = normGroup(g); return MAIN_GROUPS.indexOf(g) >= 0 ? g : "Other"; }
+  // the filter chips in Groups C order: the four main groups, then Other where its first member sits (Tithe)
+  function filterGroups(m) {
+    var out = [];
+    (m.groups || []).forEach(function (g) { var f = filterGroupOf(g.name); if (out.indexOf(f) < 0) out.push(f); });
+    MAIN_GROUPS.concat(["Other"]).forEach(function (f) { if (out.indexOf(f) < 0) out.push(f); });
+    return out;
+  }
+  // a chip's color: the group's own (Groups B); Other takes its first member's (Tithe)
+  function groupColor(m, g) {
+    var hit = (m.groups || []).filter(function (x) { return normGroup(x.name) === g || (g === "Other" && filterGroupOf(x.name) === "Other"); })[0];
+    return hit ? hit.color : "";
+  }
+  // the chip text on a card or group color: white when it has 3:1 contrast (bold text), else near-black
+  function inkOn(hex) {
+    if (!/^#[0-9a-fA-F]{6}$/.test(hex || "")) return "#ffffff";
+    var c = [1, 3, 5].map(function (i) { var v = parseInt(hex.substr(i, 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    var L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    return 1.05 / (L + 0.05) >= 3 ? "#ffffff" : "#111111";   // white when it reaches 3:1 (bold chip text), as on the banner
+  }
+  function shortOf(m, account) {
+    var a = m.accounts.filter(function (x) { return x.name === account; })[0];
+    return a && a.short ? a.short : clean(account).replace(/\s+/g, "").slice(0, 4);
+  }
+  // one Ledger row as the list shows it
+  //  dir: "out" (lighter background) or "in" (darker). Income rows: plus = in. Everything else: plus = out, minus = in
+  //  (a refund, money back from savings, a payment onto a card, a transfer into that account).
+  //  refund: a minus on a spend row (Kind Expense): hollow amount and "Refund" first. Transfers and Savings never.
+  //  badge: "lock" for Statement rows and reconciled rows; else the first letter of whoever typed it (J / H).
+  function ledgerItem(m, row) {
+    var cat = str(row[COL.override]) !== "" ? str(row[COL.override]) : defaultCat(m, row[COL.vendor]);
+    var c = m.cmap[lc(cat)], group = c ? normGroup(c.group) : "", kind = c ? c.kind : "";
+    var cents = toCents(row[COL.amount]), who = whoOf(row), locked = !editable(row);
+    var dir = kind === "Income" ? (cents != null && cents < 0 ? "out" : "in") : (cents != null && cents < 0 ? "in" : "out");
+    var dk = typeof row[COL.date] === "number" ? serialToKey(row[COL.date]) : "";
+    return { row: row, sheetRow: row._row, dateKey: dk, vendor: clean(row[COL.vendor]), cents: cents, account: str(row[COL.account]),
+      category: cat, group: group, fgroup: filterGroupOf(group), kind: kind, dir: dir, refund: kind === "Expense" && cents != null && cents < 0,
+      who: who, locked: locked, badge: locked ? "lock" : (who ? who.charAt(0).toUpperCase() : "?"),
+      note: str(row[COL.note]), reconciled: typeof row[COL.recon] === "number" ? serialToKey(row[COL.recon]) : str(row[COL.recon]),
+      source: clean(row[COL.source]) };
+  }
+  // newest first: date, then card (Accounts order), then category (Categories order), then vendor A to Z; rows with no date last
+  function ledgerSort(m, items) {
+    var ai = {}, ci = {};
+    m.accounts.forEach(function (a, i) { ai[a.name] = i; });
+    m.cats.forEach(function (c, i) { ci[lc(c.name)] = i; });
+    function idx(map, k) { return map[k] == null ? 1e6 : map[k]; }
+    return items.slice().sort(function (a, b) {
+      if (a.dateKey !== b.dateKey) { if (!a.dateKey) return 1; if (!b.dateKey) return -1; return a.dateKey < b.dateKey ? 1 : -1; }
+      return (idx(ai, a.account) - idx(ai, b.account)) || (idx(ci, lc(a.category)) - idx(ci, lc(b.category))) ||
+        (lc(a.vendor) < lc(b.vendor) ? -1 : lc(a.vendor) > lc(b.vendor) ? 1 : 0) || (b.sheetRow - a.sheetRow);
+    });
+  }
+  // where the list starts: level 0 = the 1st of the month two months back (this month + 2 before);
+  // level n >= 1 = the same day 4 x n years back (Show all = 4 years, each Show more = 4 more)
+  function windowStart(todayK, level) {
+    var y = +todayK.slice(0, 4), mo = +todayK.slice(5, 7), d = +todayK.slice(8, 10);
+    if (!level) { mo -= 2; if (mo < 1) { mo += 12; y -= 1; } return y + "-" + pad(mo) + "-01"; }
+    y -= 4 * level; if (mo === 2 && d === 29) d = 28;
+    return y + "-" + pad(mo) + "-" + pad(d);
+  }
+  // f: { group, cat, account, month ("yyyy-mm"), source ("Statement" or a name), q (vendor text), level }
+  // Transfers show only when Other (or the Transfer category) is picked. A picked month shows that whole month,
+  // whatever the window. Returns { items, total (before the window), hiddenTransfers, start, older (rows before start) }.
+  function ledgerList(m, f, todayK) {
+    f = f || {};
+    var q = lc(clean(f.q)), all = m.rows.map(function (r) { return ledgerItem(m, r); });
+    var showT = f.group === "Other" || lc(f.cat) === "transfer", hiddenT = 0;
+    var match = all.filter(function (it) {
+      if (f.group && it.fgroup !== f.group) return false;
+      if (f.cat && lc(it.category) !== lc(f.cat)) return false;
+      if (f.account && it.account !== f.account) return false;
+      if (f.source === "Statement" && it.who) return false;
+      if (f.source && f.source !== "Statement" && it.who !== f.source) return false;
+      if (q && lc(it.vendor).indexOf(q) < 0) return false;
+      if (f.month && it.dateKey.slice(0, 7) !== f.month) return false;
+      if (!showT && it.group === "Transfer") { hiddenT++; return false; }
+      return true;
+    });
+    var start = f.month ? null : windowStart(todayK, f.level || 0), older = 0;
+    var items = match.filter(function (it) {
+      if (!start || !it.dateKey) return true;
+      if (it.dateKey < start) { older++; return false; }
+      return true;
+    });
+    return { items: ledgerSort(m, items), total: match.length, hiddenTransfers: hiddenT, start: start, older: older };
+  }
+  // the months that have rows, newest first ("yyyy-mm")
+  function ledgerMonths(m) {
+    var seen = {}, out = [];
+    m.rows.forEach(function (r) { if (typeof r[COL.date] === "number") { var k = serialToKey(r[COL.date]).slice(0, 7); if (!seen[k]) { seen[k] = 1; out.push(k); } } });
+    return out.sort().reverse();
+  }
+
   var api = { COL: COL, whoOf: whoOf, isManual: isManual, FIRST_ACCOUNT: FIRST_ACCOUNT, BIG_CENTS: BIG_CENTS, dateKey: dateKey, keyToSerial: keyToSerial, serialToKey: serialToKey,
     validKey: validKey, addDays: addDays, toCents: toCents, money: money, parseAmount: parseAmount, clean: clean, buildModel: buildModel,
     defaultCat: defaultCat, rowCat: rowCat, selfCheck: selfCheck, kindOf: kindOf, suggest: suggest, categoryFor: categoryFor,
     knownVendor: knownVendor, defaultAccount: defaultAccount, monthSpend: monthSpend, spendLine: spendLine, duplicates: duplicates,
     validate: validate, warnings: warnings, vendorRow: vendorRow, overrideFor: overrideFor, newRow: newRow, editCells: editCells,
-    editable: editable, toEntry: toEntry, recent: recent, sameRow: sameRow, locate: locate };
+    editable: editable, toEntry: toEntry, recent: recent, sameRow: sameRow, locate: locate,
+    normGroup: normGroup, filterGroupOf: filterGroupOf, filterGroups: filterGroups, groupColor: groupColor, inkOn: inkOn, shortOf: shortOf,
+    ledgerItem: ledgerItem, ledgerSort: ledgerSort, windowStart: windowStart, ledgerList: ledgerList, ledgerMonths: ledgerMonths };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.PurserPlan = api;
 })(this);

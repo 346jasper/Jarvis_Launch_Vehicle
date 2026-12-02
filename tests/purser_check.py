@@ -2,7 +2,8 @@
 faked out and a stand-in sheet that takes writes like the Sheets API and works out the Ledger's formula
 columns (E, G to J) the way the real sheet does. Made-up vendors and amounts (this repo is public).
 
-Checks: sign-in and who it is; the account pre-picked; vendor suggestions and the pre-picked category;
+Checks (Round 2 at the end): the Scribe / Ledger / Cover tabs and the Ledger list (order, colors, badges, refunds, filters,
+Show all, details, edit and delete from the list, back to the same spot). Step 1 checks: sign-in and who it is; the account pre-picked; vendor suggestions and the pre-picked category;
 the saved row cell by cell (A to D, F, K, L, N only; never E, G to J or M); the month line after saving;
 Override; a new vendor (Always / Just this once); the double-entry and big-amount warnings; future dates;
 editing and deleting (also after the other phone changed the Ledger); a reconciled entry locked; Haley's
@@ -35,8 +36,11 @@ def base_tabs():
                        ["Restaurants", "Habits", "Expense", 200, ""], ["Amazon", "Habits", "Expense", 100, ""], ["Groceries", "Habits", "Expense", 900, ""],
                        ["Gifts", "Habits", "Expense", 50, ""], ["Misc", "Surprises", "Expense", 300, ""], ["Transfer", "Transfer", "Transfer", "-", ""],
                        ["Unassigned", "Surprises", "Expense", 0, ""]],
-        "Accounts": [["Account", "Used by", "Type"], ["WF Chk", "J", "Checking"], ["Chs Chk", "J&H", "Checking"], ["Disco", "J", "Credit card"],
-                     ["Free", "H", "Credit card"], ["Amzn", "J", "Credit card"], ["REI", "J", "Credit card"]],
+        "Accounts": [["Account", "Used by", "Type", "Notes", "Color", "Short"], ["WF Chk", "J", "Checking", "", "#AA2233", "WF"], ["Chs Chk", "J&H", "Checking", "", "#113377", "Chs"],
+                     ["Disco", "J", "Credit card", "", "#DD6611", "Disc"], ["Free", "H", "Credit card", "", "#66BBEE", "Free"], ["Amzn", "J", "Credit card", "", "#222833", "Amzn"],
+                     ["REI", "J", "Credit card", "", "#335533", ""]],
+        "Groups": [["Group", "Color", "Order", "Notes"], ["Income", "#229944", 1, ""], ["Reoccurring", "#EEAA00", 2, ""], ["Habits", "#EE7711", 3, ""],
+                   ["Surprises", "#DD2222", 4, ""], ["Tithe", "#6644DD", 5, ""], ["Transfer", "#888888", 6, ""], ["Savings", "#444444", 7, ""]],
         "Ledger": [["Date", "Vendor", "Amount", "Account", "Default category", "Override", "Category", "Group", "Kind", "Month", "Notes", "Source", "Reconciled"],
                    st("2026-11-02", "Vallarta", 100.25, "Disco"), st("2026-11-05", "Als Asian", 60, "Disco"), st("2026-11-08", "Venmo", 12, "Chs Chk"),
                    st("2026-10-30", "Vallarta", 99, "Disco"), st("2026-11-10", "Chase Freedom card payment", 400, "Chs Chk")]
@@ -395,6 +399,124 @@ with sync_playwright() as p:
         check(over <= 0, "%d px %s: nothing wider than the screen (%d)" % (w, theme or "light", over))
         check(not small, "%d px %s: every button and box at least 40 px tall (%s)" % (w, theme or "light", small))
         page.screenshot(path=SHOTS + "/purser-%d-%s.png" % (w, theme or "light"), full_page=True)
+        page.context.close()
+
+
+    # ---------- 15. the Ledger tab (Round 2): tabs, the list, filters, details, edit and delete from the list ----------
+    TABS = base_tabs()
+    def lrow(k, v, a, acct, src="Statement", recon=None, over="", note=""):
+        return [ks(k), v, a, acct, "", over, "", "", "", "", note, src, ks("2026-11-29") if recon is None and src == "Statement" else (recon or "")]
+    TABS["Ledger"] += [lrow("2026-11-28", "Als Asian", 25, "Disco", "Jensen"),               # row 7: Jensen's, editable
+                       lrow("2026-11-27", "Vallarta", -8, "Free", "Haley", note="returned"),  # row 8: Haley's refund
+                       lrow("2026-11-27", "Amazon", 14, "Amzn", "Jensen", ks("2026-11-28")),  # row 9: Jensen's, reconciled: locked
+                       lrow("2026-08-15", "Vallarta", 33, "REI")]                             # row 10: before the 3-month window
+    def items(page): return page.evaluate("""() => [...document.querySelectorAll('#l-list .l-item')].map(e => ({ row: +e.dataset.row, dir: e.classList.contains('in') ? 'in' : 'out',
+        badge: e.querySelector('.l-badge').className.replace('l-badge ', ''), v: e.querySelector('.l-v').textContent, sub: e.querySelector('.l-sub').textContent,
+        amt: e.querySelector('.l-amt').textContent, hollow: e.querySelector('.l-amt').classList.contains('hollow'), chip: e.querySelector('.l-chip').textContent,
+        chipBg: getComputedStyle(e.querySelector('.l-chip')).backgroundColor, chipInk: getComputedStyle(e.querySelector('.l-chip')).color,
+        bar: getComputedStyle(e.querySelector('.gb')).backgroundColor, open: !!e.querySelector('.l-det') }))""")
+    def tab_on(page): return page.evaluate("() => [...document.querySelectorAll('.p-tabs button')].filter(b => b.getAttribute('aria-selected') === 'true').map(b => b.textContent)")
+    def to_ledger(page): page.locator(".p-tabs button", has_text="Ledger").click(); wait(page, 100)
+    def tap_row(page, row): page.click("#l-list .l-item[data-row='%d'] .l-row" % row); wait(page, 100)
+    page = new_page()
+    check(tab_on(page) == ["Scribe"] and visible(page, "#p-form") and not visible(page, "#l-list"), "the page opens on Scribe (quick entry first)")
+    page.fill("#p-amount", "7.25")   # typed on Scribe, must survive everything done on the Ledger tab
+    to_ledger(page)
+    check(tab_on(page) == ["Ledger"] and not visible(page, "#p-form") and visible(page, "#l-list"), "Ledger tab: the list shows, the Scribe form is hidden")
+    it = items(page); rows = [x["row"] for x in it]
+    check(rows == [7, 8, 9, 4, 3, 2, 5], "newest first; Nov 27: Free before Amzn (Accounts order); Aug row and the transfer hidden (%s)" % rows)
+    check("7 entries · Sep 1 to today" in txt(page, "#l-count") and "transfers hidden" in txt(page, "#l-count"), "count line: 7 entries from Sep 1, transfers hidden (%s)" % txt(page, "#l-count"))
+    days = page.evaluate("() => [...document.querySelectorAll('#l-list .l-day')].map(e => e.textContent)")
+    check(days == ["Sat, Nov 28", "Fri, Nov 27", "Sun, Nov 8", "Thu, Nov 5", "Mon, Nov 2", "Fri, Oct 30"], "day headers (%s)" % days)
+    J = [x for x in it if x["row"] == 7][0]; H = [x for x in it if x["row"] == 8][0]; Lk = [x for x in it if x["row"] == 9][0]; St = [x for x in it if x["row"] == 2][0]
+    check(J["badge"] == "j" and J["dir"] == "out" and J["amt"] == "$25.00" and not J["hollow"] and J["sub"] == "Restaurants · Habits", "Jensen's entry: J badge, out, $25.00, Restaurants · Habits")
+    check(H["badge"] == "h" and H["dir"] == "in" and H["hollow"] and H["amt"] == "$8.00" and H["sub"].startswith("Refund · Groceries"), "Haley's refund: H, darker in background, hollow $8.00, 'Refund ·' first")
+    check(Lk["badge"] == "lock" and St["badge"] == "lock", "reconciled entry and statement row: lock badge")
+    check(J["chip"] == "Disc" and J["chipBg"] == "rgb(221, 102, 17)" and J["chipInk"] == "rgb(255, 255, 255)", "Disco chip: short name and color from Accounts E/F, white text")
+    check(H["chip"] == "Free" and H["chipBg"] == "rgb(102, 187, 238)" and H["chipInk"] == "rgb(17, 17, 17)", "Free chip: light blue with dark text")
+    check(St["chip"] == "Disc" and [x for x in it if x["row"] == 4][0]["chip"] == "Chs", "chips on statement rows too")
+    check(J["bar"] == "rgb(238, 119, 17)", "Habits bar = Groups B Habits")
+    bgs = page.evaluate("() => [...document.querySelectorAll('#l-list .l-item')].map(e => getComputedStyle(e).backgroundColor)")
+    check(len(set(bgs)) == 2, "two row backgrounds only (out and in)")
+    # Show all, filters
+    check(visible(page, "#l-more") and "Show all" in txt(page, "#l-more"), "Show all offered (an older row exists)")
+    page.click("#l-more"); wait(page, 100)
+    check(10 in [x["row"] for x in items(page)] and not visible(page, "#l-more"), "Show all brings in August; nothing older, so no Show more")
+    gchips = page.evaluate("() => [...document.querySelectorAll('#l-groups button')].map(b => b.textContent)")
+    check(gchips == ["Income", "Reoccurring", "Habits", "Surprises", "Other"], "group chips in Groups order (%s)" % gchips)
+    page.locator("#l-groups button", has_text="Other").click(); wait(page, 100)
+    check([x["row"] for x in items(page)] == [6], "Other shows the transfer (Chase Freedom card payment)")
+    check(page.evaluate("() => getComputedStyle(document.querySelector('#l-groups button[aria-pressed=\"true\"]')).backgroundColor") == "rgb(102, 68, 221)", "picked Other chip takes Tithe's color")
+    page.locator("#l-groups button", has_text="Habits").click(); wait(page, 100)
+    cats = page.evaluate("() => [...document.querySelectorAll('#l-cats button')].map(b => b.textContent)")
+    check(cats[:3] == ["All Habits", "J's Food Out", "H's Food Out"] and "Groceries" in cats, "Habits opens its categories, in Categories order")
+    page.locator("#l-cats button", has_text="Groceries").click(); wait(page, 100)
+    check([x["row"] for x in items(page)] == [8, 2, 5, 10], "Groceries only (%s)" % [x["row"] for x in items(page)])
+    page.locator("#l-groups button", has_text="Habits").click(); wait(page, 100)
+    page.select_option("#l-acct", "Disco"); wait(page, 100)
+    check([x["row"] for x in items(page)] == [7, 3, 2, 5], "card filter Disco")
+    page.select_option("#l-acct", ""); page.select_option("#l-src", "Haley"); wait(page, 100)
+    check([x["row"] for x in items(page)] == [8], "source filter Haley")
+    page.select_option("#l-src", ""); page.select_option("#l-month", "2026-08"); wait(page, 100)
+    check([x["row"] for x in items(page)] == [10] and "in Aug 2026" in txt(page, "#l-count"), "month filter August")
+    page.select_option("#l-month", ""); page.fill("#l-q", "ALS"); wait(page, 100)
+    check([x["row"] for x in items(page)] == [7, 3], "vendor search, any case")
+    page.fill("#l-q", ""); wait(page, 100)
+    # details
+    tap_row(page, 9)
+    check(visible(page, ".l-det") and "matched to the bank 2026-11-28" in txt(page, ".l-det") and page.locator(".l-det button").count() == 0, "a reconciled row opens read only: no Edit or Delete")
+    tap_row(page, 2)
+    check("statement" in txt(page, ".l-det") and page.locator(".l-det button").count() == 0 and page.locator(".l-det").count() == 1, "a statement row: read only; only one row open at a time")
+    tap_row(page, 8)
+    check("Entered by Haley" in txt(page, ".l-det") and "Note: returned" in txt(page, ".l-det") and page.locator(".l-det button", has_text="Edit").count() == 1, "Haley's entry: who, note, Edit and Delete (Jensen may change either person's entry)")
+    # edit from the list -> Scribe card -> back to the same place
+    tap_row(page, 7)
+    page.evaluate("() => window.scrollTo(0, 400)"); y0 = page.evaluate("() => window.scrollY")
+    page.locator(".l-det button", has_text="Edit").click(); wait(page, 200)
+    check(tab_on(page) == ["Scribe"] and visible(page, "#p-edithead") and page.input_value("#p-amount") == "25.00" and page.input_value("#p-vendor") == "Als Asian", "Edit opens the Scribe card with the entry")
+    page.click("#p-cancel"); wait(page, 200)
+    check(tab_on(page) == ["Ledger"] and not visible(page, "#p-edithead"), "Cancel comes back to the Ledger")
+    tap_row(page, 7); page.evaluate("() => window.scrollTo(0, 400)")
+    nupd = len(log["updates"]); n0 = len(TABS["Ledger"])
+    page.locator(".l-det button", has_text="Edit").click(); wait(page, 200)
+    page.fill("#p-amount", "26.5"); save(page); wait(page, 300)
+    r7 = computed("Ledger")[6]
+    check(r7[2] == 26.5 and r7[1] == "Als Asian" and r7[11] == "Jensen" and len(TABS["Ledger"]) == n0, "the edit changed row 7 in place: $26.50")
+    check(log["updates"][nupd:] == ["Ledger!A7:D7", "Ledger!F7", "Ledger!K7"], "the edit wrote only A:D, F and K of row 7 (%s)" % log["updates"][nupd:])
+    check(tab_on(page) == ["Ledger"] and "Changed: $26.50 at Als Asian" in txt(page, "#l-note"), "Save comes back to the Ledger with a Changed line")
+    check(abs(page.evaluate("() => window.scrollY") - y0) < 5, "and to the same spot in the list")
+    check([x["amt"] for x in items(page) if x["row"] == 7] == ["$26.50"], "the list shows the new amount")
+    # delete from the list (Haley's refund), the Scribe form untouched
+    tap_row(page, 8); page.locator(".l-det button", has_text="Delete").click(); wait(page, 100)
+    check("Delete $-8.00" in txt(page, ".l-det") or "Delete -$8.00" in txt(page, ".l-det"), "Delete asks first (%s)" % txt(page, ".l-det"))
+    page.locator(".l-det button", has_text="Keep it").click(); wait(page, 100)
+    check(len(TABS["Ledger"]) == n0 and page.locator(".l-det .p-confirm").count() == 0, "Keep it deletes nothing")
+    page.locator(".l-det button", has_text="Delete").click(); wait(page, 100)
+    page.locator(".l-det button", has_text="Delete it").click(); wait(page, 600)
+    check(len(TABS["Ledger"]) == n0 - 1 and log["deletes"][-1] == ("Ledger", 8) and not any(r[1] == "Vallarta" and r[2] == -8 for r in TABS["Ledger"]), "Delete it removed row 8 only")
+    check("Deleted: -$8.00 at Vallarta" in txt(page, "#l-note") and 8 not in [x["row"] for x in items(page) if x["v"] == "Vallarta" and x["hollow"]], "the list says Deleted and the row is gone")
+    # the other phone deleted it first
+    tap_row(page, 7); page.locator(".l-det button", has_text="Delete").click(); wait(page, 100)
+    del TABS["Ledger"][6]; nd = len(log["deletes"])
+    page.locator(".l-det button", has_text="Delete it").click(); wait(page, 600)
+    check(len(log["deletes"]) == nd and "other phone" in txt(page, "#l-note"), "already gone on the other phone: nothing deleted, it says so")
+    page.locator(".p-tabs button", has_text="Scribe").click(); wait(page, 100)
+    check(page.input_value("#p-amount") == "7.25" and not visible(page, "#p-edithead") and page.input_value("#p-vendor") == "", "what was typed on Scribe is still there after an edit, a cancel and two deletes from the Ledger")
+    check(not page._errs, "no page errors (%s)" % page._errs)
+    page.context.close()
+    # layout of the Ledger tab
+    for w, theme in ((360, None), (390, None), (360, "dark"), (390, "dark")):
+        TABS = base_tabs(); TABS["Ledger"] += [lrow("2026-11-28", "A very long vendor name that goes on and on", 1234.56, "Amzn", "Jensen", over="Amazon"), lrow("2026-11-27", "Vallarta", -8, "Free", "Haley")]
+        page = new_page(width=w, theme=theme); to_ledger(page)
+        page.locator("#l-groups button", has_text="Habits").click(); wait(page, 50); tap_row(page, 7)
+        over = page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+        small = page.evaluate("""() => [...document.querySelectorAll('#p-tab-ledger button, #p-tab-ledger input, #p-tab-ledger select, .p-tabs button')].filter(e => e.offsetParent && e.getBoundingClientRect().height < 40).map(e => e.id || e.textContent)""")
+        clip = page.evaluate("() => { var a = document.querySelector('.l-item[data-row=\"7\"] .l-amt'); var r = a.getBoundingClientRect(); return r.right <= document.documentElement.clientWidth && a.scrollWidth <= a.clientWidth + 1; }")
+        cut = page.evaluate("() => [...document.querySelectorAll('#l-groups button, .p-tabs button')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.textContent)")
+        cut += page.evaluate("() => [...document.querySelectorAll('.l-sel select')].filter(s => { var c = document.createElement('canvas').getContext('2d'); c.font = getComputedStyle(s).font; return c.measureText(s.options[s.selectedIndex].text).width > s.clientWidth - 24; }).map(s => s.id)")
+        check(not cut, "Ledger %d px %s: group chip, tab and filter words not cut off (%s)" % (w, theme or "light", cut))
+        check(over <= 0 and not small and clip, "Ledger %d px %s: nothing wider than the screen, taps 40 px+, $1,234.56 not cut (%d, %s)" % (w, theme or "light", over, small))
+        page.screenshot(path=SHOTS + "/ledger-%d-%s.png" % (w, theme or "light"), full_page=True)
         page.context.close()
 
     check(not log["formula"], "no write ever touched E or G to J (%s)" % log["formula"])

@@ -1,4 +1,4 @@
-/* purser.js: The Purser page, step 1 (quick entry). Signs in with the site's Google sign-in (google.js),
+/* purser.js: The Purser page: the Scribe / Ledger / Cover tabs (Round 2, Dec 2026); Scribe is step 1 (quick entry). Signs in with the site's Google sign-in (google.js),
    reads Settings, Vendors, Categories, Accounts and the Ledger (sheetapi.js), and saves one entry at a time
    through its own save queue (same pattern as the Helm's writer: one save at a time, and a row is found again
    in a fresh read before it is changed or deleted). The rules are in purser-plan.js. */
@@ -7,7 +7,8 @@
   var P = window.PurserPlan, C = P.COL;
   var sheets = HelmSheets.make(Google.api);
   var $ = function (id) { return document.getElementById(id); };
-  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:B", "Ledger!A2:N"];
+  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:F", "Ledger!A2:N"];
+  var GROUPS_RANGE = "Groups!A2:C";   // read on its own: if the tab ever goes missing, Scribe keeps working
   // the macro groups shown first (the sheet's Group words); everything else (Transfer, Savings) is under Other
   var GROUPS = ["Habits", "Reoccurring", "Surprises", "Tithe", "Income", "Other"];
   var OLD_GROUP = { "Reoccuring": "Reoccurring", "Giving": "Tithe" };   // the group words before the Dec 2026 renames
@@ -42,8 +43,11 @@
 
   /* ---------- reading the sheet ---------- */
   function read() {
-    return sheets.batchGet(RANGES).then(function (v) {
-      var m = P.buildModel({ settings: v[0], vendors: v[1], categories: v[2], accounts: v[3], ledger: v[4] });
+    var groups = sheets.batchGet([GROUPS_RANGE]).then(function (g) { return g[0]; }, function () { return null; });
+    return Promise.all([sheets.batchGet(RANGES), groups]).then(function (both) {
+      var v = both[0];
+      var m = P.buildModel({ settings: v[0], vendors: v[1], categories: v[2], accounts: v[3], ledger: v[4], groups: both[1] || [] });
+      if (!both[1]) m.problems.push("The Groups tab couldn't be read, so the Ledger's group colors are grey.");
       var email = (Google.email() || "").toLowerCase();
       var who = email && email === m.emails.j ? "j" : email && email === m.emails.h ? "h" : null;
       if (!who) {
@@ -87,7 +91,7 @@
   }
   function openGrid(on) { if (!on) openG = null; }
 
-  function paintAll() { paintForm(); paintVendor(); paintCategory(); paintAccounts(); paintRecent(); paintBusy(); }
+  function paintAll() { paintForm(); paintVendor(); paintCategory(); paintAccounts(); paintRecent(); paintBusy(); paintLedger(); }
   function paintForm() {
     $("p-amount").value = f.amount; $("p-vendor").value = f.vendor; $("p-date").value = f.dateKey; $("p-note").value = f.note;
     $("p-date").max = today(); paintDate();
@@ -185,7 +189,7 @@
     openGrid(false); paintAll();
     $("p-form").scrollIntoView({ behavior: "smooth", block: "start" });
   }
-  function stopEdit() { editing = null; f = blankForm(f); f.account = P.defaultAccount(model, person); hideWarns(); showErr(null); openGrid(false); paintAll(); }
+  function stopEdit() { editing = null; f = blankForm(f); f.account = P.defaultAccount(model, person); hideWarns(); showErr(null); openGrid(false); paintAll(); backToLedger(); }
 
   /* ---------- saving ---------- */
   function trySave(force) {
@@ -200,7 +204,7 @@
     hideWarns(); say("");
     var wasEdit = editing;
     run(function () { return wasEdit ? saveEdit(e, wasEdit) : saveNew(e); }).catch(function (err) {
-      if (err && err.located) { say(err.message, "bad"); editing = null; f = blankForm(f); read().catch(fail); return; }
+      if (err && err.located) { say(err.message, "bad"); editing = null; f = blankForm(f); read().catch(fail); backToLedger(); return; }
       fail(err);
     });
   }
@@ -225,7 +229,8 @@
       var now = fresh.filter(function (r) { return r._row === at.row; })[0];
       if (!P.editable(now)) throw Object.assign(new Error("This entry has been matched to the bank since, so it can't be changed here."), { located: true });
       return addVendor(e).then(function () { return sheets.batchUpdate(P.editCells(model, e, at.row)); });
-    }).then(function () { return read(); }).then(function () { editing = null; finish(e, "Changed"); });
+    }).then(function () { return read(); }).then(function () { editing = null; finish(e, "Changed");
+      backToLedger("Changed: " + P.money(e.refund ? -e.cents : e.cents) + " at " + (P.knownVendor(model, e.vendor) || P.clean(e.vendor)) + " on " + e.dateKey + "."); });
   }
   function finish(e, verb, problem) {
     var s = P.monthSpend(model, e.category, e.dateKey), thisMonth = e.dateKey.slice(0, 7) === today().slice(0, 7);
@@ -251,8 +256,11 @@
       "? This removes the row from the Ledger.";
     $("p-confirm").hidden = false; $("p-warn").hidden = true;
   }
-  function doDelete() {
-    var cached = editing; $("p-confirm").hidden = true;
+  // target: a row from the Ledger tab's own Delete (the Scribe form is left as it is); none = the entry being edited
+  function doDelete(target) {
+    var fromList = !!(target && target.length), cached = fromList ? target : editing; if (!cached) return;
+    if (!fromList) $("p-confirm").hidden = true;
+    var what = P.money(P.toCents(cached[C.amount])) + " at " + P.clean(cached[C.vendor]) + " on " + P.serialToKey(cached[C.date]) + ".";
     run(function () {
       return sheets.batchGet(["Ledger!A2:N"]).then(function (v) {
         var fresh = P.buildModel({ ledger: v[0] }).rows, at = P.locate(fresh, cached);
@@ -262,12 +270,195 @@
         if (at.row < 2) throw Object.assign(new Error("Refusing to delete the Ledger's header row (its formulas live there)."), { located: true });
         return sheets.deleteRows("Ledger", [at.row]);
       }).then(function () { return read(); }).then(function () {
+        if (fromList) {
+          ledger.open = null; ledger.confirm = null;
+          if (editing && P.sameRow(editing, cached)) { editing = null; f = blankForm(f); f.account = P.defaultAccount(model, person); }
+          paintAll(); ledgerNote("Deleted: " + what); return;
+        }
         var box = $("p-done"); box.innerHTML = ""; var t = document.createElement("div"); t.className = "p-big";
-        t.textContent = "Deleted: " + P.money(P.toCents(cached[C.amount])) + " at " + P.clean(cached[C.vendor]) + " on " + P.serialToKey(cached[C.date]) + ".";
+        t.textContent = "Deleted: " + what;
+        if (returnTo) { editing = null; backToLedger("Deleted: " + what); return; }
         box.appendChild(t); box.hidden = false; stopEdit();
       });
-    }).catch(function (err) { if (err && err.located) { say(err.message, "bad"); editing = null; f = blankForm(f); read().catch(fail); return; } fail(err); });
+    }).catch(function (err) {
+      if (err && err.located) {
+        if (fromList) { ledger.open = null; ledger.confirm = null; ledgerNote(err.message, true); read().catch(fail); return; }
+        say(err.message, "bad"); editing = null; f = blankForm(f); read().catch(fail); backToLedger(); return;
+      }
+      fail(err);
+    });
   }
+
+
+  /* ---------- the tabs: Scribe (quick entry, opens first), Ledger, Cover ---------- */
+  var tab = "scribe";
+  function setTab(t) {
+    tab = t;
+    document.querySelectorAll(".p-tabs button").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-tab") === t ? "true" : "false"); });
+    ["scribe", "ledger", "cover"].forEach(function (k) { $("p-tab-" + k).hidden = k !== t; });
+    if (t === "ledger") paintLedger();
+  }
+  document.querySelector(".p-tabs").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-tab]"); if (!b) return;
+    var t = b.getAttribute("data-tab"); if (t === tab) return;
+    if (t !== "scribe") $("p-done").hidden = true;
+    setTab(t); window.scrollTo(0, 0);
+  });
+
+  /* ---------- the Ledger tab: list, filters, details, edit / delete ---------- */
+  var ledger = { f: { group: null, cat: null, account: "", month: "", source: "", q: "", level: 0 }, open: null, confirm: null };
+  var returnTo = null;   // set when Edit on the Ledger opens the Scribe card: where to come back to
+  var DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function dayLabel(k) {
+    if (!k) return "No date";
+    var d = new Date(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10));
+    return DAYS[d.getDay()] + ", " + MONTHS[d.getMonth()] + " " + d.getDate() + (k.slice(0, 4) !== today().slice(0, 4) ? ", " + k.slice(0, 4) : "");
+  }
+  function monthLabel(ym) { return MONTHS[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4); }
+  function shortDate(k) { var p = k.split("-"); return MONTHS[+p[1] - 1] + " " + (+p[2]) + (p[0] !== today().slice(0, 4) ? ", " + p[0] : ""); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function ledgerNote(text, bad) { var n = $("l-note"); n.textContent = text || ""; n.className = "l-note" + (bad ? " bad" : ""); n.hidden = !text; }
+  function acctOf(name) { return model.accounts.filter(function (a) { return a.name === name; })[0] || {}; }
+  var LOCK = '<svg width="13" height="14" viewBox="0 0 13 14" aria-hidden="true"><rect x="1.5" y="6" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 6V4.2a2.5 2.5 0 0 1 5 0V6" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+
+  function fillSelect(sel, opts, value) {
+    sel.innerHTML = "";
+    opts.forEach(function (o) { var op = el("option", null, o[1]); op.value = o[0]; sel.appendChild(op); });
+    sel.value = value; if (sel.value !== value) { sel.value = ""; return ""; }
+    return value;
+  }
+  function paintFilters() {
+    var F = ledger.f;
+    var gbox = $("l-groups"); gbox.innerHTML = "";
+    P.filterGroups(model).forEach(function (g) {
+      var b = el("button", null, g); b.type = "button";
+      var col = P.groupColor(model, g);
+      if (col) { b.style.setProperty("--g", col); b.style.setProperty("--gi", P.inkOn(col)); }
+      b.setAttribute("aria-pressed", F.group === g ? "true" : "false");
+      b.addEventListener("click", function () { F.group = F.group === g ? null : g; F.cat = null; ledger.open = null; paintLedger(); });
+      gbox.appendChild(b);
+    });
+    var cbox = $("l-cats"); cbox.innerHTML = ""; cbox.hidden = !F.group;
+    if (F.group) {
+      var gc = P.groupColor(model, F.group); if (gc) cbox.style.setProperty("--g", gc); else cbox.style.removeProperty("--g");
+      cbox.setAttribute("aria-label", F.group + " categories");
+      var cats = model.cats.filter(function (c) { return P.filterGroupOf(c.group) === F.group; });
+      [{ name: null, label: "All " + F.group }].concat(cats.map(function (c) { return { name: c.name, label: c.name }; })).forEach(function (c) {
+        var b = el("button", null, c.label); b.type = "button";
+        b.setAttribute("aria-pressed", (F.cat || null) === c.name ? "true" : "false");
+        b.addEventListener("click", function () { F.cat = c.name; ledger.open = null; paintLedger(); });
+        cbox.appendChild(b);
+      });
+    }
+    F.account = fillSelect($("l-acct"), [["", "All cards"]].concat(model.accounts.map(function (a) { return [a.name, a.name]; })), F.account);
+    F.month = fillSelect($("l-month"), [["", "All months"]].concat(P.ledgerMonths(model).map(function (k) { return [k, monthLabel(k)]; })), F.month);
+    F.source = fillSelect($("l-src"), [["", "All sources"], ["Statement", "Statement"], [model.people.j, model.people.j], [model.people.h, model.people.h]], F.source);
+    ["l-acct", "l-month", "l-src"].forEach(function (id) { $(id).classList.toggle("on", !!$(id).value); });
+    if ($("l-q").value !== F.q && document.activeElement !== $("l-q")) $("l-q").value = F.q;
+  }
+  function paintLedger() {
+    if (!model || tab !== "ledger") return;
+    paintFilters();
+    var F = ledger.f, res = P.ledgerList(model, F, today()), list = $("l-list");
+    var count = res.items.length + (res.items.length === 1 ? " entry" : " entries");
+    if (F.month) count += " in " + monthLabel(F.month);
+    else count += " · " + shortDate(res.start) + " to today";
+    count += " · newest first";
+    if (res.hiddenTransfers) count += " · transfers hidden (pick Other to see them)";
+    $("l-count").textContent = count;
+    list.innerHTML = "";
+    if (!res.items.length) list.appendChild(el("div", "l-empty", res.older ? "Nothing here in this time window." : "Nothing matches these filters."));
+    var day = null;
+    res.items.forEach(function (it) {
+      if (it.dateKey !== day) { day = it.dateKey; list.appendChild(el("div", "l-day", dayLabel(day))); }
+      list.appendChild(itemEl(it));
+    });
+    var more = $("l-more");
+    more.hidden = !!F.month || !res.older;
+    more.textContent = !F.level ? "Show all (last 4 years)" : "Show more (4 more years)";
+  }
+  function isOpen(it) { return ledger.open && ledger.open._row === it.sheetRow && P.sameRow(ledger.open, it.row); }
+  function itemEl(it) {
+    var acct = acctOf(it.account), gcol = (model.groups.filter(function (g) { return P.normGroup(g.name) === it.group; })[0] || {}).color;
+    var box = el("div", "l-item " + it.dir); box.setAttribute("data-row", it.sheetRow);
+    var b = el("button", "l-row"); b.type = "button"; b.setAttribute("aria-expanded", isOpen(it) ? "true" : "false");
+    if (gcol) b.style.setProperty("--g", gcol);
+    var bar = el("span", "gb"); b.appendChild(bar);
+    var badge = el("span", "l-badge " + (it.badge === "lock" ? "lock" : it.badge === "J" ? "j" : it.badge === "H" ? "h" : "x"));
+    if (it.badge === "lock") { badge.innerHTML = LOCK; badge.setAttribute("aria-label", "Locked"); } else { badge.textContent = it.badge; badge.setAttribute("aria-label", "Entered by " + it.who); }
+    b.appendChild(badge);
+    var mid = el("span", "l-mid");
+    mid.appendChild(el("span", "l-v", it.vendor || "(no vendor)"));
+    mid.appendChild(el("span", "l-sub", (it.refund ? "Refund · " : "") + it.category + (it.group ? " · " + it.group : "")));
+    b.appendChild(mid);
+    var rt = el("span", "l-rt");
+    var amt = el("span", "l-amt" + (it.refund ? " hollow" : ""), it.cents == null ? "?" : P.money(Math.abs(it.cents)));
+    amt.setAttribute("aria-label", (it.cents == null ? "unknown amount" : P.money(Math.abs(it.cents))) + (it.dir === "in" ? ", money in" : ", money out") + (it.refund ? ", refund" : ""));
+    rt.appendChild(amt);
+    var chip = el("span", "l-chip", P.shortOf(model, it.account));
+    if (acct.color) { chip.style.setProperty("--c", acct.color); chip.style.setProperty("--ci", P.inkOn(acct.color)); }
+    chip.title = it.account; rt.appendChild(chip);
+    b.appendChild(rt);
+    b.addEventListener("click", function () { ledger.open = isOpen(it) ? null : it.row; ledger.confirm = null; paintLedger(); });
+    box.appendChild(b);
+    if (isOpen(it)) box.appendChild(detailEl(it));
+    return box;
+  }
+  function detailEl(it) {
+    var d = el("div", "l-det");
+    var lines = [];
+    if (it.who) lines.push("Entered by " + it.who);
+    else lines.push(it.source && it.source !== "Statement" ? "Source: " + it.source : "From " + (/^[AEIOU]/.test(it.account) ? "an " : "a ") + it.account + " statement");
+    if (it.reconciled) lines.push("matched to the bank " + it.reconciled + " · read only");
+    else if (it.locked) lines.push("read only");
+    else lines.push("not matched to a statement yet");
+    d.appendChild(el("div", null, lines.join(" · ")));
+    if (it.note) d.appendChild(el("div", null, "Note: " + it.note));
+    d.appendChild(el("div", null, it.account + " · Ledger row " + it.sheetRow + (P.clean(it.row[C.override]) ? " · category picked by hand" : "")));
+    if (!it.locked) {
+      if (ledger.confirm && P.sameRow(ledger.confirm, it.row)) {
+        var w = el("div", "p-warn p-confirm");
+        w.appendChild(el("div", null, "Delete " + P.money(it.cents) + " at " + it.vendor + " on " + it.dateKey + "? This removes the row from the Ledger."));
+        var seg = el("div", "p-seg"), yes = el("button", "p-danger", "Delete it"), no = el("button", null, "Keep it");
+        yes.type = no.type = "button";
+        yes.addEventListener("click", function () { if (busy) return; ledger.confirm = null; doDelete(it.row); });
+        no.addEventListener("click", function () { ledger.confirm = null; paintLedger(); });
+        seg.appendChild(yes); seg.appendChild(no); w.appendChild(seg); d.appendChild(w);
+      } else {
+        var seg2 = el("div", "p-seg"), ed = el("button", "l-edit", "Edit"), del = el("button", "l-delbtn", "Delete");
+        ed.type = del.type = "button";
+        ed.addEventListener("click", function () { if (busy) return; editFromLedger(it); });
+        del.addEventListener("click", function () { ledger.confirm = it.row; paintLedger(); });
+        seg2.appendChild(ed); seg2.appendChild(del); d.appendChild(seg2);
+      }
+    }
+    return d;
+  }
+  // Edit opens the same Scribe card; Save, Cancel or Delete there comes back here, to the same spot
+  function editFromLedger(it) {
+    returnTo = { y: window.scrollY, row: it.row, form: f, editing: editing };   // the Scribe form as it was, put back afterwards
+    ledgerNote("");
+    setTab("scribe"); startEdit(it.row);
+  }
+  function backToLedger(text) {
+    if (!returnTo) return;
+    var r = returnTo; returnTo = null;
+    $("p-done").hidden = true;
+    f = r.form; editing = r.editing && model && model.rows.some(function (x) { return P.sameRow(x, r.editing); }) ? r.editing : null;
+    hideWarns(); showErr(null); openGrid(false); paintAll();
+    ledger.open = null; ledger.confirm = null;
+    setTab("ledger"); ledgerNote(text || "");
+    window.scrollTo(0, r.y);
+  }
+  ["l-acct", "l-month", "l-src"].forEach(function (id) {
+    $(id).addEventListener("change", function () {
+      var k = { "l-acct": "account", "l-month": "month", "l-src": "source" }[id];
+      ledger.f[k] = this.value; ledger.open = null; paintLedger();
+    });
+  });
+  $("l-q").addEventListener("input", function () { ledger.f.q = this.value; ledger.open = null; paintLedger(); });
+  $("l-more").addEventListener("click", function () { ledger.f.level++; paintLedger(); });
+  setTab("scribe");
 
   /* ---------- wiring ---------- */
   $("p-amount").addEventListener("input", function () { f.amount = this.value; });
@@ -293,7 +484,7 @@
   $("p-warnback").addEventListener("click", hideWarns);
   $("p-cancel").addEventListener("click", stopEdit);
   $("p-del").addEventListener("click", tryDelete);
-  $("p-confirmok").addEventListener("click", doDelete);
+  $("p-confirmok").addEventListener("click", function () { doDelete(null); });
   $("p-confirmback").addEventListener("click", function () { $("p-confirm").hidden = true; });
   $("p-signin").addEventListener("click", function () {
     Google.signIn().then(load).catch(function (e) { say("Sign-in didn't finish: " + ((e && e.message) || e), "bad"); });
@@ -308,5 +499,5 @@
     if (Google.valid()) load();
     else { $("p-signin").hidden = false; $("p-signin").textContent = Google.email() ? "Reconnect to Google" : "Sign in with Google"; }
   });
-  window.__purser = { model: function () { return model; }, form: function () { return f; } };   // for the tests and the browser console
+  window.__purser = { model: function () { return model; }, form: function () { return f; }, ledger: function () { return ledger; }, tab: function () { return tab; } };   // for the tests and the browser console
 })();

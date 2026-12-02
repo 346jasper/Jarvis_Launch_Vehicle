@@ -23,6 +23,9 @@
   </div>
 
   <main id="p-main" hidden>
+    <div class="p-tabs" role="tablist" aria-label="Purser views"><button type="button" role="tab" data-tab="scribe">Scribe</button><button type="button" role="tab" data-tab="ledger">Ledger</button><button type="button" role="tab" data-tab="cover">Cover</button></div>
+
+    <div class="p-pane" id="p-tab-scribe" role="tabpanel" aria-label="Scribe">
     <section class="p-card" id="p-form" aria-label="Enter a purchase">
       <div class="p-edithead" id="p-edithead" hidden><span id="p-edittext"></span><button type="button" class="p-link" id="p-cancel">Cancel</button></div>
 
@@ -79,6 +82,26 @@
       <p class="p-hint">Tap one to fix or delete it. Entries the bank has matched can't be changed here.</p>
       <ul class="p-recent" id="p-recent"></ul>
     </section>
+    </div>
+
+    <div class="p-pane" id="p-tab-ledger" role="tabpanel" aria-label="Ledger" hidden>
+      <section class="p-card l-filters" aria-label="Filters">
+        <input id="l-q" class="p-in" type="search" autocomplete="off" spellcheck="false" placeholder="Search vendor" aria-label="Search vendor">
+        <div class="l-groups" id="l-groups" role="group" aria-label="Group"></div>
+        <div class="l-cats" id="l-cats" role="group" hidden></div>
+        <div class="l-sel">
+          <select id="l-acct" aria-label="Card"></select><select id="l-month" aria-label="Month"></select><select id="l-src" aria-label="Who entered it"></select>
+        </div>
+        <div class="l-count" id="l-count" role="status"></div>
+      </section>
+      <div class="l-note" id="l-note" role="status" hidden></div>
+      <div class="l-list" id="l-list"></div>
+      <button type="button" class="l-more" id="l-more" hidden></button>
+    </div>
+
+    <div class="p-pane" id="p-tab-cover" role="tabpanel" aria-label="Cover" hidden>
+      <section class="p-card"><h2>Cover</h2><p class="p-hint">This month's budget rings, the sorting queue counts and the seismograph come here in a later round.</p></section>
+    </div>
   </main>
 </div>
 <script src="js/nav.js"></script>

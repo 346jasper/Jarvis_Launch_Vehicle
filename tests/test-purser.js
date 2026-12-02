@@ -151,5 +151,85 @@ eq(P.locate(twice, cached), { row: 11 }, "two identical rows: the one where it w
 var twice2 = P.buildModel({ ledger: [raw.ledger[0]].concat(raw.ledger.slice(9, 10), raw.ledger.slice(9, 10)) }).rows;
 ok(!!P.locate(twice2, cached).why, "two identical rows, neither where it was: refused");
 
+// ---- the Ledger tab (Round 2): rows as the list shows them, sorting, filters, the time window ----
+var L = P.buildModel({
+  settings: raw.settings,
+  vendors: [["Vallarta", "Groceries"], ["Als Asian", "Restaurants"], ["Chase Savings (tithe)", "Tithe"], ["WET Design payroll", "WET Design"],
+    ["Chase Freedom card payment", "Transfer"], ["Webull", "To Webull"], ["Corner Store", "Gifts"]],
+  categories: [["WET Design", "Income", "Income", 5000], ["Spectrum", "Reoccurring", "Expense", 100], ["Laundry", "Reoccuring", "Expense", 10],
+    ["Gifts", "Habits", "Expense", 50], ["Groceries", "Habits", "Expense", 900], ["Restaurants", "Habits", "Expense", 200], ["Misc", "Surprises", "Expense", 300],
+    ["Unassigned", "Surprises", "Expense", 0], ["Tithe", "Tithe", "Expense", 500], ["Church gift", "Giving", "Expense", 0], ["Transfer", "Transfer", "Transfer", "-"],
+    ["To Webull", "Savings", "Savings", "-"]],
+  accounts: [["WF Chk", "J", "Checking", "", "#aa2233", "WF"], ["Chs Chk", "J&H", "Checking", "", "#113377", "Chs"], ["Disco", "J", "Credit card", "", "nope", "Disc"],
+    ["Free", "H", "Credit card", "", "#66BBEE", ""], ["REI", "J", "Credit card", "", "#335533", "REI"]],
+  groups: [["Savings", "#444444", 7], ["Income", "#229944", 1], ["Reoccurring", "#EEAA00", "2"], ["Habits", "#EE7711", 3], ["Surprises", "#DD2222", 4],
+    ["Tithe", "#6644DD", 5], ["Transfer", "#888888", 6]],
+  ledger: [
+    ledgerRow("2026-11-30", "Vallarta", 40, "REI"),                                      // 2 statement, out
+    ledgerRow("2026-11-30", "Als Asian", 25, "Disco", "", "Jensen", ""),                // 3 Jensen, editable
+    ledgerRow("2026-11-30", "Corner Store", -8, "Free", "", "Haley", ""),               // 4 Haley refund: in, hollow
+    ledgerRow("2026-11-30", "Vallarta", 10, "Chs Chk"),                                 // 5 same day, Chs before REI and Disco
+    ledgerRow("2026-11-29", "WET Design payroll", 2000, "WF Chk"),                      // 6 income: in, not hollow
+    ledgerRow("2026-11-29", "Chase Freedom card payment", 300, "Chs Chk"),              // 7 transfer out
+    ledgerRow("2026-11-29", "Chase Freedom card payment", -300, "Free"),                // 8 transfer into the card: in, not hollow
+    ledgerRow("2026-11-28", "Chase Savings (tithe)", -15, "Chs Chk"),                   // 9 tithe payback: refund
+    ledgerRow("2026-11-28", "Zelle side work", -70, "Chs Chk"),                         // 10 Unassigned money in: refund
+    ledgerRow("2026-11-28", "Webull", 500, "WF Chk"),                                   // 11 savings out
+    ledgerRow("2026-11-27", "Als Asian", 12, "Disco", "", "Jensen", S("2026-11-29")),   // 12 Jensen, reconciled: locked
+    ledgerRow("2026-11-27", "Laundromat", 4, "Chs Chk", "Laundry", "Manual", "", "Haley"), // 13 old Manual + N row, old group word
+    ledgerRow("2026-10-01", "Vallarta", 5, "REI"),                                      // 14 first day of the 3-month window
+    ledgerRow("2026-09-30", "Vallarta", 6, "REI"),                                      // 15 one day before it
+    ledgerRow("2023-01-05", "Vallarta", 7, "REI"),                                      // 16 within 4 years of 2026-12-01
+    ledgerRow("2022-11-30", "Vallarta", 8, "REI"),                                      // 17 just older than 4 years
+    ["", "No date shop", 3, "REI", "", "", "", "", "", "", "", "Jensen", ""],           // 18 no date
+    ledgerRow("2026-11-29", "Church", 20, "Chs Chk", "Church gift")                     // 19 old group word Giving
+  ]
+});
+var byRow = {}; L.rows.forEach(function (r) { byRow[r._row] = P.ledgerItem(L, r); });
+eq(L.groups.map(function (g) { return g.name; }), ["Income", "Reoccurring", "Habits", "Surprises", "Tithe", "Transfer", "Savings"], "Groups sorted by C Order (a text \"2\" counts)");
+eq(P.filterGroups(L), ["Income", "Reoccurring", "Habits", "Surprises", "Other"], "filter chips: four main groups then Other, in Groups order");
+eq([P.groupColor(L, "Habits"), P.groupColor(L, "Other"), P.groupColor(L, "Nope")], ["#EE7711", "#6644DD", ""], "chip colors from Groups B; Other takes Tithe's");
+eq(L.accounts.map(function (a) { return a.color; }), ["#AA2233", "#113377", "", "#66BBEE", "#335533"], "card colors from Accounts E; a non-hex value is ignored");
+eq(["WF Chk", "Free", "Nowhere Card"].map(function (a) { return P.shortOf(L, a); }), ["WF", "Free", "Nowh"], "short names from Accounts F, else the first 4 letters");
+eq([P.inkOn("#66BBEE"), P.inkOn("#222833"), P.inkOn("#EEAA00"), P.inkOn("#DD6611"), P.inkOn("bad")], ["#111111", "#ffffff", "#111111", "#ffffff", "#ffffff"], "chip text: white at 3:1 contrast, else dark");
+function sig(it) { return [it.dir, it.refund, it.badge, it.category, it.group]; }
+eq(sig(byRow[2]), ["out", false, "lock", "Groceries", "Habits"], "statement purchase: out, lock");
+eq(sig(byRow[3]), ["out", false, "J", "Restaurants", "Habits"], "Jensen's entry: J");
+eq(sig(byRow[4]), ["in", true, "H", "Gifts", "Habits"], "Haley's refund: in, hollow, H");
+eq(sig(byRow[6]), ["in", false, "lock", "WET Design", "Income"], "paycheck: in, not a refund");
+eq(sig(byRow[7]), ["out", false, "lock", "Transfer", "Transfer"], "transfer out of checking: out");
+eq(sig(byRow[8]), ["in", false, "lock", "Transfer", "Transfer"], "card payment landing on the card: in, never hollow");
+eq(sig(byRow[9]), ["in", true, "lock", "Tithe", "Tithe"], "tithe payback: a refund");
+eq(sig(byRow[10]), ["in", true, "lock", "Unassigned", "Surprises"], "Unassigned money in: a refund until sorted");
+eq(sig(byRow[11]), ["out", false, "lock", "To Webull", "Savings"], "to Webull: out");
+eq(sig(byRow[12]), ["out", false, "lock", "Restaurants", "Habits"], "Jensen's reconciled entry: lock");
+eq(sig(byRow[13]), ["out", false, "H", "Laundry", "Reoccurring"], "old Manual + N row: H; old Reoccuring word lands in Reoccurring");
+eq([byRow[19].group, byRow[19].fgroup], ["Tithe", "Other"], "old Giving word lands in Tithe, under Other");
+eq([byRow[12].reconciled, byRow[3].reconciled, byRow[18].dateKey], ["2026-11-29", "", ""], "reconciled date read back; a row with no date has no key");
+eq([P.windowStart("2026-12-01", 0), P.windowStart("2026-01-20", 0), P.windowStart("2026-12-01", 1), P.windowStart("2026-12-01", 2), P.windowStart("2028-02-29", 1)],
+  ["2026-10-01", "2025-11-01", "2022-12-01", "2018-12-01", "2024-02-28"], "windows: this month + 2 before; then 4 years, then 4 more");
+function rowsOf(f) { return P.ledgerList(L, f, "2026-12-01").items.map(function (it) { return it.sheetRow; }); }
+var first = P.ledgerList(L, {}, "2026-12-01");
+eq(first.items.map(function (it) { return it.sheetRow; }), [5, 3, 4, 2, 6, 19, 11, 10, 9, 13, 12, 14, 18],
+  "first open: newest first, then card (Accounts order), category (Categories order), vendor; Oct 1 on; transfers hidden; no-date row last");
+eq([first.start, first.older, first.hiddenTransfers, first.total], ["2026-10-01", 3, 2, 16], "window start, older rows waiting, transfers hidden, total");
+eq(rowsOf({ level: 1 }).slice(-3), [15, 16, 18], "Show all: back to 2022-12-01 (2023 row in, 2022-11-30 out)");
+eq(P.ledgerList(L, { level: 1 }, "2026-12-01").older, 1, "one row older than 4 years waits for Show more");
+eq(rowsOf({ level: 2 }).length, 16, "Show more: 4 more years, everything but transfers");
+eq(rowsOf({ group: "Other" }), [19, 7, 8, 11, 9], "Other: Tithe, Transfer and Savings together, transfers included");
+eq(rowsOf({ group: "Habits" }), [5, 3, 4, 2, 12, 14], "Habits only");
+eq(rowsOf({ group: "Reoccurring" }), [13], "Reoccurring (old spelling included)");
+eq(rowsOf({ group: "Surprises", cat: "Unassigned" }), [10, 18], "a category inside a group (the no-date shop is Unassigned too)");
+eq(rowsOf({ cat: "Transfer" }), [7, 8], "the Transfer category shows transfers");
+eq(rowsOf({ account: "Chs Chk" }), [5, 19, 10, 9, 13], "card filter (transfers still hidden)");
+eq(rowsOf({ source: "Jensen" }), [3, 12, 18], "source Jensen: his rows, reconciled ones too");
+eq(rowsOf({ source: "Haley" }), [4, 13], "source Haley, old Manual + N row included");
+eq(rowsOf({ source: "Statement" }).indexOf(3), -1, "source Statement leaves our own rows out");
+eq(rowsOf({ q: "vall" }), [5, 2, 14], "vendor search, any case");
+eq(rowsOf({ month: "2026-09" }), [15], "a picked month shows that month whatever the window");
+eq(rowsOf({ month: "2022-11" }), [17], "even an old one");
+eq(P.ledgerMonths(L).slice(0, 3), ["2026-11", "2026-10", "2026-09"], "month list newest first");
+eq(P.ledgerList(P.buildModel({ ledger: [] }), {}, "2026-12-01").items, [], "an empty Ledger lists nothing");
+
 console.log("test-purser: " + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);
