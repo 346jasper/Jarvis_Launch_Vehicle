@@ -429,8 +429,26 @@ with sync_playwright() as p:
     it = items(page); rows = [x["row"] for x in it]
     check(rows == [7, 8, 9, 4, 3, 2, 5], "newest first; Nov 27: Free before Amzn (Accounts order); Aug row and the transfer hidden (%s)" % rows)
     check("7 entries · Sep 1 to today" in txt(page, "#l-count") and "transfers hidden" in txt(page, "#l-count"), "count line: 7 entries from Sep 1, transfers hidden (%s)" % txt(page, "#l-count"))
-    days = page.evaluate("() => [...document.querySelectorAll('#l-list .l-day')].map(e => e.textContent)")
+    days = page.evaluate("() => [...document.querySelectorAll('#l-list .l-day .l-plab')].map(e => e.textContent)")
     check(days == ["Sat, Nov 28", "Fri, Nov 27", "Sun, Nov 8", "Thu, Nov 5", "Mon, Nov 2", "Fri, Oct 30"], "day headers (%s)" % days)
+    # Round 5 subtotals: month headers, each day's out / in, and the Out / In / Net card add up to the same rows
+    sub = page.evaluate("""() => ({ mon: [...document.querySelectorAll('#l-list .l-mon')].map(e => [e.querySelector('.l-plab').textContent, e.querySelector('.l-psum').textContent]),
+      day: [...document.querySelectorAll('#l-list .l-day .l-psum')].map(e => e.textContent),
+      tot: [...document.querySelectorAll('#l-tot .l-tgrid b')].map(e => e.textContent), first: document.querySelector('#l-list').firstElementChild.className })""")
+    def cents(t, word):
+        import re
+        m_ = re.search(word + r" \$([\d,]+\.\d\d)", t); return round(float(m_.group(1).replace(",", "")) * 100) if m_ else 0
+    check([x[0] for x in sub["mon"]] == ["Nov 2026", "Oct 2026"] and sub["first"] == "l-mon", "month headers above their days (%s)" % sub["mon"])
+    dout = sum(cents(t, "out") for t in sub["day"]); din = sum(cents(t, "in") for t in sub["day"])
+    mout = sum(cents(t[1], "out") for t in sub["mon"]); mtot = [round(float(x.replace("$", "").replace(",", "")) * 100) for x in sub["tot"]]
+    amt = sum(round(float(x["amt"].replace("$", "").replace(",", "")) * 100) for x in it)
+    check(dout == mout == mtot[0] and din == mtot[1] and dout + din == amt and mtot[2] == abs(dout - din), "day, month and Out / In / Net add up to the rows shown (%s, %s, %s, %s)" % (dout, din, mtot, amt))
+    check(sub["day"][1] == "out $14.00 · in $8.00", "a day with money in shows both (%s)" % sub["day"][1])
+    page.click("#l-tot .l-catbtn"); page.wait_for_timeout(150)
+    cs = page.evaluate("() => [...document.querySelectorAll('#l-tot .l-catsum span')].map(e => e.textContent)")
+    check(len(cs) >= 4 and len(cs) % 2 == 0, "By category opens (%s)" % cs)
+    page.click("#l-tot .l-catbtn"); page.wait_for_timeout(150)
+    check(page.evaluate("() => !document.querySelector('#l-tot .l-catsum')"), "By category closes")
     J = [x for x in it if x["row"] == 7][0]; H = [x for x in it if x["row"] == 8][0]; Lk = [x for x in it if x["row"] == 9][0]; St = [x for x in it if x["row"] == 2][0]
     check(J["badge"] == "j" and J["dir"] == "out" and J["amt"] == "$25.00" and not J["hollow"] and J["sub"] == "Restaurants · Habits", "Jensen's entry: J badge, out, $25.00, Restaurants · Habits")
     check(H["badge"] == "h" and H["dir"] == "in" and H["hollow"] and H["amt"] == "$8.00" and H["sub"].startswith("Refund · Groceries"), "Haley's refund: H, darker in background, hollow $8.00, 'Refund ·' first")

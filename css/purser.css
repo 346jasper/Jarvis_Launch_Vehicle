@@ -235,3 +235,31 @@ body { background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font);
 .g-tbar i { display: block; height: 100%; }
 .g-tbar b { position: absolute; left: 0; top: 4px; height: 6px; border-radius: 3px; }
 .g-tpct { font-weight: 700; font-size: 18px; }
+
+/* Round 5 (Dec 2026): the sorting queue's cards on the Cover, and the Ledger tab's subtotals.
+   --g (the group color) is set per element from the Groups tab; nothing here names a group or card color. */
+.q-sec { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 8px 2px 0; border-top: 3px solid var(--g, var(--p-line)); margin-top: 4px; }
+.q-sec h3 { margin: 4px 0 0; font-size: 16px; }
+.q-sec small { color: var(--p-ink-2); font-size: 13px; text-align: right; }
+.q-card { border-left-color: var(--g, var(--p-line)); gap: 6px; padding: 12px; }
+.q-card .c-tag { color: var(--g, var(--p-ink-2)); }
+.q-in { font: 600 11px var(--p-font); color: var(--p-ok); border: 1px solid var(--p-ok); border-radius: 4px; padding: 0 3px; margin-left: 5px; vertical-align: 3px; }
+.q-hint { font-size: 13px; color: var(--p-ink-2); margin: 0; }
+.q-sug { font-size: 13px; background: var(--p-row-out); border-radius: 6px; padding: 6px 8px; }
+.q-small { min-height: 44px; font-weight: 400; font-size: 14px; }
+.q-owed.bad .num { color: var(--p-bad); font-weight: 700; }
+.l-tot { gap: 8px; }
+.l-tot[hidden] { display: none; }
+.l-tgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; text-align: center; }
+.l-tgrid div { background: var(--p-surface-2); border-radius: 8px; padding: 6px 2px; min-width: 0; }
+.l-tgrid small { display: block; font-size: 12px; color: var(--p-ink-2); }
+.l-tgrid b { font: 700 16px var(--p-font); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.l-catbtn { min-height: 44px; border: 1px solid var(--p-line); border-radius: 8px; background: transparent; color: var(--p-ink); font: 600 14px var(--p-font); text-align: left; padding: 0 10px; }
+.l-catsum { display: grid; grid-template-columns: 6px 1fr auto; gap: 4px 8px; font-size: 14px; align-items: center; }
+.l-catsum i { display: block; height: 18px; border-radius: 2px; background: var(--g, var(--p-line)); }
+.l-catsum .num { text-align: right; font-family: var(--p-font-num); font-variant-numeric: tabular-nums; }
+.l-mon { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font: 700 15px var(--p-font); padding: 12px 2px 4px; border-bottom: 2px solid var(--p-line); margin-bottom: 2px; }
+.l-mon:first-child { padding-top: 0; }
+.l-day { display: flex; justify-content: space-between; gap: 8px; }
+.l-psum { font-family: var(--p-font-num); font-size: 12px; white-space: nowrap; }
+.l-mon .l-psum { font-size: 13px; }

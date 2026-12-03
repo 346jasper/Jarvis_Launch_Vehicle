@@ -171,8 +171,10 @@ with sync_playwright() as p:
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
     def txt(page, sel): return page.evaluate("(s) => { var e = document.querySelector(s); return e && !e.closest('[hidden]') ? e.innerText : ''; }", sel)
-    def cards(page): return page.evaluate("() => [...document.querySelectorAll('#c-recon .c-card')].map(c => c.querySelector('.c-tag').textContent)")
-    def card(page, tag): return page.locator("#c-recon .c-card", has=page.locator(".c-tag", has_text=tag)).first
+    def cards(page): return page.evaluate("() => [...document.querySelectorAll('#c-recon .c-card:not(.q-card)')].map(c => c.querySelector('.c-tag').textContent)")
+    def inbox_n(page):   # the heading counts Reconcile's cards plus Round 5's sorting-queue cards (.q-card); this returns Reconcile's
+        h = txt(page, ".c-head"); import re as _re; n = int(_re.search(r"Inbox · (\d+)", h).group(1)); return n - page.locator("#c-recon .q-card").count()
+    def card(page, tag): return page.locator("#c-recon .c-card:not(.q-card)", has=page.locator(".c-tag", has_text=tag)).first
     def tap(loc, page, ms=600): loc.click(); wait(page, ms)
 
     # ---------- 1. the waiting statement and its review ----------
@@ -180,7 +182,7 @@ with sync_playwright() as p:
     w = txt(page, ".c-wait")
     check("Statement ready to import" in w and "6 bank rows" in w and "Checked to the cent" in w and "$203.87" in w and "$500.00" in w, "the waiting statement: 6 rows, checked to the cent (%r)" % w[:160])
     check("Nov 11 – Dec 10" in w and "REI Mastercard 2026-11-11 to 2026-12-10.pdf" in w, "its period and file name")
-    check("Inbox · 1" in txt(page, ".c-head") and cards(page) == ["Entered, not on a statement"], "before the import: only Corner Cafe (Nov 20) is asked about? no: REI is waiting, so nothing on REI yet (%s)" % cards(page)) if False else None
+    check(inbox_n(page) == 1 and cards(page) == ["Entered, not on a statement"], "before the import: only Corner Cafe (Nov 20) is asked about? no: REI is waiting, so nothing on REI yet (%s)" % cards(page)) if False else None
     check(cards(page) == [], "nothing on REI is asked about while its statement waits (%s)" % cards(page))
     tap(page.locator(".c-wait button", has_text="Review import"), page, 200)
     k = page.evaluate("() => [...document.querySelectorAll('.c-kind > span')].map(s => s.textContent.trim())")
@@ -219,7 +221,7 @@ with sync_playwright() as p:
     check([(r[5], r[8]) for r in inbox()] == [("Trader Joes", ""), ("Spotify", "Possible double charge"), ("Mystery LLC", "")], "the inbox keeps the 3 card rows, the second Spotify noted (%s)" % [(r[5], r[8]) for r in inbox()])
     check("imported: 2 marked, 1 added, Statements row added. Read back: matches." in txt(page, "#c-recon"), "it says what it did and that it read back")
     check(cards(page) == ["Different amount", "On the statement, not entered", "Possible double charge", "Entered, not on a statement"], "the 4 cards (%s)" % cards(page))
-    check("Inbox · 4" in txt(page, ".c-head"), "Inbox · 4")
+    check(inbox_n(page) == 4, "Inbox · 4 Reconcile cards (plus the sorting queue's own)")
     check("REI" in txt(page, ".c-stmts") and "Dec 10" in txt(page, ".c-stmts") and "No statements yet: WF Chk, Chs Chk, Free, Amzn." in txt(page, "#c-rings"), "last statement per card (%s)" % txt(page, ".c-stmts"))
     for wd, theme in ((360, None), (390, None), (360, "dark"), (390, "dark")):
         page.set_viewport_size({"width": wd, "height": 900})
@@ -267,7 +269,7 @@ with sync_playwright() as p:
     tap(card(page, "Entered, not on a statement").locator("button", has_text="Other card"), page, 100)
     tap(card(page, "Entered, not on a statement").locator("button", has_text="Amzn"), page, 900)
     check(ledger()[3][3] == "Amzn" and ledger()[3][1] == "Corner Cafe", "Other card: Corner Cafe moved to Amzn (D only)")
-    check(cards(page) == [] and "Nothing needs an answer." in txt(page, "#c-recon"), "nothing left to answer")
+    check(cards(page) == [] and inbox_n(page) == 0, "nothing left for Reconcile to ask (the sorting queue's cards remain)")
     check(not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
 
@@ -289,7 +291,8 @@ with sync_playwright() as p:
     led = ledger()
     check(led[-1][1] == "Mystery LLC" and led[-1][6] == "Unassigned" and led[-1][10] == "Bank: MYSTERY LLC 4471" and led[-1][11] == "Statement", "Not sure yet: added as Unassigned with the bank text")
     check(TABS["Vendors"] == base_tabs()["Vendors"], "Not sure yet adds no vendor")
-    check("+ 2 Unassigned · 0 tithe paybacks (Round 5)" in txt(page, ".c-head"), "the Unassigned count goes up from 1 (Vallarta) to 2 (%r)" % txt(page, ".c-head"))
+    un = page.evaluate("() => [...document.querySelectorAll('.q-sec h3')].map(e => e.textContent)")
+    check("Unassigned · 2" in un and page.locator("#c-recon .q-card", has_text="Mystery LLC").count() == 1, "Not sure yet: Mystery LLC becomes an Unassigned card, 1 (Vallarta) to 2 (%s)" % un)
     page.context.close()
     TABS = base_tabs(); TABS["Statement Inbox"] = [TABS["Statement Inbox"][0], I("", "", "", 48.12, "Total out"), I("2026-12-03", "TRADER JOE'S #552", "Trader Joes", 48.12), I("", "", "", 0, "Total in")]
     page = new_page()

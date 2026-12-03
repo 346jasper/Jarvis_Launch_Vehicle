@@ -60,7 +60,9 @@ function render(res){
     const lead = owe > 0.5 ? `<p class="tithe-big owed">${m(owe)}</p><p class="tsub">to deposit</p>` : owe < -0.5 ? `<p class="tithe-big ahead">${m(owe)}</p><p class="tsub">ahead of quota</p>` : `<p class="tithe-big ahead">Even</p><p class="tsub">matches quota</p>`;
     $('tithe').innerHTML = `${lead}<div class="bars" style="margin-top:12px">
       <div class="bar"><span>Quota</span><b>${m(q)}</b><div class="track"><div class="fill" style="width:${(q/mx*100).toFixed(1)}%"></div></div></div>
-      <div class="bar"><span>Deposited</span><b>${m(dep)}</b><div class="track"><div class="fill dep" style="width:${(Math.max(dep,0)/mx*100).toFixed(1)}%"></div></div></div></div>`;
+      <div class="bar"><span>Deposited</span><b>${m(dep)}</b><div class="track"><div class="fill dep" style="width:${(Math.max(dep,0)/mx*100).toFixed(1)}%"></div></div></div></div>` +
+      // Round 5 (Dec 2026): loans from savings count as owed until paid back; "Tithe still to deposit" already includes them
+      (num(cn['Borrowed from tithe, not paid back']) > 0.5 ? `<p class="tsub owed-loan">includes ${m(num(cn['Borrowed from tithe, not paid back']))} borrowed from savings, not paid back</p>` : '');
   }
   // napkin
   const nap = Math.max(0, Math.min(15, Math.round(num(cn['Napkin today']) || 0)));

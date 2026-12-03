@@ -153,7 +153,10 @@ with sync_playwright() as p:
 
     page = new_page()
     head = txt(page, ".c-head")
-    check("+ 1 Unassigned · 2 tithe paybacks (Round 5)" in head, "Inbox heading: Unassigned and tithe paybacks (%r)" % head)
+    secs = page.evaluate("() => [...document.querySelectorAll('.q-sec h3')].map(e => e.textContent)")
+    check("Inbox · 7" in head and secs[:1] == ["Unassigned · 1"] and any(x.startswith("Tithe review · ") for x in secs), "Inbox heading counts the Round 5 cards, drawn as sections (%r, %s)" % (head, secs))
+    owed = txt(page, "#c-rings .q-owed")
+    check("Borrowed from savings, not paid back" in owed and "$0.00" in owed, "tithe bar: nothing borrowed (%r)" % owed)
     check(page.locator("#c-rings .g-card").count() == 3, "three cards below Reconcile: rings, seismograph, tithe")
     order = page.evaluate("() => [...document.querySelectorAll('#c-rings > section')].map(c => (c.querySelector('h2') || c.querySelector('.g-mtitle b')).textContent)")
     check(order == ["December 2026", "Seismograph", "Last statement on the Ledger", "Tithe · December"], "order: rings, seismograph, last statement, tithe (%s)" % order)
@@ -250,7 +253,7 @@ with sync_playwright() as p:
     TABS = base_tabs(); del TABS["Monthly"]
     page = new_page()
     check("Couldn't read the Groups, Settings B37 or Monthly tab" in txt(page, "#c-rings") and page.locator(".g-ring").count() == 4, "a missing tab only greys the rings")
-    check("Inbox · 0" in txt(page, ".c-head") and "No ghost yet" in txt(page, "#c-rings"), "Reconcile and the seismograph still draw")
+    check("Inbox · 7" in txt(page, ".c-head") and "No ghost yet" in txt(page, "#c-rings"), "Reconcile and the seismograph still draw")
     check(not page._errs, "no page errors")
     page.context.close()
     TABS = base_tabs()

@@ -3,8 +3,9 @@
    entered but never posted). The rules are in purser-reconcile.js; this file only draws and saves. Every save goes
    through purser.js's save queue (ctx.run): a fresh read of every tab it touches, the card or import worked out again
    on that read (so the other phone's changes are seen), ONE all-or-nothing spreadsheets.batchUpdate, then a read-back
-   of every cell written. Round 4's rings, seismograph and tithe bar are in purser-cover-rings.js (#c-rings); Round 5 the Unassigned inbox (categoryPicker is
-   meant to be reused there). */
+   of every cell written. Round 4's rings, seismograph and tithe bar are in purser-cover-rings.js (#c-rings); Round 5's sorting queue
+   (Unassigned, tithe review, whose eating out) is drawn by purser-cover-queue.js into the same inbox, below these
+   cards, and saves through act() here; its rules are in purser-queue.js. */
 (function (root) {
   "use strict";
   var P = root.PurserPlan, R = root.PurserReconcile, C = P.COL;
@@ -61,8 +62,9 @@
     });
     out.noStatements = m.accounts.filter(function (a) { return !out.last.some(function (l) { return l.account === a.name; }); }).map(function (a) { return a.name; });
     out.unassigned = m.rows.filter(function (r) { return P.rowCat(m, r) === "Unassigned"; }).length;
-    out.paybacks = root.PurserRings ? root.PurserRings.queueCounts(m).paybacks : 0;   // Round 4: tithe paybacks waiting for Round 5
-    out.count = out.amt.length + out.fresh.length + out.dbl.length + out.never.length;
+    out.paybacks = root.PurserRings ? root.PurserRings.queueCounts(m).paybacks : 0;   // Round 4: tithe paybacks (the hint before Round 5)
+    out.queue = root.PurserQueue ? root.PurserQueue.cards(m) : null;                 // Round 5: the sorting queue's cards
+    out.count = out.amt.length + out.fresh.length + out.dbl.length + out.never.length + (out.queue ? out.queue.count : 0);
     return out;
   }
   function refresh() {
@@ -76,7 +78,9 @@
   }
 
   /* ---------- saving: fresh read → work it out again → one batchUpdate → read back ---------- */
-  function act(label, build) {
+  // where: the inbox section the answer came from (Round 5), so its message shows there and not only at the top
+  function act(label, build, where) {
+    ui.where = where || null;
     return ctx.run(function () {
       return fetchAll().then(function (d) {
         var fresh = compute(d), res = build(d, fresh);
@@ -169,10 +173,12 @@
 
   /* ---------- the category picker (two steps, like Scribe's; Round 5 reuses it) ---------- */
   // st = {group, category}; onChange() repaints. Unassigned is never offered.
-  function categoryPicker(m, st, onChange) {
+  // allow (Round 5, optional): which categories may be picked (a function of the category); groups with none are left out
+  function categoryPicker(m, st, onChange, allow) {
     var box = el("div", "c-pick"), gbox = el("div", "p-groups");
+    function ok(c) { return c.name !== "Unassigned" && (!allow || allow(c)); }
     GROUPS.forEach(function (grp) {
-      var cats = m.cats.filter(function (c) { return groupOf(c) === grp && c.name !== "Unassigned"; });
+      var cats = m.cats.filter(function (c) { return groupOf(c) === grp && ok(c); });
       if (!cats.length) return;
       var b = el("button", null, grp); b.type = "button";
       var has = st.category && cats.some(function (c) { return c.name === st.category; });
@@ -183,7 +189,7 @@
     box.appendChild(gbox);
     if (st.group) {
       var list = el("div", "p-catlist");
-      m.cats.filter(function (c) { return groupOf(c) === st.group && c.name !== "Unassigned"; }).forEach(function (c) {
+      m.cats.filter(function (c) { return groupOf(c) === st.group && ok(c); }).forEach(function (c) {
         var b = el("button", null, c.name); b.type = "button"; b.setAttribute("aria-pressed", st.category === c.name ? "true" : "false");
         b.addEventListener("click", function () { st.category = c.name; st.group = null; onChange(); });
         list.appendChild(b);
@@ -335,16 +341,18 @@
   function paint() {
     var box = $("c-recon"); if (!box) return;
     box.innerHTML = "";
-    if (ui.msg) box.appendChild(el("div", "p-msg " + (ui.bad ? "bad" : "ok"), ui.msg));
+    var Qc = root.PurserCoverQueue;
+    if (ui.msg && !(ui.where && Qc && view)) box.appendChild(el("div", "p-msg " + (ui.bad ? "bad" : "ok"), ui.msg));
     if (!view) return;
     view.waiting.forEach(function (w) { box.appendChild(waitingCard(w)); });
     var head = el("div", "c-head"); head.appendChild(el("h2", null, "Inbox · " + view.count));
-    head.appendChild(el("span", "p-hint", "+ " + view.unassigned + " Unassigned · " + view.paybacks + " tithe payback" + (view.paybacks === 1 ? "" : "s") + " (Round 5)")); box.appendChild(head);
+    if (!Qc) head.appendChild(el("span", "p-hint", "+ " + view.unassigned + " Unassigned · " + view.paybacks + " tithe payback" + (view.paybacks === 1 ? "" : "s"))); box.appendChild(head);
     if (!view.count) box.appendChild(el("p", "p-hint c-empty", "Nothing needs an answer."));
     view.amt.forEach(function (x) { box.appendChild(amtCard(x)); });
     view.fresh.forEach(function (x) { box.appendChild(freshCard(x)); });
     view.dbl.forEach(function (x) { box.appendChild(dblCard(x)); });
     view.never.forEach(function (x) { box.appendChild(neverCard(x)); });
+    if (Qc) Qc.paint(box);   // Round 5: Unassigned, tithe review, whose eating out
     // Round 4: rings, seismograph, then this "Last statement" card, then the tithe bar, in #c-rings (Jensen, Dec 1)
     if (root.PurserCoverRings) root.PurserCoverRings.paint(); else box.appendChild(lastCard());
   }
@@ -354,6 +362,9 @@
     onRead: function () { return refresh(); },
     paint: paint,
     categoryPicker: categoryPicker,
+    act: function (label, build, where) { return act(label, build, where); },   // Round 5: the sorting queue saves through it
+    gone: GONE, chip: function (m, account) { return chip(m, account); }, shortDate: shortDate, busy: function () { return ctx.busy(); },
+    person: function () { return ctx.person(); },
     lastCard: function () { return view ? lastCard() : null; },   // drawn by purser-cover-rings.js below the seismograph
     view: function () { return view; }, ui: function () { return ui; }
   };

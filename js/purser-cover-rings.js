@@ -244,6 +244,14 @@
     card.appendChild(line);
     card.appendChild(el("p", "p-hint", t.quota != null ? Math.round(t.rate * 100) + "% of J's and H's checks (" + P.money(t.jobs) + "). Net after paybacks: " + P.money(t.net) + "."
       : "No tithe rate in Settings B37, so there's no target."));
+    // Round 5: loans from savings (Chase Savings rows marked Transfer), all time: owed from the moment a loan is marked
+    // until its payback is marked; the Crow's Nest adds the same figure to "Tithe still to deposit" (Jensen, Dec 2)
+    var v = root.PurserCover && root.PurserCover.view();
+    if (root.PurserQueue && v) {
+      var owed = root.PurserQueue.owed(v.m), ol = el("div", "g-cat q-owed" + (owed > 0 ? " bad" : ""));
+      ol.appendChild(el("span", null, owed >= 0 ? "Borrowed from savings, not paid back" : "Loan paybacks over loans out"));
+      ol.appendChild(el("span", "num", P.money(Math.abs(owed)))); card.appendChild(ol);
+    }
     return card;
   }
   function paint() {
@@ -259,5 +267,5 @@
     box.appendChild(titheCard(r.mr));
   }
 
-  root.PurserCoverRings = { onRead: onRead, paint: paint, ui: function () { return ui; }, compare: compare, monthlyRow: monthlyRow };
+  root.PurserCoverRings = { onRead: onRead, paint: paint, groups: function () { return extra ? extra.groups : []; }, ui: function () { return ui; }, compare: compare, monthlyRow: monthlyRow };
 })(this);

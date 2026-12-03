@@ -30,7 +30,7 @@ TABS["Time Log"] += [["2026-11-28", "Jensen", "Exercise", "2026-11-28 07:00", "2
 TABS["Napkin Log"] += [["2026-11-28"] + [""] * 15 + ["6"]]
 for k in ("Tithe quota, last 3 months", "Tithe deposited, last 3 months", "Tithe still to deposit"):
     pass
-TABS["Crow's Nest"] += [["Tithe quota, last 3 months", "$1,650"], ["Tithe deposited, last 3 months", "$1,500"], ["Tithe still to deposit", "$150"],
+TABS["Crow's Nest"] += [["Tithe quota, last 3 months", "$1,650"], ["Tithe deposited, last 3 months", "$1,500"], ["Tithe still to deposit", "$150"], ["Borrowed from tithe, not paid back", "$400"],
                         ["Complete months averaged", "3"], ["Average monthly expenses", "$2,100"], ["12-month overhead", "$25,200"], ["Invested value", "$35,514"]]
 
 def colnum(s):
@@ -173,6 +173,7 @@ with sync_playwright() as p:
     check(txt(page, "#last").startswith("Refreshed Nov 30"), "header: %s" % txt(page, "#last"))
     check(txt(page, "#nap-num") == "4", "napkin today 4 (Crow's Nest tab)")
     check("$150" in txt(page, "#tithe") and "to deposit" in txt(page, "#tithe"), "tithe: $150 to deposit")
+    check("includes $400 borrowed from savings, not paid back" in txt(page, "#tithe"), "tithe: the loan not paid back is named (Round 5)")
     check(page.evaluate("() => document.querySelectorAll('#o-months button').length") == 4, "Orbit: month buttons Aug to Nov")
     check(page.evaluate("() => document.querySelectorAll('#o-svg path[fill=none]').length") >= 1, "Orbit: weekly lines drawn (one short week)")
     check(page.evaluate("() => document.querySelectorAll('#vti-svg path').length") == 3 and not visible(page, "#vti-empty"), "VTI chart drawn (close, fill, anchor)")

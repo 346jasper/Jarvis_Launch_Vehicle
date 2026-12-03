@@ -370,14 +370,44 @@
     $("l-count").textContent = count;
     list.innerHTML = "";
     if (!res.items.length) list.appendChild(el("div", "l-empty", res.older ? "Nothing here in this time window." : "Nothing matches these filters."));
-    var day = null;
+    paintTotals(res.items);   // Round 5: Out / In / Net and By category, over exactly the rows shown
+    var day = null, mon = null, per = window.PurserQueue ? window.PurserQueue.byPeriod(res.items) : null;
     res.items.forEach(function (it) {
-      if (it.dateKey !== day) { day = it.dateKey; list.appendChild(el("div", "l-day", dayLabel(day))); }
+      var ym = (it.dateKey || "").slice(0, 7);
+      if (per && ym && ym !== mon) { mon = ym; list.appendChild(periodEl("l-mon", monthLabel(ym), per.month[ym])); }
+      if (it.dateKey !== day) { day = it.dateKey; list.appendChild(per && per.day[day] ? periodEl("l-day", dayLabel(day), per.day[day]) : el("div", "l-day", dayLabel(day))); }
       list.appendChild(itemEl(it));
     });
     var more = $("l-more");
     more.hidden = !!F.month || !res.older;
     more.textContent = !F.level ? "Show all (last 4 years)" : "Show more (4 more years)";
+  }
+  // a month or day header with its money out (and in, when any): Round 5 subtotals
+  function periodEl(cls, label, t) {
+    var h = el("div", cls); h.appendChild(el("span", "l-plab", label));
+    var parts = []; if (t.out || !t.in) parts.push("out " + P.money(t.out)); if (t.in) parts.push("in " + P.money(t.in));
+    h.appendChild(el("span", "num l-psum", parts.join(" · "))); return h;
+  }
+  function paintTotals(items) {
+    var box = $("l-tot"); if (!box) return;
+    var Qr = window.PurserQueue; box.innerHTML = ""; box.hidden = !Qr || !items.length; if (box.hidden) return;
+    var t = Qr.totals(items), g = el("div", "l-tgrid");
+    [["Out", P.money(t.out)], ["In", P.money(t.in)], [t.net < 0 ? "Net in" : "Net out", P.money(Math.abs(t.net))]].forEach(function (x) {
+      var d = el("div"); d.appendChild(el("small", null, x[0])); d.appendChild(el("b", "num", x[1])); g.appendChild(d);
+    });
+    box.appendChild(g);
+    var open = !!ledger.cats, tg = el("button", "l-catbtn", (open ? "▴ " : "▾ ") + "By category"); tg.type = "button"; tg.setAttribute("aria-expanded", open ? "true" : "false");
+    tg.addEventListener("click", function () { ledger.cats = !ledger.cats; paintLedger(); });
+    box.appendChild(tg);
+    if (!open) return;
+    var list = el("div", "l-catsum");
+    Qr.byCategory(items).forEach(function (c) {
+      var col = (model.groups.filter(function (x) { return P.normGroup(x.name) === c.group; })[0] || {}).color;
+      var i = el("i"); if (col) i.style.setProperty("--g", col);
+      list.appendChild(i); list.appendChild(el("span", null, c.name));
+      list.appendChild(el("span", "num", (c.cents < 0 ? "in " : "") + P.money(Math.abs(c.cents))));
+    });
+    box.appendChild(list);
   }
   function isOpen(it) { return ledger.open && ledger.open._row === it.sheetRow && P.sameRow(ledger.open, it.row); }
   function itemEl(it) {
