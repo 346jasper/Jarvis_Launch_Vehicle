@@ -58,7 +58,11 @@
     out.never = R.neverPosted(m, d.st, skip, waitingAcct);
     m.accounts.forEach(function (a) {
       var mine = d.st.filter(function (s) { return s.account === a.name && s.toK; });
-      if (mine.length) out.last.push({ account: a.name, toK: mine.map(function (s) { return s.toK; }).sort().pop() });
+      // Dec 6: the last closing, and from 3 statements on the next one (R.nextStatement) and whether it's ready to import
+      if (mine.length) {
+        var nx = R.nextStatement(mine.map(function (s) { return s.toK; }), P.dateKey(new Date()));
+        out.last.push({ account: a.name, toK: nx.lastK, nextK: nx.nextK, ready: nx.ready });
+      }
     });
     out.noStatements = m.accounts.filter(function (a) { return !out.last.some(function (l) { return l.account === a.name; }); }).map(function (a) { return a.name; });
     out.unassigned = m.rows.filter(function (r) { return P.rowCat(m, r) === "Unassigned"; }).length;
@@ -243,11 +247,17 @@
   }
   function lastCard() {
     var card = el("section", "p-card"); card.appendChild(el("h2", null, "Last statement on the Ledger"));
+    // one line per card: "Last Oct 31 · next Nov 30" and a badge (Jensen, Dec 6): amber = needs attention (the next
+    // statement has closed and isn't on the Ledger, or one is waiting above), teal = caught up; no badge before 3 statements
     var g = el("div", "c-stmts");
     view.last.forEach(function (l) {
-      g.appendChild(chip(view.m, l.account));
-      var waiting = view.waiting.some(function (w) { return w.stmt.account === l.account; });
-      g.appendChild(el("span", null, shortDate(l.toK) + (waiting ? "  → a newer one is waiting above" : "")));
+      var line = el("div", "c-stl"), w = el("div", "c-stw");
+      line.appendChild(chip(view.m, l.account));
+      var waiting = view.waiting.some(function (x) { return x.stmt.account === l.account; });
+      w.appendChild(el("span", "c-stt", "Last " + shortDate(l.toK) + (l.nextK ? " · next " + shortDate(l.nextK) : "")));
+      if (waiting) w.appendChild(el("span", "c-bd need", "Waiting above"));
+      else if (l.nextK) w.appendChild(el("span", "c-bd " + (l.ready ? "need" : "ok"), l.ready ? "Ready to import" : "Caught up"));
+      line.appendChild(w); g.appendChild(line);
     });
     card.appendChild(g);
     if (view.noStatements.length) card.appendChild(el("p", "p-hint", "No statements yet: " + view.noStatements.join(", ") + "."));

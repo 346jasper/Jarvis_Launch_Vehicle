@@ -158,15 +158,25 @@
     var box = el("div", "g-seis"), labels = el("div", "g-slabs"), plot = el("div", "g-splot");
     var svg = svgEl("svg", { viewBox: "0 0 " + N + " " + (LH * sz.cards.length), preserveAspectRatio: "none", height: LH * sz.cards.length, width: "100%", role: "img",
       "aria-label": "Seismograph, " + ui.months + " month" + (ui.months > 1 ? "s" : "") + ", one line per card" });
-    var stmtBg = cssVar("--p-seis-stmt"), manBg = cssVar("--p-seis-man"), ghostCol = cssVar("--p-seis-ghost");
+    var ghostCol = cssVar("--p-seis-ghost"), halo = cssVar("--p-seis-halo");
+    // Dec 6: the statement / typed-only backgrounds are an HTML layer under the SVG (runs of days, in % of the width), so the
+    // typed-only stripes keep their 45 degrees however the SVG is stretched (teal = on a statement, amber stripes = typed only)
+    var bg = el("div", "g-sbg"); bg.style.height = (LH * sz.cards.length) + "px";
     sz.cards.forEach(function (c, i) {
       var y = i * LH + LH / 2, half = (LH - 6) / 2;
       var chip = el("span", "l-chip", c.short); chip.title = c.account;
       if (c.color) { chip.style.setProperty("--c", c.color); chip.style.setProperty("--ci", P.inkOn(c.color)); }
       var lab = el("div", "g-slab"); lab.style.height = LH + "px"; lab.appendChild(chip); labels.appendChild(lab);
-      c.days.forEach(function (d, j) {
-        if (d.future) return;
-        svg.appendChild(svgEl("rect", { x: j, y: i * LH + 2, width: 1.02, height: LH - 4, fill: d.statement ? stmtBg : manBg }));
+      var run = null;
+      c.days.concat([{ future: true }]).forEach(function (d, j) {
+        var kind = d.future ? null : d.statement ? "stmt" : "man";
+        if (run && run.kind === kind) { run.n++; return; }
+        if (run) {
+          var r = el("div", "g-run " + run.kind); r.setAttribute("data-days", run.n);
+          r.style.left = (run.j / N * 100) + "%"; r.style.width = (run.n / N * 100) + "%"; r.style.top = (i * LH + 2) + "px"; r.style.height = (LH - 4) + "px";
+          bg.appendChild(r);
+        }
+        run = kind ? { kind: kind, j: j, n: 1 } : null;
       });
       c.days.forEach(function (d, j) {
         if (d.ghost == null || !d.ghost) return;
@@ -175,6 +185,8 @@
       });
       // the line in the card's color; on the dark theme a very dark card (Amzn) is lifted a little so its line shows
       var lineCol = c.color || "#868E96"; if (dark && P.inkOn(lineCol) === "#ffffff" && parseInt(lineCol.substr(1, 2), 16) + parseInt(lineCol.substr(3, 2), 16) + parseInt(lineCol.substr(5, 2), 16) < 200) lineCol = mix(lineCol, "#ffffff", 0.3);
+      // Dec 6 (Jensen): a dark card line also gets a light edge on the dark theme (--p-seis-halo; transparent on light)
+      if (dark && lineCol !== (c.color || "#868E96")) svg.appendChild(svgEl("line", { x1: 0, x2: N, y1: y, y2: y, stroke: halo, "stroke-width": 3.5, "vector-effect": "non-scaling-stroke" }));
       svg.appendChild(svgEl("line", { x1: 0, x2: N, y1: y, y2: y, stroke: lineCol, "stroke-width": 1.5, "vector-effect": "non-scaling-stroke" }));
       c.days.forEach(function (d, j) {
         if (!d.n || d.future) return;
@@ -192,7 +204,7 @@
       if (!d || d.future) return;
       ui.day = ui.day && ui.day.account === c.account && ui.day.k === d.k ? null : { account: c.account, k: d.k }; paint();
     });
-    plot.appendChild(svg);
+    plot.appendChild(bg); plot.appendChild(svg);
     var ticks = el("div", "g-ticks");
     sz.days.forEach(function (k, j) {
       var d = +k.slice(8), show = ui.months === 1 ? (d === 1 || d === 15 || d === sz.days.length) : d === 1;
@@ -220,8 +232,10 @@
     }
     if (!ui.day) card.appendChild(el("p", "p-hint", "Tap a day for its details; ‹ › then step day by day."));
     var leg = el("div", "g-legend");
-    [["--p-seis-stmt", "on a statement"], ["--p-seis-man", "typed only"], ["--p-seis-ghost", "ghost (average month)"]].forEach(function (x) {
-      var s = el("span"), sw = el("i", "g-sw"); sw.style.background = "var(" + x[0] + ")"; s.appendChild(sw); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
+    [["stmt", "on a statement"], ["man", "typed only (waiting for a statement)"], ["--p-seis-ghost", "ghost (average month)"]].forEach(function (x) {
+      var s = el("span"), sw = el("i", "g-sw" + (x[0].charAt(0) === "-" ? "" : " " + x[0]));
+      if (x[0].charAt(0) === "-") sw.style.background = "var(" + x[0] + ")";
+      s.appendChild(sw); s.appendChild(document.createTextNode(x[1])); leg.appendChild(s);
     });
     leg.appendChild(el("span", null, "darker = more entries"));
     card.appendChild(leg);

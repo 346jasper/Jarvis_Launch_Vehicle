@@ -181,5 +181,22 @@ eq(R.verify(vops, { Ledger: table }), ["Ledger B4"], "verify names the cell that
 eq(R.nextRow([["a"], ["b"], [], [""]]), 4, "next empty row after the last filled one");
 eq(R.nextRow([]), 2, "next row of an empty tab is 2");
 
+// ---- the next statement (Dec 6): average closing day of the last 3, the turn of the month, month-end cards, ready ----
+function nx(ks, today) { var r = R.nextStatement(ks, today); return r && [r.lastK, r.nextK, r.ready]; }
+eq(nx(["2026-09-17", "2026-10-18", "2026-11-19"], "2026-12-06"), ["2026-11-19", "2026-12-18", false], "17th, 18th, 19th: next on the 18th (Jensen's example)");
+eq(nx(["2026-08-11", "2026-09-10", "2026-10-11", "2026-11-10"], "2026-12-06"), ["2026-11-10", "2026-12-10", false], "only the last 3 count: 10.3 rounds to the 10th");
+eq(nx(["2026-08-11", "2026-09-10", "2026-10-11", "2026-11-10"], "2026-12-11"), ["2026-11-10", "2026-12-10", true], "the day after the next closing: ready");
+eq(nx(["2026-08-11", "2026-09-10", "2026-10-11", "2026-11-10"], "2026-12-10"), ["2026-11-10", "2026-12-10", false], "on the closing day itself: not ready yet");
+eq(nx(["2026-08-31", "2026-09-30", "2026-10-31"], "2026-12-06"), ["2026-10-31", "2026-11-30", true], "always the month's last day: November's last day");
+eq(nx(["2026-09-30", "2026-10-31", "2026-11-30"], "2026-12-06"), ["2026-11-30", "2026-12-31", false], "month-end card: Dec 31, not the average Dec 30");
+eq(nx(["2026-12-31", "2027-01-31", "2027-02-28"], "2027-03-01"), ["2027-02-28", "2027-03-31", false], "month-end through February");
+eq(nx(["2026-09-30", "2026-10-31", "2026-12-01"], "2026-12-06"), ["2026-12-01", "2026-12-31", false], "turn of the month: the 1st counts as the 32nd (30, 31, 32 → 31)");
+eq(R.closingDay(["2026-10-30", "2026-12-01", "2026-12-02"]), 32, "1st and 2nd with a 30th: counted on top of their month (31, 32 → average 32)");
+eq(nx(["2026-10-30", "2026-12-01", "2026-12-02"], "2026-12-06"), ["2026-12-02", "2027-01-01", false], "a day past 31 lands in the month after");
+eq(nx(["2026-10-18", "2026-11-18"], "2026-12-06"), ["2026-11-18", null, false], "2 statements: last only, no next");
+eq(nx(["2026-11-18", "2026-09-18", "2026-10-18"], "2026-12-06"), ["2026-11-18", "2026-12-18", false], "order doesn't matter");
+eq(R.nextStatement([], "2026-12-06"), null, "no statements: nothing");
+eq(nx(["2026-11-03", "2026-12-02", "2027-01-03"], "2027-01-20"), ["2027-01-03", "2027-02-03", false], "the next month, never the same one (more than 14 days later)");
+
 console.log("test-reconcile: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

@@ -286,7 +286,45 @@
     return last + 1;
   }
 
-  var api = { INBOX: INBOX, BEFORE: BEFORE, AFTER: AFTER, NEVER_DAYS: NEVER_DAYS, DBL_NOTE: DBL_NOTE, TWO_NOTE: TWO_NOTE,
+  /* ---------- the next statement (Dec 6 2026, Jensen) ----------
+     From one card's statement To dates ("yyyy-mm-dd"): the last one, and once there are 3, the next closing date:
+     the average day of the month of the last 3 closings, rounded. A closing near the turn of the month counts its
+     month's length on top (the 1st after a 30th and 31st counts as the 32nd) when that brings it closer to the others.
+     The next date is that day in the first month that lands more than 14 days after the last closing; a day the month
+     doesn't have (the 31st in November) is the month's last day, and a card whose last 3 closings were all on the month's
+     last day closes on the next month's last day; a day past 31 (from the turn of the month) is that
+     many days into the month after. ready = the next date has passed (today is later), so its PDF can be imported. */
+  var NEXT_MIN = 3, NEXT_GAP = 14;
+  function monthLen(y, m) { return new Date(Date.UTC(y, m, 0)).getUTCDate(); }   // m: 1 to 12
+  function keyOf(y, m, d) { while (m > 12) { m -= 12; y++; } return y + "-" + (m < 10 ? "0" : "") + m + "-" + (d < 10 ? "0" : "") + d; }
+  function addDays(k, n) { var t = new Date(Date.UTC(+k.slice(0, 4), +k.slice(5, 7) - 1, +k.slice(8, 10) + n)); return t.toISOString().slice(0, 10); }
+  function closingDay(keys) {
+    var raw = keys.map(function (k) { return { d: +k.slice(8, 10), len: monthLen(+k.slice(0, 4), +k.slice(5, 7)) }; }), best = null;
+    for (var mask = 0; mask < (1 << raw.length); mask++) {   // which closings count their month's length on top
+      var v = raw.map(function (r, i) { return mask & (1 << i) ? r.d + r.len : r.d; });
+      var spread = Math.max.apply(null, v) - Math.min.apply(null, v), adds = raw.filter(function (r, i) { return mask & (1 << i); }).length;
+      if (!best || spread < best.spread || (spread === best.spread && adds < best.adds)) best = { spread: spread, adds: adds, v: v };
+    }
+    return Math.round(best.v.reduce(function (a, b) { return a + b; }, 0) / best.v.length);
+  }
+  function nextStatement(toKeys, todayK) {
+    var ks = (toKeys || []).filter(function (k) { return /^\d{4}-\d{2}-\d{2}$/.test(k || ""); }).sort();
+    if (!ks.length) return null;
+    var last = ks[ks.length - 1], out = { lastK: last, nextK: null, ready: false, count: ks.length };
+    if (ks.length < NEXT_MIN) return out;
+    // a card that always closes on the month's last day (WF) keeps doing so (Dec 30 would be wrong after Sep 30, Oct 31, Nov 30)
+    var monthEnd = ks.slice(-NEXT_MIN).every(function (k) { return +k.slice(8, 10) === monthLen(+k.slice(0, 4), +k.slice(5, 7)); });
+    var day = monthEnd ? 31 : closingDay(ks.slice(-NEXT_MIN)), y = +last.slice(0, 4), m = +last.slice(5, 7), after = addDays(last, NEXT_GAP);
+    for (var k = 0; k < 3 && !out.nextK; k++) {
+      var mm = m + k, yy = y; while (mm > 12) { mm -= 12; yy++; }
+      var cand = day <= 31 ? keyOf(yy, mm, Math.min(day, monthLen(yy, mm))) : keyOf(yy, mm + 1, day - 31);
+      if (cand > after) out.nextK = cand;
+    }
+    out.ready = !!(out.nextK && todayK && todayK > out.nextK);
+    return out;
+  }
+
+  var api = { INBOX: INBOX, NEXT_MIN: NEXT_MIN, nextStatement: nextStatement, closingDay: closingDay, BEFORE: BEFORE, AFTER: AFTER, NEVER_DAYS: NEVER_DAYS, DBL_NOTE: DBL_NOTE, TWO_NOTE: TWO_NOTE,
     toKey: toKey, toCentsAny: toCentsAny, readStatements: readStatements, readInbox: readInbox, isImported: isImported, check: check,
     outCents: outCents, plan: plan, cardsFor: cardsFor, neverPosted: neverPosted, ledgerAmount: ledgerAmount,
     confirmOps: confirmOps, addBankOps: addBankOps, keepBankOps: keepBankOps, twoOps: twoOps, moveOps: moveOps,

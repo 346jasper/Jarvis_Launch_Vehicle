@@ -7,7 +7,7 @@
   --p-warn: #b88a00; --p-bad: #c7352b; --p-ok: #1f8a4c; --p-refund: #7a4fd0;
   --p-bar-track: #e2e5ea; --p-bar-fill: #1f8a4c; --p-bar-over: #c7352b;
   --p-row-out: #f5f6f8; --p-row-in: #dde1e7; --p-badge-j: #dbe7fb; --p-badge-j-ink: #1d4ea0; --p-badge-h: #fbdbe4; --p-badge-h-ink: #a01d48; --p-chip-edge: transparent;
-  --p-seis-stmt: #e3eaf2; --p-seis-man: #f5eedf; --p-seis-ghost: rgba(21,24,29,.13);
+  --p-seis-stmt: #d3efe6; --p-seis-man: #fbf1dc; --p-seis-hatch: #efcf8f; --p-ok-badge: #0f7a69; --p-ok-badge-ink: #ffffff; --p-need-badge: #f0a92b; --p-need-badge-ink: #2b1d00; --p-seis-halo: rgba(255,255,255,0); --p-seis-ghost: rgba(21,24,29,.13);
   --p-radius: 10px; --p-tap: 48px; --p-gap: 10px;
   --p-font: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --p-font-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
@@ -19,8 +19,8 @@
     --p-accent: #4cc280; --p-accent-ink: #0d1410; --p-pick: #5aa8e0; --p-pick-ink: #0b1218;
     --p-warn: #f2c94c; --p-bad: #ff6b5e; --p-ok: #4cc280; --p-refund: #b393ff;
     --p-bar-track: #262b33; --p-bar-fill: #4cc280; --p-bar-over: #ff6b5e;
-  --p-seis-stmt: #1e2935; --p-seis-man: #2d2920; --p-seis-ghost: rgba(238,240,243,.15); --p-row-out: #1b1f26; --p-row-in: #2a303a; --p-badge-j: #dbe7fb; --p-badge-j-ink: #1d4ea0; --p-badge-h: #fbdbe4; --p-badge-h-ink: #a01d48; --p-chip-edge: rgba(255,255,255,.6);
-    --p-seis-stmt: #1e2935; --p-seis-man: #2d2920; --p-seis-ghost: rgba(238,240,243,.15); --p-row-out: #1b1f26; --p-row-in: #2a303a; --p-badge-j: #dbe7fb; --p-badge-j-ink: #1d4ea0; --p-badge-h: #fbdbe4; --p-badge-h-ink: #a01d48; --p-chip-edge: rgba(255,255,255,.6);
+  --p-seis-stmt: #123a35; --p-seis-man: #2c2412; --p-seis-hatch: #43361a; --p-ok-badge: #2bb39b; --p-ok-badge-ink: #06231e; --p-need-badge: #f0a92b; --p-need-badge-ink: #2b1d00; --p-seis-halo: rgba(238,240,243,.3); --p-seis-ghost: rgba(238,240,243,.15); --p-row-out: #1b1f26; --p-row-in: #2a303a; --p-badge-j: #dbe7fb; --p-badge-j-ink: #1d4ea0; --p-badge-h: #fbdbe4; --p-badge-h-ink: #a01d48; --p-chip-edge: rgba(255,255,255,.6);
+    --p-seis-stmt: #123a35; --p-seis-man: #2c2412; --p-seis-hatch: #43361a; --p-ok-badge: #2bb39b; --p-ok-badge-ink: #06231e; --p-need-badge: #f0a92b; --p-need-badge-ink: #2b1d00; --p-seis-halo: rgba(238,240,243,.3); --p-seis-ghost: rgba(238,240,243,.15); --p-row-out: #1b1f26; --p-row-in: #2a303a; --p-badge-j: #dbe7fb; --p-badge-j-ink: #1d4ea0; --p-badge-h: #fbdbe4; --p-badge-h-ink: #a01d48; --p-chip-edge: rgba(255,255,255,.6);
     color-scheme: dark;
   }
 }
@@ -29,7 +29,7 @@
   --p-accent: #4cc280; --p-accent-ink: #0d1410; --p-pick: #5aa8e0; --p-pick-ink: #0b1218;
   --p-warn: #f2c94c; --p-bad: #ff6b5e; --p-ok: #4cc280; --p-refund: #b393ff;
   --p-bar-track: #262b33; --p-bar-fill: #4cc280; --p-bar-over: #ff6b5e;
-  --p-seis-stmt: #1e2935; --p-seis-man: #2d2920; --p-seis-ghost: rgba(238,240,243,.15); --p-row-out: #1b1f26; --p-row-in: #2a303a; --p-badge-j: #dbe7fb; --p-badge-j-ink: #1d4ea0; --p-badge-h: #fbdbe4; --p-badge-h-ink: #a01d48; --p-chip-edge: rgba(255,255,255,.6);
+  --p-seis-stmt: #123a35; --p-seis-man: #2c2412; --p-seis-hatch: #43361a; --p-ok-badge: #2bb39b; --p-ok-badge-ink: #06231e; --p-need-badge: #f0a92b; --p-need-badge-ink: #2b1d00; --p-seis-halo: rgba(238,240,243,.3); --p-seis-ghost: rgba(238,240,243,.15); --p-row-out: #1b1f26; --p-row-in: #2a303a; --p-badge-j: #dbe7fb; --p-badge-j-ink: #1d4ea0; --p-badge-h: #fbdbe4; --p-badge-h-ink: #a01d48; --p-chip-edge: rgba(255,255,255,.6);
   color-scheme: dark;
 }
 body { background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font); font-size: 16px; }
@@ -192,7 +192,7 @@ body { background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font);
 .c-picked { font-size: 14px; font-weight: 600; color: var(--p-pick); }
 .c-card .p-seg button[aria-pressed="true"], .c-primary:not(:disabled) { background: var(--p-pick); border-color: var(--p-pick); color: var(--p-pick-ink); }
 .c-card .p-seg button:disabled { opacity: .5; }
-.c-stmts { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; font-size: 14px; color: var(--p-ink-2); }
+.c-stmts { display: flex; flex-direction: column; gap: 4px; font-size: 14px; color: var(--p-ink-2); }
 
 /* ---------- Cover, Round 4 (purser-cover-rings.js): rings, seismograph, tithe bar ----------
    Group and card colors come from the sheet (set per element); the backgrounds below are the --p-seis-* variables. */
@@ -263,3 +263,19 @@ body { background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font);
 .l-day { display: flex; justify-content: space-between; gap: 8px; }
 .l-psum { font-family: var(--p-font-num); font-size: 12px; white-space: nowrap; }
 .l-mon .l-psum { font-size: 13px; }
+
+/* Dec 6 2026: "Last statement on the Ledger" lines (last · next, badge), and the seismograph's statement / typed-only
+   backgrounds as an HTML layer under the SVG (teal = on a statement; amber with diagonal stripes = typed only, waiting
+   for a statement); the badges use the same two meanings (teal caught up, amber needs attention). */
+.c-stl { display: grid; grid-template-columns: 48px 1fr; gap: 8px; align-items: center; min-height: 38px; }
+.c-stl .l-chip { width: 48px; }
+.c-stw { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; min-width: 0; }
+.c-stt { font-size: 14px; color: var(--p-ink-2); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.c-bd { font: 700 11.5px var(--p-font); padding: 4px 8px; border-radius: 999px; white-space: nowrap; }
+.c-bd.ok { background: var(--p-ok-badge); color: var(--p-ok-badge-ink); }
+.c-bd.need { background: var(--p-need-badge); color: var(--p-need-badge-ink); }
+.g-sbg { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
+.g-run { position: absolute; }
+.g-run.stmt, .g-sw.stmt { background: var(--p-seis-stmt); }
+.g-run.man, .g-sw.man { background: repeating-linear-gradient(45deg, var(--p-seis-man) 0 3px, var(--p-seis-hatch) 3px 5px); }
+.g-splot svg { position: relative; }

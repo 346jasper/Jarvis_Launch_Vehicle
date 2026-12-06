@@ -231,14 +231,27 @@ with sync_playwright() as p:
     check("Free" in txt(page, ".g-tip") and "no spending · typed only" in txt(page, ".g-tip"), "a quiet day on a card with no statements: typed only (%r)" % txt(page, ".g-tip"))
     page.mouse.click(box["x"] + (80.5 / 92) * box["width"], box["y"] + 20); wait(page)
     check(page.locator(".g-tip").count() == 0 or "Dec 20" not in txt(page, ".g-tip"), "a future day can't be tapped")
-    bg = page.evaluate("""() => { var r = [...document.querySelectorAll('.g-splot svg rect')]; var s = getComputedStyle(document.documentElement);
-        return [r.filter(x => x.getAttribute('fill') === s.getPropertyValue('--p-seis-stmt').trim()).length, r.filter(x => x.getAttribute('fill') === s.getPropertyValue('--p-seis-man').trim()).length]; }""")
+    bg = page.evaluate("""() => ['stmt', 'man'].map(k => [...document.querySelectorAll('.g-sbg .g-run.' + k)].reduce((a, r) => a + +r.dataset.days, 0))""")
     # statement days in Oct-Dec view: WF Oct 1 - Nov 30 = 61, Amzn Oct 1 - Nov 18 = 49; every other past day typed only: 6 x 73 - 110
     check(bg == [110, 6 * 73 - 110], "backgrounds: statement days vs typed-only days, nothing after today (%s)" % bg)
     ghost = page.evaluate("() => [...document.querySelectorAll('.g-splot svg rect')].filter(r => r.getAttribute('fill') === getComputedStyle(document.documentElement).getPropertyValue('--p-seis-ghost').trim()).length")
     check(ghost == 6, "WF's ghost: its rent day (1st) and garage day (9th) in each of the 3 months (%d)" % ghost)
     check(not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
+
+    # Dec 6: the last-statement card: "Last · next" from 3 statements on, a badge (teal caught up, amber ready to import)
+    page = new_page()
+    ls = page.evaluate("() => [...document.querySelectorAll('.c-stl')].map(l => [l.querySelector('.l-chip').textContent, l.querySelector('.c-stt').textContent, (l.querySelector('.c-bd') || {}).className || '', (l.querySelector('.c-bd') || {}).textContent || ''])")
+    check(ls == [["WF", "Last Nov 30 · next Dec 31", "c-bd ok", "Caught up"], ["Amzn", "Last Nov 18 · next Dec 18", "c-bd ok", "Caught up"]], "last-statement lines and badges (%s)" % ls)
+    check("No statements yet:" in txt(page, "#c-rings") and page.locator(".c-stl").count() == 2, "cards with no statement still listed below the lines")
+    page.context.close()
+    keep = copy.deepcopy(TABS["Statements"])
+    TABS["Statements"] = [keep[0], ["WF Chk", ks("2026-08-01"), ks("2026-08-31"), ""], keep[1], keep[2], ["Amzn", ks("2026-10-19"), ks("2026-11-18"), ""], ["Amzn", ks("2026-09-19"), ks("2026-10-18"), ""]]
+    page = new_page()
+    ls = page.evaluate("() => [...document.querySelectorAll('.c-stl')].map(l => [l.querySelector('.c-stt').textContent, (l.querySelector('.c-bd') || {}).textContent || ''])")
+    check(ls == [["Last Oct 31 · next Nov 30", "Ready to import"], ["Last Nov 18", ""]], "WF's November statement has closed: Ready to import; Amzn with 2 statements: no next, no badge (%s)" % ls)
+    check(page.locator(".c-bd.need").count() == 1, "the ready badge is the amber one")
+    page.context.close(); TABS["Statements"] = keep
 
     # a Monthly that differs from the Ledger is shown, and only for that month
     TABS["Monthly"] = monthly(); TABS["Monthly"][3][14] = 999
@@ -267,6 +280,11 @@ with sync_playwright() as p:
             fits = page.evaluate("() => [...document.querySelectorAll('.g-ring')].every(r => r.getBoundingClientRect().right <= innerWidth)")
             check(fits, "%d px %s: the rings fit" % (w, theme))
             page.locator("#p-tab-cover").screenshot(path=SHOTS + "/rings-%d-%s.png" % (w, theme))
+            tap(page.locator(".g-seg button", has_text="3 mo"), page)
+            page.locator(".g-card", has_text="Seismograph").screenshot(path=SHOTS + "/seis-%d-%s.png" % (w, theme))
+            page.locator("section.p-card", has_text="Last statement on the Ledger").screenshot(path=SHOTS + "/laststmt-%d-%s.png" % (w, theme))
+            over = page.evaluate("() => [...document.querySelectorAll('.c-stl')].filter(l => l.scrollWidth > l.clientWidth + 1).length")
+            check(over == 0, "%d px %s: every last-statement line fits (the badge wraps under when needed)" % (w, theme))
             page.context.close()
 
     check(not writes, "the Cover's rings never write (%s)" % writes)
