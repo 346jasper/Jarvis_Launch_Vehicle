@@ -198,5 +198,13 @@ eq(nx(["2026-11-18", "2026-09-18", "2026-10-18"], "2026-12-06"), ["2026-11-18", 
 eq(R.nextStatement([], "2026-12-06"), null, "no statements: nothing");
 eq(nx(["2026-11-03", "2026-12-02", "2027-01-03"], "2027-01-20"), ["2027-01-03", "2027-02-03", false], "the next month, never the same one (more than 14 days later)");
 
+// Dec 9: the same day and amount at two different vendors is not a double charge (coffee $18 and two parking $18 on one day)
+var three = variant(function (c) { c[9][5] = "Coffee shop"; c[9][4] = "COFFEE"; c[9][6] = 9; c[9][3] = "2026-11-30"; });   // row 11 → $9 coffee on Nov 30, beside the two $9 parking rows
+var pl3 = R.plan(m, three);
+var parkDbl = pl3.dbl.filter(function (g) { return g.rows[0].vendor === "Parking"; });
+eq(parkDbl.map(function (g) { return g.rows.map(function (b) { return b._row; }); }), [[12, 13]], "the two Parking rows are still one double");
+ok(!pl3.dbl.some(function (g) { return g.rows.some(function (b) { return b.vendor === "Coffee shop"; }); }), "the coffee at the same amount on the same day stays out of it");
+ok(pl3.fresh.some(function (b) { return b.vendor === "Coffee shop"; }), "the coffee is an ordinary not-entered card");
+
 console.log("test-reconcile: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

@@ -135,6 +135,9 @@
     return { amt: amt, fresh: fresh };
   }
 
+  // a possible double charge = the same day, amount and vendor
+  function dblKey(b) { return b.dateK + "|" + b.cents + "|" + lc(b.vendor); }
+
   // what importing a waiting statement does
   function plan(m, stmt) {
     var banks = stmt.rows.slice();
@@ -145,7 +148,8 @@
     var isAuto = {}; auto.forEach(function (b) { isAuto[b._row] = 1; });
     // the same amount twice on one day (transfers and paychecks left out); only rows not matched to an entry become the card
     var groups = {}, dbl = [], inDbl = {};
-    banks.forEach(function (b) { if (!isAuto[b._row]) { var k = b.dateK + "|" + b.cents; (groups[k] = groups[k] || []).push(b); } });
+    // grouped by vendor too (Dec 9: coffee and two parking charges of $18.00 on one day are not one double charge)
+    banks.forEach(function (b) { if (!isAuto[b._row]) { var k = dblKey(b); (groups[k] = groups[k] || []).push(b); } });
     Object.keys(groups).forEach(function (k) {
       var g = groups[k], open = g.filter(function (b) { return !matched[b._row]; });
       if (g.length >= 2 && open.length) { dbl.push({ rows: open, matchedToo: g.length - open.length }); open.forEach(function (b) { inDbl[b._row] = 1; }); }
@@ -166,7 +170,7 @@
   function cardsFor(m, stmt) {
     var dblRows = stmt.rows.filter(function (b) { return b.note.indexOf(DBL_NOTE) === 0; });
     var groups = {}, dbl = [];
-    dblRows.forEach(function (b) { var k = b.dateK + "|" + b.cents; (groups[k] = groups[k] || []).push(b); });
+    dblRows.forEach(function (b) { var k = dblKey(b); (groups[k] = groups[k] || []).push(b); });
     Object.keys(groups).forEach(function (k) { dbl.push({ rows: groups[k], matchedToo: 0 }); });
     var left = stmt.rows.filter(function (b) { return b.note.indexOf(DBL_NOTE) !== 0; });
     var lc2 = leftoverCards(m, stmt.account, left, {});
