@@ -279,3 +279,101 @@ body { background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font);
 .g-run.stmt, .g-sw.stmt { background: var(--p-seis-stmt); }
 .g-run.man, .g-sw.man { background: repeating-linear-gradient(45deg, var(--p-seis-man) 0 3px, var(--p-seis-hatch) 3px 5px); }
 .g-splot svg { position: relative; }
+
+/* ---------- The Tally (Round 6, Dec 2026): the old sheet beside Scribe or on its own (js/purser-tally-view.js) ----------
+   Group and card colors come from the sheet (set per element as --g / --gi / --tint / --c); only neutral colors live here. */
+:root { --t-amber: #f0a92b; --t-new: var(--p-pick); --t-bh: 18px; --t-nh: 28px; --t-rh: 15px; --t-fs: 12px; --t-pad: 4px; }
+.t-full { --t-bh: 17px; --t-nh: 26px; --t-rh: 13px; --t-fs: 10px; --t-pad: 1.5px; }
+.t-switch { display: flex; align-items: center; gap: 8px; }
+.t-swlab { font-size: 13px; color: var(--p-ink-2); }
+.t-sw { display: inline-flex; border: 1px solid var(--p-line); border-radius: 7px; overflow: hidden; }
+.t-sw button { border: 0; background: var(--p-surface); color: var(--p-ink); font: 500 13px var(--p-font); padding: 5px 11px; cursor: pointer; }
+.t-sw button.on { background: var(--p-pick); color: var(--p-pick-ink); font-weight: 600; }
+.t-tally { box-sizing: border-box; position: relative; display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font); }
+.t-tally[hidden] { display: none; }
+body.t-beside, body.t-full { height: 100vh; overflow: hidden; display: grid; }
+body.t-beside { grid-template-columns: 440px minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+body.t-beside .lv-parts { grid-column: 1; grid-row: 1; max-width: none; width: 100%; }
+body.t-beside #p-shell { grid-column: 1; grid-row: 2; overflow-y: auto; max-width: none; width: 100%; margin: 0; box-sizing: border-box; }
+body.t-beside .t-tally { grid-column: 2; grid-row: 1 / -1; border-left: 1px solid var(--p-line); }
+body.t-full { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+body.t-full .lv-parts, body.t-full #p-shell { display: none; }
+body.t-full .t-tally { grid-column: 1; grid-row: 1; }
+body.t-beside script, body.t-full script { display: none; }
+.t-top { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--p-line); white-space: nowrap; font-size: 13px; }
+.t-title { font-size: 16px; margin: 0 4px 0 0; }
+.t-arrow, .t-btn { border: 1px solid var(--p-line); background: var(--p-surface); color: var(--p-ink); border-radius: 6px; font: 500 13px var(--p-font); padding: 3px 9px; cursor: pointer; }
+.t-arrow:disabled { opacity: .4; cursor: default; }
+.t-month { font: 600 13px var(--p-font); border: 1px solid var(--p-line); border-radius: 6px; background: var(--p-surface); color: var(--p-ink); padding: 3px 4px; }
+.t-upd { color: var(--p-ink-2); font-size: 12px; }
+.t-swtop { margin-left: auto; }
+.t-sum { flex: none; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 14px; padding: 4px 8px; border-bottom: 1px solid var(--p-line); font-size: 12px; }
+.t-stab { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.t-stab th, .t-stab td { padding: 0 7px; text-align: right; white-space: nowrap; line-height: 16px; }
+.t-sh { background: var(--g); color: var(--gi); border-radius: 3px; font-weight: 600; }
+.t-net { background: var(--p-ink-2); color: var(--p-bg); }
+.t-sl { text-align: left !important; color: var(--p-ink-2); padding-left: 0 !important; }
+.t-stot td { font-weight: 700; font-size: 13px; }
+.t-over { color: var(--p-bad); font-weight: 600; }
+.t-mut { color: var(--p-ink-2); }
+.t-amber { color: #b86f00; }
+.t-small { font-size: 11px; margin-top: 4px; }
+.t-ent { display: flex; flex-direction: column; gap: 3px; }
+.t-enth { color: var(--p-ink-2); font-weight: 600; }
+.t-cards { display: grid; grid-template-columns: repeat(3, auto); gap: 3px 10px; }
+.t-card { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.t-card .l-chip { min-width: 38px; font-size: 11px; padding: 0 4px; }
+.t-info { display: flex; flex-direction: column; gap: 4px; max-width: 380px; }
+.t-hint { color: var(--p-ink-2); font-size: 11.5px; line-height: 1.3; }
+.t-legend { display: flex; flex-wrap: wrap; gap: 2px 8px; font-size: 11px; color: var(--p-ink-2); }
+.t-lgk { padding: 0 4px; border-radius: 2px; color: var(--p-ink); }
+.t-lgk.t-agree { background: var(--p-surface-2); }
+.t-check, .t-msg { flex: none; margin: 4px 8px; }
+.t-scroll { flex: 1; min-height: 0; overflow: auto; }
+.t-full .t-scroll { overflow-x: hidden; }
+.t-full .t-scroll.t-wide { overflow-x: auto; }
+.t-grid { display: grid; font: var(--t-fs) var(--p-font); font-variant-numeric: tabular-nums; letter-spacing: -.1px; }
+.t-beside .t-grid { width: max-content; min-width: 100%; }
+.t-full .t-grid { width: 100%; }
+.t-c { box-sizing: border-box; text-align: right; padding: 0 var(--t-pad); white-space: nowrap; height: var(--t-rh); line-height: var(--t-rh); background: var(--p-bg); }
+.t-gs { border-left: 2px solid var(--p-line); }
+.t-ban { position: sticky; top: 0; z-index: 3; height: var(--t-bh); line-height: var(--t-bh); text-align: center; background: var(--g); color: var(--gi); font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.t-ban.t-lab { background: var(--p-bg); }
+.t-cn { position: sticky; top: var(--t-bh); z-index: 3; height: var(--t-nh); line-height: 1.05; font-weight: 600; white-space: normal; display: flex; align-items: flex-end; justify-content: flex-end; padding-bottom: 1px; hyphens: manual; }
+.t-full .t-cn { font-size: .95em; }
+
+.t-hr { position: sticky; z-index: 3; }
+.t-h1 { top: calc(var(--t-bh) + var(--t-nh)); color: var(--p-ink-2); }
+.t-h2 { top: calc(var(--t-bh) + var(--t-nh) + var(--t-rh)); color: var(--p-ink-2); }
+.t-h3 { top: calc(var(--t-bh) + var(--t-nh) + 2 * var(--t-rh)); font-weight: 700; }
+.t-h4 { top: calc(var(--t-bh) + var(--t-nh) + 3 * var(--t-rh)); }
+.t-h5 { top: calc(var(--t-bh) + var(--t-nh) + 4 * var(--t-rh)); color: var(--p-ink-2); border-bottom: 1px solid var(--p-line); }
+.t-h5.t-over { color: var(--p-bad); }
+.t-lab { text-align: left; color: var(--p-ink-2); font-weight: 600; }
+.t-beside .t-lab { position: sticky; left: 0; z-index: 4; }
+.t-beside .t-ban.t-lab, .t-beside .t-cn.t-lab, .t-beside .t-hr.t-lab { z-index: 5; }
+button.t-c { border: 0; font: inherit; color: inherit; cursor: pointer; width: 100%; }
+.t-bud.t-ed { color: var(--p-pick); text-decoration: underline dotted; text-underline-offset: 2px; }
+.t-bud.t-calc { font-style: italic; }
+.t-editing { outline: 2px solid var(--p-pick); outline-offset: -2px; }
+.t-e { border: 1px solid transparent; }
+.t-e.t-agree { background: var(--tint); }
+.t-e.t-wait { font-weight: 800; }
+.t-e.t-dis { outline: 1.5px solid var(--t-amber); outline-offset: -1.5px; }
+.t-e.t-fad { color: var(--p-ink-2); opacity: .55; }
+.t-e.t-new { border: 1.5px dashed var(--t-new); }
+.t-lgk.t-wait { font-weight: 800; } .t-lgk.t-dis { outline: 1.5px solid var(--t-amber); } .t-lgk.t-fad { opacity: .55; } .t-lgk.t-new { border: 1.5px dashed var(--t-new); }
+.t-pop { position: absolute; z-index: 10; box-sizing: border-box; background: var(--p-surface); border: 1px solid var(--p-line); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.2); padding: 8px 10px; font-size: 12.5px; display: flex; flex-direction: column; gap: 4px; }
+.t-pop h4 { margin: 0 18px 2px 0; font-size: 13px; }
+.t-pop .l-chip { font-size: 11px; min-width: 36px; padding: 0 4px; }
+.t-x { position: absolute; top: 2px; right: 4px; border: 0; background: none; color: var(--p-ink-2); font-size: 18px; cursor: pointer; }
+.t-in { font-size: 14px; padding: 6px 8px; min-height: 0; }
+.t-poprow { display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+.t-save { background: var(--p-pick); color: var(--p-pick-ink); border-color: var(--p-pick); font-weight: 600; }
+.t-save:disabled { opacity: .6; }
+.t-wait.p-hint { margin: 12px; }
+.t-auth { display: flex; align-items: center; gap: 8px; margin: 4px 8px; }
+/* Beside is narrower: the hint goes, the legend fits on one line, so more numbers show on a 589 px laptop screen */
+.t-beside .t-hint { display: none; }
+.t-beside .t-info { max-width: none; flex-basis: 100%; }
+.t-beside .t-legend { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }

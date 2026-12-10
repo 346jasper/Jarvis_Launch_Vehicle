@@ -49,6 +49,7 @@
     var st = (raw.settings || []).map(function (r) { return r && r.length ? r[0] : ""; });
     m.people = { j: clean(st[7]), h: clean(st[8]) };
     m.emails = { j: lc(clean(st[24])), h: lc(clean(st[25])) };
+    var rs = Number(st[23]); m.refreshSec = isFinite(rs) && clean(st[23]) !== "" ? rs : null;   // Settings B24 (Round 6: The Tally's Full mode)
     (raw.vendors || []).forEach(function (r) {
       var name = str(r[0]); if (!clean(name)) return;
       var v = { name: name, cat: clean(r[1]) };

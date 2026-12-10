@@ -18,10 +18,12 @@ node tests/test-purser.js
 node tests/test-reconcile.js
 node tests/test-rings.js
 node tests/test-queue.js
+node tests/test-tally.js
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/meds_check.py
 python3 tests/purser_check.py
 python3 tests/reconcile_check.py
 python3 tests/rings_check.py
 python3 tests/queue_check.py
+python3 tests/tally_check.py
 node tests/test-crows-nest.js
 python3 tests/crows_check.py

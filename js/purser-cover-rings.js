@@ -8,6 +8,7 @@
   "use strict";
   var P = root.PurserPlan, G = root.PurserRings;
   var EXTRA = ["Groups!A2:C", "Settings!B37", "Monthly!A2:V"];
+  var BUDGETS_RANGE = "Budgets!A2:D";
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   var WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -39,11 +40,25 @@
 
   /* ---------- reading ---------- */
   function onRead(sheets) {
-    return sheets.batchGet(EXTRA).then(function (v) {
+    // Round 6: the Budgets tab on its own (a missing tab means the Categories budgets, with a Sheet check line)
+    var bud = sheets.batchGet([BUDGETS_RANGE]).then(function (b) { return b[0] || []; }, function () { return null; });
+    return Promise.all([sheets.batchGet(EXTRA), bud]).then(function (both) {
+      var v = both[0];
       var groups = P.buildModel({ groups: v[0] }).groups;
       var rate = v[1] && v[1][0] && typeof v[1][0][0] === "number" ? v[1][0][0] : null;
-      extra = { groups: groups, rate: rate, monthly: v[2] || [] }; extraErr = "";
+      extra = { groups: groups, rate: rate, monthly: v[2] || [], budgets: both[1] }; extraErr = "";
     }, function (e) { extra = null; extraErr = (e && e.message) || String(e); });
+  }
+  // Round 6: everything a month's budgets need (PurserBudgets.monthBudgets), for the rings, The Tally and Scribe's line
+  function budgetData(m) {
+    var B = root.PurserBudgets; if (!B || !m) return null;
+    var read = extra && extra.budgets ? B.readRows(extra.budgets, m) : { rows: [], problems: [] };
+    if (extra && !extra.budgets) read.problems.push("The Budgets tab couldn't be read, so the Categories budgets are used.");
+    return { rows: read.rows, problems: read.problems, rate: extra ? extra.rate : null, firstYm: firstMonthly(), raw: extra ? extra.budgets : null };
+  }
+  function monthBudgets(m, ym) {
+    var d = budgetData(m); if (!d) return null;
+    return root.PurserBudgets.monthBudgets(m, d.rows, ym, d.rate, d.firstYm);
   }
   // the Monthly row for a month: { ym: {L, N, O, P, Q, R, S, E, V} in cents }
   function monthlyRow(ym) {
@@ -103,8 +118,10 @@
     var mid = el("div", "g-mtitle"); mid.appendChild(el("b", null, ymName(ui.ym)));
     mid.appendChild(el("span", "p-hint", cur ? "This month so far" : "Finished month"));
     nav.appendChild(prev); nav.appendChild(mid); nav.appendChild(next); card.appendChild(nav);
-    var mr = G.monthRings(m, ui.ym, extra ? extra.rate : null);
+    var mr = G.monthRings(m, ui.ym, extra ? extra.rate : null, monthBudgets(m, ui.ym));
     if (!extra) card.appendChild(el("p", "p-check", "Couldn't read the Groups, Settings B37 or Monthly tab (" + extraErr + "), so the rings are grey and the tithe bar has no target."));
+    var bd = extra ? budgetData(m) : null;
+    if (bd && bd.problems.length) card.appendChild(el("p", "p-check", "Sheet check: " + bd.problems.join(" ")));
     var grid = el("div", "g-rings");
     mr.rings.forEach(function (r) {
       var b = el("button", "g-ring" + (ui.ring === r.group ? " on" : "")); b.type = "button";
@@ -281,5 +298,8 @@
     box.appendChild(titheCard(r.mr));
   }
 
-  root.PurserCoverRings = { onRead: onRead, paint: paint, groups: function () { return extra ? extra.groups : []; }, ui: function () { return ui; }, compare: compare, monthlyRow: monthlyRow };
+  root.PurserCoverRings = { onRead: onRead, paint: paint, groups: function () { return extra ? extra.groups : []; }, ui: function () { return ui; }, compare: compare, monthlyRow: monthlyRow,
+    budgetData: budgetData, monthBudgets: monthBudgets, firstMonthly: firstMonthly,
+    // Scribe's "of $…" line (Round 6): a category's budget for a month, or undefined when nothing has been read yet
+    budgetFor: function (m, cat, ym) { var b = extra ? monthBudgets(m, ym) : null; if (!b) return undefined; var x = b.cat[String(cat).toLowerCase()]; return x ? x.cents : null; } };
 })(this);

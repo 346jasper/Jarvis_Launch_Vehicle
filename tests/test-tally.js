@@ -1,0 +1,197 @@
+/* test-tally.js: Round 6 rules, js/purser-budgets.js (every month's budget) and js/purser-tally.js (The Tally), on a
+   made-up stand-in sheet (this repo is public: no real figures). Every Tally total is checked against an independent copy
+   of the Monthly tab's SUMIFS formulas, so a finished month on the page must equal Monthly. Run: node tests/test-tally.js */
+var P = require("../js/purser-plan.js"), B = require("../js/purser-budgets.js"), T = require("../js/purser-tally.js"), G = require("../js/purser-rings.js");
+var pass = 0, fail = 0;
+function ok(c, what) { if (c) pass++; else { fail++; console.log("FAIL " + what); } }
+function eq(a, b, what) { ok(JSON.stringify(a) === JSON.stringify(b), what + " (got " + JSON.stringify(a) + ", want " + JSON.stringify(b) + ")"); }
+var S = P.keyToSerial, TODAY = "2026-12-05";
+
+var CATS = [["WET Design", "Income", "Income", 5000], ["Haley's Job", "Income", "Income", 3000], ["Passive", "Income", "Income", "-"],
+  ["Tithe", "Tithe", "Expense", 800], ["Rent", "Reoccurring", "Expense", 1500], ["Subscriptions", "Reoccurring", "Expense", 50],
+  ["Groceries", "Habits", "Expense", 600], ["Restaurants", "Habits", "Expense", 200], ["Auto", "Surprises", "Expense", 300],
+  ["Medical", "Surprises", "Expense", 120], ["Transfer", "Transfer", "Transfer", "-"], ["To Webull", "Savings", "Savings", "-"],
+  ["Unassigned", "Surprises", "Expense", 0], ["Laundry", "Reoccurring", "Expense", 10], ["Surprise income", "Income", "Income", "-"]];
+var VENDORS = [["Payroll A", "WET Design"], ["Payroll B", "Haley's Job"], ["Landlord", "Rent"], ["Streamer", "Subscriptions"], ["Market", "Groceries"],
+  ["Diner", "Restaurants"], ["Garage", "Auto"], ["Clinic", "Medical"], ["Card payment", "Transfer"], ["Broker", "To Webull"], ["Chase Savings (tithe)", "Tithe"],
+  ["Rent Co", "Passive"], ["Washer", "Laundry"]];
+var GROUPS = [["Income", "#2F9E44", 1], ["Reoccurring", "#FAB005", 2], ["Habits", "#FD7E14", 3], ["Surprises", "#E03131", 4], ["Tithe", "#7048E8", 5], ["Transfer", "#868E96", 6], ["Savings", "#495057", 7]];
+function L(k, vendor, amt, acct, over, src, recon) { return [S(k), vendor, amt, acct, "", over || "", "", "", "", "", "", src || "Statement", recon ? S(recon) : ""]; }
+var ledger = [
+  L("2026-07-20", "Garage", 999, "WF Chk"),                                   // July: before the first Monthly month, never averaged
+  L("2026-08-01", "Landlord", 1500, "WF Chk"), L("2026-08-05", "Garage", 600, "WF Chk"), L("2026-08-06", "Clinic", 40, "REI"),
+  L("2026-08-15", "Payroll A", 2400, "WF Chk"), L("2026-08-16", "Chase Savings (tithe)", 240, "Chs Chk"),
+  L("2026-09-01", "Landlord", 1500, "WF Chk"), L("2026-09-03", "Market", 82.15, "Amzn"), L("2026-09-08", "Market", -8.25, "Amzn"),
+  L("2026-09-09", "Garage", 0.03, "WF Chk"), L("2026-09-15", "Payroll A", 2500, "WF Chk"), L("2026-09-30", "Payroll B", 1400, "Chs Chk"),
+  L("2026-09-12", "Chase Savings (tithe)", 390, "Chs Chk"), L("2026-09-20", "Chase Savings (tithe)", -25.5, "Chs Chk"),
+  L("2026-09-21", "Chase Savings (tithe)", 300, "Chs Chk", "Transfer"), L("2026-09-22", "Chase Savings (tithe)", -300, "Chs Chk", "Transfer"),
+  L("2026-09-05", "Card payment", 800, "WF Chk"), L("2026-09-06", "Broker", 1000, "WF Chk"), L("2026-09-07", "Mystery shop", 19.99, "REI"),
+  L("2026-10-01", "Landlord", 1500, "WF Chk"), L("2026-10-02", "Market", 70, "Amzn"), L("2026-10-15", "Payroll A", 2600, "WF Chk"),
+  L("2026-10-20", "Rent Co", 1000, "Chs Chk"), L("2026-10-21", "Refund check", 300, "Chs Chk", "Surprise income"), L("2026-10-22", "Clinic", 60, "REI"),
+  L("2026-11-01", "Landlord", 1500, "WF Chk"), L("2026-11-30", "Market", 50, "Amzn"), L("2026-11-02", "Washer", 4, "Chs Chk"),
+  L("2026-12-01", "Payroll A", 2000, "WF Chk", "", "Jensen", "2026-12-04"),           // typed and matched → agree
+  L("2026-12-02", "Market", 20, "Amzn", "", "Jensen"),                                 // typed, waiting
+  L("2026-12-03", "Market", 31.5, "Amzn", "", "Haley"),                               // typed, the bank says otherwise (a card)
+  L("2026-12-02", "Diner", 12, "REI"),                                                 // statement only → faded
+  L("2026-12-01", "Diner", 40, "REI", "", "Haley"),                                    // typed, waiting
+  L("2026-12-03", "Chase Savings (tithe)", 150, "Chs Chk", "", "Jensen"),
+  L("2026-12-04", "Card payment", 500, "WF Chk", "", "Jensen"), L("2026-12-04", "Broker", 300, "WF Chk", "", "Jensen"),
+  ["", "No date", 5, "REI", "", "", "", "", "", "", "", "Jensen", ""], [S("2026-12-04"), "Text amount", "abc", "REI", "", "", "", "", "", "", "", "Jensen", ""]
+];
+var SET = [[""], [""], [""], [""], [""], [""], ["Work"], ["Jensen"], ["Haley"]]; for (var i = 9; i < 23; i++) SET.push([""]); SET.push([40]);
+var m = P.buildModel({ settings: SET, vendors: VENDORS, categories: CATS,
+  accounts: [["WF Chk", "J", "", "", "#C8102E", "WF"], ["Chs Chk", "J&H", "", "", "#0B3D91", "Chs"], ["Amzn", "J", "", "", "#232F3E", "Amzn"], ["REI", "J", "", "", "#3B5B3A", "REI"], ["Free", "H", "", "", "#4DABF7", "Free"]],
+  ledger: ledger, groups: GROUPS });
+eq(m.refreshSec, 40, "Settings B24 read as the refresh seconds");
+
+/* ---------- budgets ---------- */
+eq(B.howOf(m.cmap["auto"]), "average", "Auto is averaged"); eq(B.howOf(m.cmap["unassigned"]), "none", "Unassigned has no budget");
+eq(B.howOf(m.cmap["tithe"]), "tithe", "Tithe worked out"); eq(B.howOf(m.cmap["rent"]), "typed", "Rent typed"); eq(B.howOf(m.cmap["laundry"]), "typed", "Laundry (Reoccurring) typed");
+eq(B.howOf(m.cmap["wet design"]), "typed", "checks typed"); eq(B.howOf(m.cmap["passive"]), "none", "Passive none"); eq(B.howOf(m.cmap["surprise income"]), "none", "Surprise income none");
+eq(B.howOf(m.cmap["transfer"]), "none", "Transfer none");
+var BUD = [["Month", "x"].slice(0, 0)].slice(1);   // Budgets A2:D as read
+BUD = [[S("2026-10-01"), "Groceries", 650, "first"], [S("2026-12-01"), "groceries", 700, "later"], [S("2026-12-01"), "Groceries", 720, "same month, lower row wins"],
+  [S("2026-11-01"), "Auto", 50, "ignored: worked out"], ["", "", "", ""], ["junk", "Rent", 5, ""], [S("2026-11-01"), "Nope", 5, ""], [S("2026-11-01"), "WET Design", 5500, ""]];
+var rd = B.readRows(BUD, m);
+eq(rd.rows.length, 4, "4 usable Budgets rows"); eq(rd.problems.length, 3, "3 rows explained (worked out, junk month, unknown category)");
+eq(rd.rows[1].cat, "Groceries", "category spelled as on Categories");
+var b9 = B.monthBudgets(m, rd.rows, "2026-09", 0.1, "2026-08");
+eq(b9.cat.groceries.cents, 60000, "Sep groceries = Categories D (the Oct change isn't back-dated)"); eq(b9.cat.groceries.how, "start", "how = start");
+eq(b9.cat.auto.cents, 60000, "Sep Auto = Aug's 600 (one finished month; July left out)"); eq(b9.cat.auto.months, 1, "averaged over 1 month");
+eq(b9.cat.medical.cents, 4000, "Sep Medical = Aug 40");
+eq(b9.cat.tithe.cents, 39000, "Sep Tithe = 10% of Sep's checks (3,900)");
+eq(b9.jobs, 800000, "checks budget 8,000"); eq(b9.income, 800000 - 39000, "Income budget = checks - tithe");
+eq(b9.cat.unassigned.cents, null, "Unassigned: none"); eq(b9.cat.passive.cents, null, "Passive: none");
+var b8 = B.monthBudgets(m, rd.rows, "2026-08", 0.1, "2026-08");
+eq(b8.cat.auto.cents, 30000, "August (no month before) = Categories D"); eq(b8.cat.auto.how, "start", "August how = start");
+var b10 = B.monthBudgets(m, rd.rows, "2026-10", 0.1, "2026-08");
+eq(b10.cat.groceries.cents, 65000, "Oct groceries = the Oct change"); eq(b10.cat.groceries.since, "2026-10", "since Oct");
+eq(b10.cat.auto.cents, Math.round((60000 + 3) / 2), "Oct Auto = average of Aug and Sep (rounded)");
+var b11 = B.monthBudgets(m, rd.rows, "2026-11", 0.1, "2026-08");
+eq(b11.cat["wet design"].cents, 550000, "WET Design from Nov = 5,500"); eq(b11.cat.groceries.cents, 65000, "Nov groceries keeps Oct's");
+eq(b11.cat.medical.cents, Math.round((4000 + 0 + 6000) / 3), "Nov Medical = average of Aug, Sep, Oct (a month with none counts as 0)");
+var b12 = B.monthBudgets(m, rd.rows, "2026-12", 0.1, "2026-08");
+eq(b12.cat.groceries.cents, 72000, "Dec groceries: two rows for Dec, the lower one wins");
+eq(b12.cat.tithe.cents, 20000, "Dec tithe = 10% of the checks so far (2,000)");
+eq(b12.income, 550000 + 300000 - 20000, "Dec Income budget");
+eq(B.monthBudgets(m, [], "2026-12", null, "2026-08").cat.tithe.cents, 80000, "no tithe rate → Categories D");
+var many = B.monthBudgets(m, [], "2028-06", 0.1, "2026-08"); eq(many.cat.auto.months, 12, "the average stops at 12 months");
+eq(many.cat.auto.from, "2027-06", "12 months back from Jun 2028"); eq(B.budgetFor(m, rd.rows, "Rent", "2026-12", 0.1, "2026-08"), 150000, "budgetFor");
+eq(B.monthBudgets(m, [], "2026-12", 0.1, null).cat.auto.months, 12, "no first month: 12 months back");
+
+// changing a budget
+ok(B.editable(m, "Groceries", "2026-12", TODAY), "Groceries editable this month"); ok(!B.editable(m, "Groceries", "2026-11", TODAY), "not last month");
+ok(!B.editable(m, "Auto", "2026-12", TODAY), "Auto never (worked out)"); ok(!B.editable(m, "Tithe", "2026-12", TODAY), "Tithe never");
+ok(!B.editable(m, "Unassigned", "2026-12", TODAY), "Unassigned never"); ok(B.editable(m, "Haley's Job", "2026-12", TODAY), "a check editable");
+var ch = B.changeOps(m, BUD, "restaurants", "2026-12", 26000, " Holiday dinners ", "Jensen", TODAY);
+eq(ch.row, 10, "a new change goes after the last used row (9)"); eq(ch.update, false, "new row");
+eq(ch.ops.map(function (o) { return [o.tab, o.row, o.col, o.v, o.fmt || ""]; }), [["Budgets", 10, 0, S("2026-12-01"), "date"], ["Budgets", 10, 1, "Restaurants", ""], ["Budgets", 10, 2, 260, "money"],
+  ["Budgets", 10, 3, "Holiday dinners · Changed on The Tally by Jensen, 2026-12-05.", ""]], "the four cells");
+var up = B.changeOps(m, BUD, "Groceries", "2026-12", 70001, "", "Haley", TODAY);
+eq(up.row, 4, "same month and category: updates the row that counts (the lower one)"); eq(up.update, true, "update");
+eq(up.ops[3].v, "Changed on The Tally by Haley, 2026-12-05.", "note without a reason");
+ok(B.changeOps(m, BUD, "Auto", "2026-12", 100, "", "J", TODAY).why, "refused: worked out"); ok(B.changeOps(m, BUD, "Rent", "2026-11", 100, "", "J", TODAY).why, "refused: last month");
+ok(B.changeOps(m, BUD, "Rent", "2026-12", 0, "", "J", TODAY).why, "refused: $0"); ok(B.changeOps(m, BUD, "Ghost", "2026-12", 5, "", "J", TODAY).why, "refused: unknown");
+eq(B.changeOps(m, [], "Rent", "2026-12", 100, "", "J", TODAY).row, 2, "an empty tab starts at row 2");
+// the requests it makes: Budgets is not a protected tab, and the money / date formats are set
+var R = require("../js/purser-reconcile.js");
+var req = R.toRequests(ch.ops, { Budgets: 880014 });
+eq(req.length, 4, "4 cell writes"); eq(req[0].updateCells.start, { sheetId: 880014, rowIndex: 9, columnIndex: 0 }, "row 10, column A");
+ok(/yyyy-mm-dd/.test(JSON.stringify(req[0])), "A as a date"); ok(/#,##0.00/.test(JSON.stringify(req[2])), "C as money");
+var back = BUD.slice(); back[8] = [S("2026-12-01"), "Restaurants", 260, "Holiday dinners · Changed on The Tally by Jensen, 2026-12-05."];
+eq(R.verify(ch.ops, { Budgets: back }), [], "read back: matches"); eq(R.verify(ch.ops, { Budgets: BUD }).length, 4, "read back: a missing row is 4 bad cells");
+
+// the rings read the new budgets
+var mr = G.monthRings(m, "2026-12", 0.1, b12), hab = mr.rings.filter(function (r) { return r.group === "Habits"; })[0];
+eq(hab.budget, 72000 + 20000, "Habits ring budget = Dec groceries 720 + restaurants 200");
+var sur = mr.rings.filter(function (r) { return r.group === "Surprises"; })[0];
+eq(sur.budget, b12.cat.auto.cents + b12.cat.medical.cents, "Surprises ring = the worked-out averages (Unassigned none)");
+eq(G.monthRings(m, "2026-12", 0.1).rings.filter(function (r) { return r.group === "Habits"; })[0].budget, 80000, "without budgets: Categories D as before");
+
+/* ---------- The Tally ---------- */
+var cols = T.columns(m);
+eq(cols.map(function (g) { return g.group; }), ["Income", "Reoccurring", "Habits", "Surprises"], "groups in Groups order");
+eq(cols[0].cats.map(function (c) { return c.name; }), ["WET Design", "Haley's Job", "Passive", "Tithe", "Surprise income"], "Tithe inside Income after Passive");
+eq(cols[1].cats.map(function (c) { return c.name; }), ["Rent", "Subscriptions", "Laundry"], "Reoccurring in Categories order (Laundry stays here)");
+eq(cols[3].cats.map(function (c) { return c.name; }), ["Auto", "Medical", "Unassigned"], "Surprises with Unassigned");
+ok(!cols.some(function (g) { return g.cats.some(function (c) { return c.kind === "Transfer" || c.kind === "Savings"; }); }), "no Transfer or To Webull column");
+eq(cols[0].color, "#2F9E44", "Income color from Groups B");
+var m2 = P.buildModel({ settings: SET, vendors: VENDORS, categories: CATS, accounts: [], ledger: [], groups: GROUPS.slice().reverse().map(function (g, i) { return [g[0], g[1], i + 1]; }) });
+eq(T.columns(m2).map(function (g) { return g.group; }), ["Surprises", "Habits", "Reoccurring", "Income"], "order follows Groups C");
+
+function monthly(ym) {   // an independent copy of the Monthly formulas
+  function lc(s) { return String(s).toLowerCase(); }
+  var rows = ledger.map(function (r) {
+    if (typeof r[0] !== "number" || typeof r[2] !== "number") return null;
+    var v = VENDORS.filter(function (x) { return lc(x[0]) === lc(r[1]); })[0], g = r[5] !== "" ? r[5] : (v ? v[1] : "Unassigned");
+    var c = CATS.filter(function (x) { return lc(x[0]) === lc(g); })[0];
+    return { j: P.serialToKey(r[0]).slice(0, 7), c: Math.round(r[2] * 100), g: g, h: c ? c[1] : "", i: c ? c[2] : "" };
+  }).filter(function (x) { return x && x.j === ym; });
+  function s(t) { return rows.filter(t).reduce(function (a, x) { return a + x.c; }, 0); }
+  var o = { L: s(function (x) { return x.g === "WET Design" || x.g === "Haley's Job"; }), R: s(function (x) { return x.g === "Passive"; }), S: s(function (x) { return lc(x.g) === "surprise income"; }),
+    N: s(function (x) { return x.h === "Reoccurring" && x.i === "Expense"; }), O: s(function (x) { return x.h === "Habits" && x.i === "Expense"; }),
+    P: s(function (x) { return x.h === "Surprises" && x.i === "Expense"; }), Q: s(function (x) { return x.h === "Tithe" && x.i === "Expense"; }) };
+  o.B = o.L + o.R + o.S; o.C = o.N + o.O + o.P + o.Q; o.D = o.B - o.C; return o;
+}
+["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"].forEach(function (ym) {
+  var t = T.month(m, ym, { bud: B.monthBudgets(m, rd.rows, ym, 0.1, "2026-08") }), w = monthly(ym), g = {};
+  t.groups.forEach(function (x) { g[x.group] = x; });
+  eq(g.Income.total, w.B - w.Q, ym + " Income total = Monthly B - Q"); eq(g.Reoccurring.total, w.N, ym + " Reoccurring = N");
+  eq(g.Habits.total, w.O, ym + " Habits = O"); eq(g.Surprises.total, w.P, ym + " Surprises = P"); eq(t.net.total, w.D, ym + " NET = Monthly D");
+  eq(T.check(t, w), [], ym + " the Monthly check finds no difference");
+});
+var t9 = T.month(m, "2026-09", { bud: b9 });
+var tc = t9.groups[0].cols.filter(function (x) { return x.tithe; })[0];
+eq(tc.entries.map(function (e) { return e.cents; }), [-39000, 2550], "Tithe shown turned round (deposit minus, payback plus); loan legs are Transfer, left out");
+eq(tc.budget, -39000, "Tithe budget shown as minus"); eq(tc.total, -36450, "Tithe total"); eq(tc.left, -39000 + 36450, "Tithe left"); eq(Math.round(tc.pct), 93, "Tithe %");
+var gro = t9.groups[2].cols.filter(function (x) { return x.name === "Groceries"; })[0];
+eq(gro.entries.map(function (e) { return e.cents; }), [8215, -825], "a refund shows as minus in its column"); eq(gro.count, 2, "count");
+eq(gro.left, 60000 - 7390, "left = budget - total"); ok(!gro.over, "not over");
+var una = t9.groups[3].cols.filter(function (x) { return x.name === "Unassigned"; })[0];
+eq([una.total, una.budget, una.left, una.pct], [1999, null, null, null], "Unassigned: no budget, no left, no %");
+eq(t9.groups[3].budget, b9.cat.auto.cents + b9.cat.medical.cents, "Surprises banner budget leaves Unassigned out");
+eq(t9.jobs, 390000, "checks"); eq(Math.round(t9.groups[0].pct), Math.round(390000 / 800000 * 100), "Income % = checks vs checks budget");
+eq(t9.groups[0].budget, 800000 - 39000, "Income banner budget = checks - tithe");
+eq(t9.net.budget, t9.groups[0].budget - t9.groups[1].budget - t9.groups[2].budget - t9.groups[3].budget, "NET budget");
+eq(t9.net.ahead, t9.net.total - t9.net.budget, "ahead / behind");
+var t11 = T.month(m, "2026-11", { bud: b11 }), rent = t11.groups[1].cols[0];
+ok(!rent.over, "Rent at exactly its budget is not over"); eq(Math.round(rent.pct), 100, "100%");
+var t10 = T.month(m, "2026-10", { bud: b10 }), med = t10.groups[3].cols.filter(function (x) { return x.name === "Medical"; })[0];
+ok(med.over, "Medical over its average budget is marked over"); eq(med.how, "average", "how = average");
+
+// December: marks, new rows, the order inside a column
+var dis = T.disagreements({ amt: [{ row: m.rows.filter(function (r) { return r[2] === 31.5; })[0], bank: { cents: 3510, dateK: "2026-12-03" } }],
+  never: [{ row: m.rows.filter(function (r) { return r[1] === "Diner" && r[2] === 40; })[0] }] });
+var before = T.keys(P.buildModel({ settings: SET, vendors: VENDORS, categories: CATS, accounts: [], ledger: ledger.slice(0, -6), groups: GROUPS }));
+var nowK = T.keys(m), nw = T.fresh(before, nowK);
+eq(Object.keys(T.fresh(null, nowK)).length, 0, "nothing is new on the first read");
+var t12 = T.month(m, "2026-12", { bud: b12, disagree: dis, newKeys: nw });
+var g12 = t12.groups[2].cols.filter(function (x) { return x.name === "Groceries"; })[0];
+eq(g12.entries.map(function (e) { return [e.cents, e.mark]; }), [[2000, "waiting"], [3150, "disagree"]], "typed rows: waiting (bold) and the bank disagrees (outline)");
+eq(g12.entries[1].bank.bankCents, 3510, "the statement's amount travels with the outlined number");
+var r12 = t12.groups[2].cols.filter(function (x) { return x.name === "Restaurants"; })[0];
+eq(r12.entries.map(function (e) { return [e.cents, e.mark]; }), [[4000, "disagree"], [1200, "faded"]], "statement-only row faded, at the bottom; never-posted entry outlined");
+var w12 = t12.groups[0].cols[0];
+eq(w12.entries.map(function (e) { return e.mark; }), ["agree"], "typed and reconciled = agree (shaded)");
+eq(w12.entries[0].who, "Jensen", "who typed it");
+var newOnes = []; t12.groups.forEach(function (g) { g.cols.forEach(function (c) { c.entries.forEach(function (e) { if (e.isNew) newOnes.push(c.name + " " + e.cents); }); }); });
+eq(newOnes.sort(), ["Restaurants 4000", "Tithe -15000"], "new since the last read (the transfer and To Webull rows are new too, but have no column)");
+eq(t12.rows, 2, "the tallest column has 2 numbers");
+eq(T.markOf(["", "", 1, "", "", "", "", "", "", "", "", "Manual", "", "Haley"], {}), "waiting", "an old Manual + N row counts as typed");
+
+// Entered: each card's last typed date
+eq(T.entered(m).map(function (e) { return [e.short, e.last]; }), [["WF", "2026-12-04"], ["Chs", "2026-12-03"], ["Amzn", "2026-12-03"], ["REI", "2026-12-04"], ["Free", null]],
+  "Entered per card (any month, any typed row; statement rows don't count; a card with nothing typed: none)");
+
+// a Monthly difference is reported
+var bad = monthly("2026-10"); bad.O += 1;
+eq(T.check(T.month(m, "2026-10", { bud: b10 }), bad), ["Habits (O): $70.00 here, $70.01 on Monthly"], "a difference is named");
+eq(T.check(t10, null), null, "no Monthly row: no check");
+
+// small things
+eq(T.months("2026-12-05"), ["2026-10", "2026-11", "2026-12"], "this month and the 2 before"); eq(T.months("2027-01-31"), ["2026-11", "2026-12", "2027-01"], "across the year");
+eq([T.readMode("full"), T.readMode("beside"), T.readMode("nope"), T.readMode(null)], ["full", "beside", "off", "off"], "switch values");
+eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [45000, 30000, 60000, 45000], "refresh 30 to 60 s");
+
+console.log((fail ? "FAILED " : "ok ") + pass + " passed, " + fail + " failed (test-tally)");
+if (fail) process.exit(1);

@@ -235,6 +235,9 @@
   }
   function finish(e, verb, problem) {
     var s = P.monthSpend(model, e.category, e.dateKey), thisMonth = e.dateKey.slice(0, 7) === today().slice(0, 7);
+    // Round 6: that month's budget (Budgets tab, worked-out Surprises and Tithe), read by the Cover; Categories D until then
+    var mb = window.PurserCoverRings && PurserCoverRings.budgetFor ? PurserCoverRings.budgetFor(model, s.cat, e.dateKey.slice(0, 7)) : undefined;
+    if (mb !== undefined) s.budget = mb;
     var mName = thisMonth ? null : new Date(+e.dateKey.slice(0, 4), +e.dateKey.slice(5, 7) - 1, 1).toLocaleString("en-US", { month: "long", year: "numeric" });
     var box = $("p-done"); box.innerHTML = "";
     var t = document.createElement("div"); t.className = "p-big";
@@ -299,6 +302,7 @@
     ["scribe", "ledger", "cover"].forEach(function (k) { $("p-tab-" + k).hidden = k !== t; });
     if (t === "ledger") paintLedger();
     if (t === "cover" && window.PurserCover) PurserCover.paint();
+    if (window.PurserTallyView) PurserTallyView.layout();   // Round 6: The Tally shows on Scribe only
   }
   document.querySelector(".p-tabs").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-tab]"); if (!b) return;
@@ -528,6 +532,7 @@
   ["p-amount", "p-vendor", "p-date", "p-note"].forEach(function (id) { $(id).addEventListener("input", function () { if (pendingWarn) hideWarns(); }); });
 
   if (window.PurserCover) PurserCover.init({ run: run, sheets: sheets, reload: load, person: function () { return person; }, busy: function () { return busy; } });
+  if (window.PurserTallyView) PurserTallyView.init({ run: run, sheets: sheets, reload: load, person: function () { return person; }, busy: function () { return busy; } });
 
   Google.init(function () {
     if (Google.valid()) load();

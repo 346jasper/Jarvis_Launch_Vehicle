@@ -49,9 +49,11 @@
     var out = []; for (var ym = first; ym <= ymOf(todayK); ym = addMonths(ym, 1)) out.push(ym);
     return out;
   }
-  function budgetOf(m, cats) { return cats.reduce(function (s, c) { return s + (c.budget > 0 ? c.budget : 0); }, 0); }
-  // everything the rings card shows for one month (ym = "yyyy-mm"); titheRate = Settings B37 (a number such as 0.1, or null)
-  function monthRings(m, ym, titheRate) {
+  function catBudget(c, bud) { if (!bud) return c.budget; var b = bud.cat[lc(c.name)]; return b ? b.cents : null; }
+  function budgetOf(m, cats, bud) { return cats.reduce(function (s, c) { var b = catBudget(c, bud); return s + (b > 0 ? b : 0); }, 0); }
+  // everything the rings card shows for one month (ym = "yyyy-mm"); titheRate = Settings B37 (a number such as 0.1, or null);
+  // bud = PurserBudgets.monthBudgets(...) for that month (Round 6: that month's budgets); without it, the Categories budgets
+  function monthRings(m, ym, titheRate, bud) {
     var byGroup = {}, byCat = {}, income = 0, jobs = 0, surprise = 0, savings = 0, deposited = 0, titheNet = 0;
     var jobsL = JOBS.map(lc), incomeL = jobsL.concat([lc(PASSIVE)]);
     m.rows.forEach(function (r) {
@@ -80,11 +82,12 @@
         cats = m.cats.filter(function (c) { return c.kind === "Expense" && P.normGroup(c.group) === g; });
         spent = byGroup[g] || 0;
       }
-      var budget = budgetOf(m, cats);
+      var budget = budgetOf(m, cats, bud);
       return { group: g, color: P.groupColor(m, g), cents: spent, budget: budget, pct: budget > 0 ? spent / budget * 100 : null,
         cats: cats.map(function (c) {
           var s = g === "Income" ? catSum(m, ym, c.name) : (byCat[lc(c.name)] || 0);
-          return { name: c.name, cents: s, budget: c.budget > 0 ? c.budget : null };
+          var cb = catBudget(c, bud);
+          return { name: c.name, cents: s, budget: cb > 0 ? cb : null };
         }) };
     });
     var quota = typeof titheRate === "number" && isFinite(titheRate) ? Math.round(jobs * titheRate) : null;

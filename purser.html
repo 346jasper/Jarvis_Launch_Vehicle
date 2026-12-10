@@ -17,7 +17,7 @@
 <body>
 <nav class="lv-parts" data-here="purser" aria-label="Launch Vehicle parts"></nav>
 <div class="p-wrap" id="p-shell">
-  <header class="p-head"><h1>The Purser</h1></header>
+  <header class="p-head"><h1>The Purser</h1><div class="t-switch" id="t-switch" hidden></div></header>
   <div class="p-bar">
     <div class="p-status num" id="p-status"></div>
     <div class="p-msg" id="p-msg" role="status" hidden></div>
@@ -109,16 +109,20 @@
     </div>
   </main>
 </div>
+<section class="t-tally" id="t-tally" aria-label="The Tally" hidden></section>
 <script src="js/nav.js"></script>
 <script src="js/sheetapi.js"></script>
 <script src="js/google.js"></script>
 <script src="js/purser-plan.js"></script>
 <script src="js/purser-reconcile.js"></script>
+<script src="js/purser-budgets.js"></script>
 <script src="js/purser-rings.js"></script>
 <script src="js/purser-queue.js"></script>
 <script src="js/purser-cover.js"></script>
 <script src="js/purser-cover-queue.js"></script>
 <script src="js/purser-cover-rings.js"></script>
+<script src="js/purser-tally.js"></script>
+<script src="js/purser-tally-view.js"></script>
 <script src="js/purser.js"></script>
 </body>
 </html>

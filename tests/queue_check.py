@@ -122,7 +122,9 @@ def handle(route, request):
     if "oauth2/v3/userinfo" in u: return ok({"email": state["email"]})
     if "sheets.googleapis.com" in u:
         path = urllib.parse.urlparse(u).path; q = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
-        if path.endswith("/values:batchGet"): return ok({"valueRanges": [get_range(r) for r in q["ranges"]]})
+        if path.endswith("/values:batchGet"):
+            if any(parse(r)[0] not in TABS for r in q["ranges"]): return route.fulfill(status=400, headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "Unable to parse range"}}))
+            return ok({"valueRanges": [get_range(r) for r in q["ranges"]]})
         body = json.loads(request.post_data or "{}")
         if path.endswith("/values:batchUpdate"):
             for d in body["data"]:

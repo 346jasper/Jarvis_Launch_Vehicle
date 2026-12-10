@@ -76,10 +76,12 @@
       view = compute(d);
       // Round 4: the rings' own small read (Groups, Settings B37, Monthly); a failure there only greys the rings
       return root.PurserCoverRings ? root.PurserCoverRings.onRead(ctx.sheets) : null;
-    }).then(function () { paint(); }, function (e) {
-      view = null; say("The Cover couldn't read the Statements or Statement Inbox tab: " + ((e && e.message) || e) + ". Scribe and the Ledger still work.", true); paint();
+    }).then(function () { paint(); tally(); }, function (e) {
+      view = null; say("The Cover couldn't read the Statements or Statement Inbox tab: " + ((e && e.message) || e) + ". Scribe and the Ledger still work.", true); paint(); tally();
     });
   }
+
+  function tally() { if (root.PurserTallyView) root.PurserTallyView.onData(); }   // Round 6: The Tally draws from this read
 
   /* ---------- saving: fresh read → work it out again → one batchUpdate → read back ---------- */
   // where: the inbox section the answer came from (Round 5), so its message shows there and not only at the top

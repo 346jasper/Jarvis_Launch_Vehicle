@@ -55,6 +55,7 @@ def base_tabs():
                        ["WF Chk", ks("2026-11-01"), ks("2026-11-30"), ""], ["Amzn", ks("2026-08-19"), ks("2026-09-18"), ""], ["Amzn", ks("2026-09-19"), ks("2026-10-18"), ""],
                        ["Amzn", ks("2026-10-19"), ks("2026-11-18"), ""]],
         "Statement Inbox": [["Account", "From", "To", "Date", "Bank text", "Vendor", "Amount", "Kind", "Notes"]],
+        "Budgets": [["Month", "Category", "Budget", "Notes"]],
         "Monthly": None,     # filled from the Ledger by monthly() below, like the sheet's SUMIFS
     }
 TABS = base_tabs()
@@ -178,7 +179,8 @@ with sync_playwright() as p:
     tap(page.locator(".g-arrow").first, page)
     check("November 2026" in txt(page, ".g-mtitle") and "Finished month" in txt(page, ".g-mtitle"), "‹ goes to November, a finished month")
     r = rings(page)
-    check(r[3][1] == "800%" and r[3][3] == "#DD2222" and page.locator(".g-ring").nth(3).locator("circle").count() == 3, "over 100%%: a second inner lap, Surprises color (%s)" % r[3])
+    # Round 6: Surprises budgets are the average of the finished months before (Aug, Sep, Oct: Auto 0 + 640 + 0 → $213.33)
+    check(r[3][1] == "1125%" and r[3][2] == "$2,400 of $213" and r[3][3] == "#DD2222" and page.locator(".g-ring").nth(3).locator("circle").count() == 3, "over 100%%: a second inner lap, Surprises color, budget = the Surprises average (%s)" % r[3])
     for ym in ["November", "October", "September", "August"]:
         check(ym + " 2026" in txt(page, ".g-mtitle") and not page.locator("#c-rings .p-check").count(), ym + ": the rings match Monthly (no Sheet check line)")
         if ym != "August": tap(page.locator(".g-arrow").first, page)
