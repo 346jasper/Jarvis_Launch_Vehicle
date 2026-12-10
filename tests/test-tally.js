@@ -189,7 +189,9 @@ eq(T.check(T.month(m, "2026-10", { bud: b10 }), bad), ["Habits (O): $70.00 here,
 eq(T.check(t10, null), null, "no Monthly row: no check");
 
 // small things
-eq(T.months("2026-12-05"), ["2026-10", "2026-11", "2026-12"], "this month and the 2 before"); eq(T.months("2027-01-31"), ["2026-11", "2026-12", "2027-01"], "across the year");
+eq(T.months("2026-12-05"), ["2026-10", "2026-11", "2026-12"], "this month and the 2 before");
+eq(T.months("2026-12-05", m), ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"], "back to the oldest Ledger month (July)");
+eq(T.months("2026-12-05", P.buildModel({ categories: CATS, ledger: [] })), ["2026-10", "2026-11", "2026-12"], "an empty Ledger: the last 3"); eq(T.months("2027-01-31"), ["2026-11", "2026-12", "2027-01"], "across the year");
 eq([T.readMode("full"), T.readMode("beside"), T.readMode("nope"), T.readMode(null)], ["full", "beside", "off", "off"], "switch values");
 eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [45000, 30000, 60000, 45000], "refresh 30 to 60 s");
 

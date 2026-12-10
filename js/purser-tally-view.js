@@ -99,8 +99,8 @@
     var box = $("t-tally"); if (!box || box.hidden) return;
     var keepX = box.querySelector(".t-scroll") ? box.querySelector(".t-scroll").scrollLeft : 0, keepY = box.querySelector(".t-scroll") ? box.querySelector(".t-scroll").scrollTop : 0;
     box.innerHTML = "";
-    var d = data(), todayK = today(), months = T.months(todayK);
-    if (!ui.ym || months.indexOf(ui.ym) < 0) ui.ym = months[2];
+    var d = data(), todayK = today(), months = T.months(todayK, d ? d.m : null);
+    if (!ui.ym || months.indexOf(ui.ym) < 0) ui.ym = months[months.length - 1];
     box.appendChild(topBar(months));
     if (!d) { box.appendChild(el("p", "p-hint t-wait", "Reading the sheet…")); return; }
     // Full hides Scribe, so the page's sign-in button and error line are repeated here

@@ -218,7 +218,7 @@ with sync_playwright() as p:
     check(names(page) == want, "columns: Categories order by group, Tithe inside Income after Passive, no Transfer or To Webull (%s)" % names(page))
     sc = ev(page, "() => { var s = document.querySelector('.t-scroll'); return [s.scrollWidth, s.clientWidth, document.documentElement.scrollWidth, innerWidth]; }")
     check(sc[0] <= sc[1] and sc[2] <= sc[3], "Full: every column on one screen, no sideways scroll (%s)" % sc)
-    check(ev(page, "() => [...document.querySelectorAll('.t-month option')].map(o => o.textContent)") == ["Oct 2026", "Nov 2026", "Dec 2026"], "months: this month and the 2 before")
+    check(ev(page, "() => [...document.querySelectorAll('.t-month option')].map(o => o.textContent)") == ["Jul 2026", "Aug 2026", "Sep 2026", "Oct 2026", "Nov 2026", "Dec 2026"], "months: back to the oldest Ledger month (July)")
     check(ev(page, "() => document.querySelector('.t-month').value") == "2026-12", "opens on this month")
     bans = ev(page, "() => [...document.querySelectorAll('.t-ban:not(.t-lab)')].map(e => [e.textContent, getComputedStyle(e).backgroundColor, e.style.gridColumn])")
     check([x[0].split(" · ")[0] for x in bans] == ["Income", "Reoccurring", "Habits", "Surprises"] and bans[0][1] == "rgb(34, 153, 68)" and bans[1][2] == "span 3",

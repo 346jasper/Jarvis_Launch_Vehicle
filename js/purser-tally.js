@@ -20,8 +20,14 @@
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function pct(a, b) { return b > 0 ? a / b * 100 : null; }
 
-  // the months the picker offers: this month and the 2 before, newest last
-  function months(todayK) { var ym = todayK.slice(0, 7); return [B.addMonths(ym, -2), B.addMonths(ym, -1), ym]; }
+  // the months the picker offers, oldest first: at least this month and the 2 before, and back to the oldest month on the
+  // Ledger (Jensen, Dec 9: re-importing from July, he wants to watch July fill in). m is optional.
+  function months(todayK, m) {
+    var ym = todayK.slice(0, 7), first = B.addMonths(ym, -2);
+    if (m) m.rows.forEach(function (r) { if (typeof r[P.COL.date] === "number") { var k = P.serialToKey(r[P.COL.date]).slice(0, 7); if (k < first) first = k; } });
+    var out = []; for (var y = first; y <= ym; y = B.addMonths(y, 1)) out.push(y);
+    return out;
+  }
 
   // the columns: [{group, color, cats: [category objects]}]
   function columns(m) {
