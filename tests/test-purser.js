@@ -187,8 +187,9 @@ var L = P.buildModel({
 });
 var byRow = {}; L.rows.forEach(function (r) { byRow[r._row] = P.ledgerItem(L, r); });
 eq(L.groups.map(function (g) { return g.name; }), ["Income", "Reoccurring", "Habits", "Surprises", "Tithe", "Transfer", "Savings"], "Groups sorted by C Order (a text \"2\" counts)");
-eq(P.filterGroups(L), ["Income", "Reoccurring", "Habits", "Surprises", "Other"], "filter chips: four main groups then Other, in Groups order");
-eq([P.groupColor(L, "Habits"), P.groupColor(L, "Other"), P.groupColor(L, "Nope")], ["#EE7711", "#6644DD", ""], "chip colors from Groups B; Other takes Tithe's");
+eq(P.filterGroups(L), ["Income", "Reoccurring", "Habits", "Surprises", "Tithe", "Other"], "filter chips: the main groups (Tithe its own since Dec 10) then Other, in Groups order");
+eq([P.groupColor(L, "Habits"), P.groupColor(L, "Tithe"), P.groupColor(L, "Other"), P.groupColor(L, "Nope")], ["#EE7711", "#6644DD", "#888888", ""], "chip colors from Groups B; Tithe its own, Other takes Transfer's (Dec 10)");
+eq([P.pickerColor(L, "Other"), P.pickerColor(L, "Habits"), P.pickerColor({ groups: [] }, "Habits", L.groups)], ["#888888", "#EE7711", "#EE7711"], "picker colors: Other = Transfer, groups from another read when the model has none");
 eq(L.accounts.map(function (a) { return a.color; }), ["#AA2233", "#113377", "", "#66BBEE", "#335533"], "card colors from Accounts E; a non-hex value is ignored");
 eq(["WF Chk", "Free", "Nowhere Card"].map(function (a) { return P.shortOf(L, a); }), ["WF", "Free", "Nowh"], "short names from Accounts F, else the first 4 letters");
 eq([P.inkOn("#66BBEE"), P.inkOn("#222833"), P.inkOn("#EEAA00"), P.inkOn("#DD6611"), P.inkOn("bad")], ["#111111", "#ffffff", "#111111", "#ffffff", "#ffffff"], "chip text: white at 3:1 contrast, else dark");
@@ -204,7 +205,7 @@ eq(sig(byRow[10]), ["in", true, "lock", "Unassigned", "Surprises"], "Unassigned 
 eq(sig(byRow[11]), ["out", false, "lock", "To Webull", "Savings"], "to Webull: out");
 eq(sig(byRow[12]), ["out", false, "lock", "Restaurants", "Habits"], "Jensen's reconciled entry: lock");
 eq(sig(byRow[13]), ["out", false, "H", "Laundry", "Reoccurring"], "old Manual + N row: H; old Reoccuring word lands in Reoccurring");
-eq([byRow[19].group, byRow[19].fgroup], ["Tithe", "Other"], "old Giving word lands in Tithe, under Other");
+eq([byRow[19].group, byRow[19].fgroup], ["Tithe", "Tithe"], "old Giving word lands in Tithe, under its own Tithe chip");
 eq([byRow[12].reconciled, byRow[3].reconciled, byRow[18].dateKey], ["2026-11-29", "", ""], "reconciled date read back; a row with no date has no key");
 eq([P.windowStart("2026-12-01", 0), P.windowStart("2026-01-20", 0), P.windowStart("2026-12-01", 1), P.windowStart("2026-12-01", 2), P.windowStart("2028-02-29", 1)],
   ["2026-10-01", "2025-11-01", "2022-12-01", "2018-12-01", "2024-02-28"], "windows: this month + 2 before; then 4 years, then 4 more");
@@ -216,7 +217,8 @@ eq([first.start, first.older, first.hiddenTransfers, first.total], ["2026-10-01"
 eq(rowsOf({ level: 1 }).slice(-3), [15, 16, 18], "Show all: back to 2022-12-01 (2023 row in, 2022-11-30 out)");
 eq(P.ledgerList(L, { level: 1 }, "2026-12-01").older, 1, "one row older than 4 years waits for Show more");
 eq(rowsOf({ level: 2 }).length, 16, "Show more: 4 more years, everything but transfers");
-eq(rowsOf({ group: "Other" }), [19, 7, 8, 11, 9], "Other: Tithe, Transfer and Savings together, transfers included");
+eq(rowsOf({ group: "Other" }), [7, 8, 11], "Other: Transfer and Savings together, transfers included (Dec 10)");
+eq(rowsOf({ group: "Tithe" }), [19, 9], "Tithe: its own chip, deposits and paybacks");
 eq(rowsOf({ group: "Habits" }), [5, 3, 4, 2, 12, 14], "Habits only");
 eq(rowsOf({ group: "Reoccurring" }), [13], "Reoccurring (old spelling included)");
 eq(rowsOf({ group: "Surprises", cat: "Unassigned" }), [10, 18], "a category inside a group (the no-date shop is Unassigned too)");
@@ -230,6 +232,24 @@ eq(rowsOf({ month: "2026-09" }), [15], "a picked month shows that month whatever
 eq(rowsOf({ month: "2022-11" }), [17], "even an old one");
 eq(P.ledgerMonths(L).slice(0, 3), ["2026-11", "2026-10", "2026-09"], "month list newest first");
 eq(P.ledgerList(P.buildModel({ ledger: [] }), {}, "2026-12-01").items, [], "an empty Ledger lists nothing");
+
+// ---- this month's net (Dec 10): income minus expenses by Kind, tithe included, transfers and To Webull nowhere ----
+(function () {
+  var N = P.buildModel({ settings: [[""], [""], [""], [""], [""], [""], ["Work"], ["Jensen"], ["Haley"]],
+    vendors: [["Pay Co", "WET Design"], ["Shop", "Groceries"], ["Card pay", "Transfer"], ["Broker", "To Webull"], ["Savings", "Tithe"]],
+    categories: [["WET Design", "Income", "Income", 1], ["Groceries", "Habits", "Expense", 1], ["Transfer", "Transfer", "Transfer", "-"], ["To Webull", "Savings", "Savings", "-"], ["Tithe", "Tithe", "Expense", 1], ["Unassigned", "Surprises", "Expense", 0]],
+    accounts: [["Chs Chk"]],
+    ledger: [[P.keyToSerial("2026-12-02"), "Pay Co", 1000, "Chs Chk", "", "", "", "", "", "", "", "Statement", ""],
+             [P.keyToSerial("2026-12-03"), "Shop", 120.5, "Chs Chk", "", "", "", "", "", "", "", "Jensen", ""],
+             [P.keyToSerial("2026-12-04"), "Shop", -20.5, "Chs Chk", "", "", "", "", "", "", "", "Jensen", ""],
+             [P.keyToSerial("2026-12-04"), "Card pay", 500, "Chs Chk", "", "", "", "", "", "", "", "Statement", ""],
+             [P.keyToSerial("2026-12-05"), "Broker", 300, "Chs Chk", "", "", "", "", "", "", "", "Statement", ""],
+             [P.keyToSerial("2026-12-05"), "Savings", 100, "Chs Chk", "", "", "", "", "", "", "", "Statement", ""],
+             [P.keyToSerial("2026-12-06"), "Mystery", 50, "Chs Chk", "", "", "", "", "", "", "", "Statement", ""],
+             [P.keyToSerial("2026-11-30"), "Shop", 999, "Chs Chk", "", "", "", "", "", "", "", "Statement", ""]] });
+  eq(P.monthNet(N, "2026-12"), 100000 - 12050 + 2050 - 10000 - 5000, "net: income − expenses (a refund adds back, tithe and Unassigned count, transfers and To Webull don't)");
+  eq(P.monthNet(N, "2027-01"), null, "a month with no rows: null");
+})();
 
 console.log("test-purser: " + pass + " passed, " + fail + " failed");
 process.exit(fail ? 1 : 0);

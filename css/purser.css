@@ -423,3 +423,11 @@ button.t-c { border: 0; font: inherit; color: inherit; cursor: pointer; width: 1
 .p-groups button.has { border-color: var(--g, var(--p-pick)); color: var(--p-ink); font-weight: 700; }
 .p-groups button[aria-expanded="true"] { background: var(--g, var(--p-pick)); border-color: var(--g, var(--p-pick)); color: var(--gi, var(--p-pick-ink)); }
 .p-catlist { border: 1px solid var(--g, var(--p-pick)); border-left: 5px solid var(--g, var(--p-pick)); }
+/* Dec 10 2026: this month's net so far in the name line (tap: when the sheet was last read) */
+.p-status { cursor: pointer; }
+.p-net { font-weight: 700; color: var(--p-ink); }
+.p-net.ahead { color: #2b8a3e; }
+.p-net.behind { color: #c92a2a; }
+:root[data-theme="dark"] .p-net.ahead { color: #69db7c; }
+:root[data-theme="dark"] .p-net.behind { color: #ff8787; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .p-net.ahead { color: #69db7c; } :root:not([data-theme="light"]) .p-net.behind { color: #ff8787; } }

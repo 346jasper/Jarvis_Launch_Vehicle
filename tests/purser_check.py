@@ -12,7 +12,7 @@ phone; an unknown account; an expired sign-in keeping what was typed; the sheet 
 
 Run: python3 tests/purser_check.py"""
 import json, os, re, sys, threading, http.server, socketserver, functools, urllib.parse, copy
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from playwright.sync_api import sync_playwright
 
@@ -204,6 +204,23 @@ with sync_playwright() as p:
     check(page.evaluate("() => document.querySelectorAll('#p-groups button').length") == 6 and not visible(page, "#p-catlist"),
           "category: six groups shown, no long list until one is tapped")
     check("Jensen" in txt(page, "#p-status"), "status names Jensen")
+    # Dec 10: the name line carries this month's net so far (Monthly D's rule), worked out here from the stand-in sheet
+    def expect_net(month):
+        vend = {r[0].lower(): r[1] for r in TABS["Vendors"][1:] if r and r[0]}
+        kind = {r[0]: r[2] for r in TABS["Categories"][1:] if r}
+        n = 0
+        for r in TABS["Ledger"][1:]:
+            if not isinstance(r[0], (int, float)) or not isinstance(r[2], (int, float)): continue
+            if (datetime(1899, 12, 30) + timedelta(days=int(r[0]))).strftime("%Y-%m") != month: continue
+            cat = r[5] or vend.get(str(r[1]).lower(), "Unassigned")
+            k = kind.get(cat, ""); n += round(r[2] * 100) if k == "Income" else -round(r[2] * 100) if k == "Expense" else 0
+        return n
+    net = expect_net("2026-11"); want = ("+" if net > 0 else "−" if net < 0 else "") + "$" + format(round(abs(net) / 100), ",")
+    st = txt(page, "#p-status")
+    check(st == "Jensen · Nov so far " + want, "name line: November's net so far (%r, want %s)" % (st, want))
+    page.click("#p-status"); wait(page, 50)
+    check(txt(page, "#p-status").startswith("Jensen · updated "), "tap: when it was last read (%r)" % txt(page, "#p-status"))
+    page.click("#p-status"); wait(page, 50)
     check(pressed(page, "#p-acct") == ["REI"], "Jensen's first account is REI")
     check(not visible(page, "#p-check"), "no sheet check problems")
     check(page.input_value("#p-date") == "2026-11-29", "date defaults to today")
@@ -468,10 +485,10 @@ with sync_playwright() as p:
     page.click("#l-more"); wait(page, 100)
     check(10 in [x["row"] for x in items(page)] and not visible(page, "#l-more"), "Show all brings in August; nothing older, so no Show more")
     gchips = page.evaluate("() => [...document.querySelectorAll('#l-groups button')].map(b => b.textContent)")
-    check(gchips == ["Income", "Reoccurring", "Habits", "Surprises", "Other"], "group chips in Groups order (%s)" % gchips)
+    check(gchips == ["Income", "Reoccurring", "Habits", "Surprises", "Tithe", "Other"], "group chips in Groups order, Tithe its own (Dec 10) (%s)" % gchips)
     page.locator("#l-groups button", has_text="Other").click(); wait(page, 100)
     check([x["row"] for x in items(page)] == [6], "Other shows the transfer (Chase Freedom card payment)")
-    check(page.evaluate("() => getComputedStyle(document.querySelector('#l-groups button[aria-pressed=\"true\"]')).backgroundColor") == "rgb(102, 68, 221)", "picked Other chip takes Tithe's color")
+    check(page.evaluate("() => getComputedStyle(document.querySelector('#l-groups button[aria-pressed=\"true\"]')).backgroundColor") == "rgb(136, 136, 136)", "picked Other chip takes Transfer's color (Dec 10)")
     page.locator("#l-groups button", has_text="Habits").click(); wait(page, 100)
     cats = page.evaluate("() => [...document.querySelectorAll('#l-cats button')].map(b => b.textContent)")
     check(cats[:3] == ["All Habits", "J's Food Out", "H's Food Out"] and "Groceries" in cats, "Habits opens its categories, in Categories order")

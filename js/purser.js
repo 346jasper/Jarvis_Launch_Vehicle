@@ -74,12 +74,26 @@
       var ck = $("p-check"); ck.textContent = probs.length ? "Sheet check: " + probs.join(" ") : ""; ck.hidden = !probs.length;
       if (!f.account) f.account = P.defaultAccount(m, person);
       $("p-main").hidden = false; $("p-signin").hidden = true;
-      $("p-status").textContent = person + " · updated " + new Date(readAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      paintStatus();
       paintAll();
       if (window.PurserCover) PurserCover.onRead();   // Reconcile (Round 3): reads Statements and the Statement Inbox on its own
       return m;
     });
   }
+  /* Dec 10 (Jensen): the name line carries this month's net so far, so it shows on every tab: "Jensen · Dec so far +$1,240"
+     (green ahead, red behind; whole dollars; P.monthNet = Monthly D's rule). Tapping it shows when the sheet was last
+     read ("updated 7:20 AM"), tapping again goes back. */
+  var statusTime = false;
+  function paintStatus() {
+    var box = $("p-status"); if (!box || !model) return;
+    box.innerHTML = ""; box.appendChild(document.createTextNode(person + " · "));
+    if (statusTime) { box.appendChild(document.createTextNode("updated " + new Date(readAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }))); return; }
+    var k = P.dateKey(new Date()), net = P.monthNet(model, k.slice(0, 7)) || 0;
+    box.appendChild(document.createTextNode(MONTHS[+k.slice(5, 7) - 1] + " so far "));
+    var d = Math.round(Math.abs(net) / 100), n = el("b", "p-net " + (net > 0 ? "ahead" : net < 0 ? "behind" : ""), (net > 0 ? "+" : net < 0 ? "−" : "") + "$" + d.toLocaleString("en-US"));
+    box.appendChild(n);
+  }
+  $("p-status").addEventListener("click", function () { statusTime = !statusTime; paintStatus(); });
   function fail(e) {
     if (e && e.quiet) return;
     if (e && e.code === 401 || /signed out/.test(e && e.message)) {

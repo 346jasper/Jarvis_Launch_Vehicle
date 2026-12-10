@@ -270,17 +270,19 @@
 
   /* ---------- the Ledger tab (Round 2, Dec 2026): the list, its filters and its time window ---------- */
   var OLD_GROUP = { "Reoccuring": "Reoccurring", "Giving": "Tithe" };   // group words before the Dec 2026 renames
-  var MAIN_GROUPS = ["Income", "Reoccurring", "Habits", "Surprises"];   // every other group (Tithe, Transfer, Savings) is under "Other"
+  // the Ledger's group chips: these, then "Other" for every other group. Dec 10 (Jensen): Tithe has its own chip, like
+  // Scribe's picker, so Other is Transfer and Savings (and takes Transfer's color)
+  var MAIN_GROUPS = ["Income", "Reoccurring", "Habits", "Surprises", "Tithe"];
   function normGroup(g) { g = clean(g); return OLD_GROUP[g] || g; }
   function filterGroupOf(g) { g = normGroup(g); return MAIN_GROUPS.indexOf(g) >= 0 ? g : "Other"; }
-  // the filter chips in Groups C order: the four main groups, then Other where its first member sits (Tithe)
+  // the filter chips in Groups C order: the main groups, then Other where its first member sits (Transfer)
   function filterGroups(m) {
     var out = [];
     (m.groups || []).forEach(function (g) { var f = filterGroupOf(g.name); if (out.indexOf(f) < 0) out.push(f); });
     MAIN_GROUPS.concat(["Other"]).forEach(function (f) { if (out.indexOf(f) < 0) out.push(f); });
     return out;
   }
-  // a chip's color: the group's own (Groups B); Other takes its first member's (Tithe)
+  // a chip's color: the group's own (Groups B); Other takes its first member's (Transfer since Dec 10)
   function groupColor(m, g) {
     var hit = (m.groups || []).filter(function (x) { return normGroup(x.name) === g || (g === "Other" && filterGroupOf(x.name) === "Other"); })[0];
     return hit ? hit.color : "";
@@ -291,6 +293,19 @@
   function pickerColor(m, grp, groups) {
     var g = groups && groups.length ? { groups: groups } : m;
     return groupColor(g, grp === "Other" ? "Transfer" : grp);
+  }
+  // Dec 10 (Jensen): this month's net so far, shown in the name line on every tab: income minus expenses for the month's
+  // Ledger rows by Kind (Income minus Expense, tithe included), the Monthly tab's D Net (= B Income − C Expenses).
+  // Transfers and To Webull count nowhere. Returns cents, or null when the month has no rows.
+  function monthNet(m, ym) {
+    var net = 0, n = 0;
+    (m.rows || []).forEach(function (r) {
+      if (typeof r[COL.date] !== "number" || serialToKey(r[COL.date]).slice(0, 7) !== ym) return;
+      var c = toCents(r[COL.amount]); if (c == null) return;
+      var cat = m.cmap[String(rowCat(m, r)).toLowerCase()], kind = cat ? cat.kind : "";
+      if (kind === "Income") { net += c; n++; } else if (kind === "Expense") { net -= c; n++; }
+    });
+    return n ? net : null;
   }
   // the chip text on a card or group color: white when it has 3:1 contrast (bold text), else near-black
   function inkOn(hex) {
@@ -379,7 +394,7 @@
     knownVendor: knownVendor, defaultAccount: defaultAccount, monthSpend: monthSpend, spendLine: spendLine, duplicates: duplicates,
     validate: validate, warnings: warnings, vendorRow: vendorRow, overrideFor: overrideFor, newRow: newRow, editCells: editCells,
     editable: editable, toEntry: toEntry, recent: recent, sameRow: sameRow, locate: locate,
-    normGroup: normGroup, filterGroupOf: filterGroupOf, filterGroups: filterGroups, groupColor: groupColor, pickerColor: pickerColor, inkOn: inkOn, shortOf: shortOf,
+    normGroup: normGroup, filterGroupOf: filterGroupOf, filterGroups: filterGroups, groupColor: groupColor, pickerColor: pickerColor, monthNet: monthNet, inkOn: inkOn, shortOf: shortOf,
     ledgerItem: ledgerItem, ledgerSort: ledgerSort, windowStart: windowStart, ledgerList: ledgerList, ledgerMonths: ledgerMonths };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.PurserPlan = api;
