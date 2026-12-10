@@ -185,7 +185,7 @@ with sync_playwright() as p:
         page.on("pageerror", lambda e: page._errs.append(str(e)))
         page.clock.install(time=NOW); page.goto(URL)
         for _ in range(10): page.wait_for_timeout(50); page.clock.run_for(150)
-        page.locator(".p-tabs button", has_text="Cover").click(); wait(page, 200)
+        page.locator("#p-sub button[data-sub=statement]").click(); wait(page, 200)   # Dec 10: the inbox is on Scribe → Statement
         return page
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
@@ -243,7 +243,11 @@ with sync_playwright() as p:
     check("imported: 2 marked, 1 added, Statements row added. Read back: matches." in txt(page, "#c-recon"), "it says what it did and that it read back")
     check(cards(page) == ["Different amount", "On the statement, not entered", "Possible double charge", "Entered, not on a statement"], "the 4 cards (%s)" % cards(page))
     check(inbox_n(page) == 4, "Inbox · 4 Reconcile cards (plus the sorting queue's own)")
+    page.locator(".p-tabs button", has_text="Cover").click(); wait(page, 200)   # Dec 10: the last-statement card stays on the Cover
     check("REI" in txt(page, ".c-stmts") and "Dec 10" in txt(page, ".c-stmts") and "No statements yet: WF Chk, Chs Chk, Free, Amzn." in txt(page, "#c-rings"), "last statement per card (%s)" % txt(page, ".c-stmts"))
+    check(page.locator("#p-tab-cover #c-recon").count() == 0 and not page.locator("#c-recon").is_visible(), "the inbox is not on the Cover")
+    page.locator(".p-tabs button", has_text="Scribe").click(); wait(page, 200)
+    check(page.locator("#c-recon").is_visible(), "Scribe opens on the half it was on (Statement)")
     for wd, theme in ((360, None), (390, None), (360, "dark"), (390, "dark")):
         page.set_viewport_size({"width": wd, "height": 900})
         if theme: page.emulate_media(color_scheme="dark")

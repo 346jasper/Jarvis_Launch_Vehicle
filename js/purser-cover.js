@@ -5,7 +5,10 @@
    on that read (so the other phone's changes are seen), ONE all-or-nothing spreadsheets.batchUpdate, then a read-back
    of every cell written. Round 4's rings, seismograph and tithe bar are in purser-cover-rings.js (#c-rings); Round 5's sorting queue
    (Unassigned, tithe review, whose eating out) is drawn by purser-cover-queue.js into the same inbox, below these
-   cards, and saves through act() here; its rules are in purser-queue.js. */
+   cards, and saves through act() here; its rules are in purser-queue.js.
+   Dec 10 (Jensen): the inbox (#c-recon: the waiting statement, these cards and the sorting queue) moved from the Cover
+   to Scribe → Statement (purser.html #p-statement); the Cover keeps #c-rings. Its count shows on that half and on the
+   Scribe tab (badge()). */
 (function (root) {
   "use strict";
   var P = root.PurserPlan, R = root.PurserReconcile, C = P.COL;
@@ -143,7 +146,7 @@
     });
   }
   function onWait(left) { tray.forEach(function (t) { if (t.state === "saving") t.wait = left; }); paintTray(); }
-  // the bottom bar: fixed to the screen, inside the Cover's section (so it only shows on the Cover)
+  // the bottom bar: fixed to the screen, inside Scribe → Statement (so it only shows there; saves go on in the background on Manual or another tab)
   function paintTray() {
     var box = $("c-recon"); if (!box) return;
     var bar = $("c-tray");
@@ -262,6 +265,9 @@
       var cats = m.cats.filter(function (c) { return groupOf(c) === grp && ok(c); });
       if (!cats.length) return;
       var b = el("button", null, grp); b.type = "button";
+      // Dec 10: the group's color, styled like the Ledger's group buttons (Groups tab; this model may not carry it)
+      var col = P.pickerColor(m, grp, root.PurserCoverRings && root.PurserCoverRings.groups ? root.PurserCoverRings.groups() : null);
+      if (col) { b.style.setProperty("--g", col); b.style.setProperty("--gi", P.inkOn(col)); }
       var has = st.category && cats.some(function (c) { return c.name === st.category; });
       b.setAttribute("aria-expanded", st.group === grp ? "true" : "false"); if (has) b.className = "has";
       b.addEventListener("click", function () { st.group = st.group === grp ? null : grp; onChange(); });
@@ -270,6 +276,8 @@
     box.appendChild(gbox);
     if (st.group) {
       var list = el("div", "p-catlist");
+      var lc = P.pickerColor(m, st.group, root.PurserCoverRings && root.PurserCoverRings.groups ? root.PurserCoverRings.groups() : null);
+      if (lc) list.style.setProperty("--g", lc);
       m.cats.filter(function (c) { return groupOf(c) === st.group && ok(c); }).forEach(function (c) {
         var b = el("button", null, c.name); b.type = "button"; b.setAttribute("aria-pressed", st.category === c.name ? "true" : "false");
         b.addEventListener("click", function () { st.category = c.name; st.group = null; st.touched = true; onChange(); });
@@ -461,7 +469,14 @@
     var dy = best.n.getBoundingClientRect().top - a.top;
     if (dy) a.sc.scrollTop += dy;
   }
+  // Dec 10: the inbox lives on Scribe → Statement; its count shows there and on the Scribe tab
+  function badge() {
+    var n = view ? view.count : 0, t = $("p-tabn"), s = $("p-subn");
+    if (t) { t.textContent = n ? String(n) : ""; t.hidden = !n; }
+    if (s) s.textContent = n ? " · " + n : "";
+  }
   function paint() {
+    badge();
     var box = $("c-recon"); if (!box) return;
     var anchor = anchorOf(box);
     paintInto(box); lineUp(box);

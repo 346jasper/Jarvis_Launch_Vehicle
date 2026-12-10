@@ -396,7 +396,7 @@ button.t-c { border: 0; font: inherit; color: inherit; cursor: pointer; width: 1
 .r-fold { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--p-line); padding: 10px 0 2px; min-height: 44px; font: 600 13px var(--p-font); color: var(--p-ink-2); }
 .r-undo { margin-left: 10px; background: none; border: 0; color: var(--p-pick); font: 600 14px var(--p-font); min-height: 32px; }
 
-/* Dec 24: the line-up's bar, fixed to the bottom of the screen on the Cover */
+/* Dec 24: the line-up's bar, fixed to the bottom of the screen on Scribe → Statement (Dec 10 move) */
 .c-tray { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); width: min(560px, calc(100% - 24px)); z-index: 30;
   background: var(--p-ink); color: var(--p-surface); border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.3); overflow: hidden; }
 .c-tray.bad { background: var(--p-bad, #c92a2a); color: #fff; }
@@ -408,3 +408,18 @@ button.t-c { border: 0; font: inherit; color: inherit; cursor: pointer; width: 1
 .c-failed { border-color: var(--p-bad, #c92a2a); }
 .c-failed .c-why { margin: 0 0 8px; }
 #c-recon { padding-bottom: 72px; }   /* room above the bar */
+
+/* Dec 10 2026 (Jensen): Scribe splits into Manual and Statement (the inbox moved here from the Cover), and the group
+   buttons of the two-step category picker (Scribe and the inbox cards) take their group's color like the Ledger's
+   group buttons: a colored left edge, full color when open. --g / --gi are set per button from the Groups tab. */
+.p-sub { display: flex; border: 1px solid var(--p-line); border-radius: 10px; overflow: hidden; margin-bottom: var(--p-gap); }
+.p-sub button { flex: 1; min-height: 44px; border: 0; background: var(--p-surface); color: var(--p-ink-2); font: 600 15px var(--p-font); }
+.p-sub button + button { border-left: 1px solid var(--p-line); }
+.p-sub button[aria-selected="true"] { background: var(--p-surface-2); color: var(--p-ink); box-shadow: inset 0 -3px 0 var(--p-pick); }
+.p-tabn { display: inline-block; margin-left: 6px; min-width: 18px; padding: 1px 6px; border-radius: 999px; vertical-align: 1px; background: var(--p-need-badge); color: var(--p-need-badge-ink); font: 700 11px var(--p-font); line-height: 16px; }
+.p-tabn[hidden] { display: none; }
+#p-statement[hidden], #p-manual[hidden] { display: none; }
+.p-groups button { border-left: 5px solid var(--g, var(--p-line)); }
+.p-groups button.has { border-color: var(--g, var(--p-pick)); color: var(--p-ink); font-weight: 700; }
+.p-groups button[aria-expanded="true"] { background: var(--g, var(--p-pick)); border-color: var(--g, var(--p-pick)); color: var(--gi, var(--p-pick-ink)); }
+.p-catlist { border: 1px solid var(--g, var(--p-pick)); border-left: 5px solid var(--g, var(--p-pick)); }

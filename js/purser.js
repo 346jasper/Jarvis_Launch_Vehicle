@@ -149,6 +149,8 @@
       var cats = model.cats.filter(function (c) { return groupOf(c) === grp && c.name !== "Unassigned"; });
       if (!cats.length) return;
       var b = document.createElement("button"); b.type = "button"; b.textContent = grp;
+      var col = P.pickerColor(model, grp);   // Dec 10: the group's color, styled like the Ledger's group buttons
+      if (col) { b.style.setProperty("--g", col); b.style.setProperty("--gi", P.inkOn(col)); }
       b.setAttribute("aria-expanded", openG === grp ? "true" : "false");
       if (cur && groupOf(cur) === grp) b.classList.add("has");
       b.addEventListener("click", function () { openG = openG === grp ? null : grp; paintCategory(); });
@@ -163,6 +165,8 @@
       });
     });
     list.hidden = !openG;
+    var lc = openG ? P.pickerColor(model, openG) : "";   // Dec 10: the open group's list framed in its color, like the Ledger's
+    if (lc) list.style.setProperty("--g", lc); else list.style.removeProperty("--g");
   }
   function paintAccounts() {
     var box = $("p-acct"); box.innerHTML = "";
@@ -315,6 +319,23 @@
     if (t === "cover" && window.PurserCover) PurserCover.paint();
     if (window.PurserTallyView) PurserTallyView.layout();   // Round 6: The Tally shows on Scribe only
   }
+  /* ---------- Scribe's two halves (Dec 10, Jensen): Manual (quick entry) and Statement (the inbox: Reconcile's
+     statement and cards, then the sorting queue; moved here from the Cover). The choice is kept while the page is open. */
+  var sub = "manual";
+  function setSub(s) {
+    sub = s;
+    document.querySelectorAll("#p-sub button").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-sub") === s ? "true" : "false"); });
+    $("p-manual").hidden = s !== "manual"; $("p-statement").hidden = s !== "statement";
+    if (s === "statement" && window.PurserCover) PurserCover.paint();
+  }
+  $("p-sub").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button[data-sub]"); if (!b) return;
+    var s = b.getAttribute("data-sub"); if (s === sub) return;
+    if (s !== "manual") $("p-done").hidden = true;
+    setSub(s); window.scrollTo(0, 0);
+  });
+  window.PurserScribe = { sub: function () { return sub; }, setSub: setSub };
+
   document.querySelector(".p-tabs").addEventListener("click", function (ev) {
     var b = ev.target.closest("button[data-tab]"); if (!b) return;
     var t = b.getAttribute("data-tab"); if (t === tab) return;

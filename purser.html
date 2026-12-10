@@ -26,9 +26,11 @@
   </div>
 
   <main id="p-main" hidden>
-    <div class="p-tabs" role="tablist" aria-label="Purser views"><button type="button" role="tab" data-tab="scribe">Scribe</button><button type="button" role="tab" data-tab="ledger">Ledger</button><button type="button" role="tab" data-tab="cover">Cover</button></div>
+    <div class="p-tabs" role="tablist" aria-label="Purser views"><button type="button" role="tab" data-tab="scribe">Scribe<span class="p-tabn" id="p-tabn" hidden></span></button><button type="button" role="tab" data-tab="ledger">Ledger</button><button type="button" role="tab" data-tab="cover">Cover</button></div>
 
     <div class="p-pane" id="p-tab-scribe" role="tabpanel" aria-label="Scribe">
+    <div class="p-sub" id="p-sub" role="tablist" aria-label="Scribe"><button type="button" role="tab" data-sub="manual" aria-selected="true">Manual</button><button type="button" role="tab" data-sub="statement" aria-selected="false">Statement<span class="p-subn" id="p-subn"></span></button></div>
+    <div id="p-manual">
     <section class="p-card" id="p-form" aria-label="Enter a purchase">
       <div class="p-edithead" id="p-edithead" hidden><span id="p-edittext"></span><button type="button" class="p-link" id="p-cancel">Cancel</button></div>
 
@@ -86,6 +88,8 @@
       <ul class="p-recent" id="p-recent"></ul>
     </section>
     </div>
+    <div id="p-statement" hidden><div id="c-recon" class="c-recon"></div></div>
+    </div>
 
     <div class="p-pane" id="p-tab-ledger" role="tabpanel" aria-label="Ledger" hidden>
       <section class="p-card l-filters" aria-label="Filters">
@@ -104,7 +108,6 @@
     </div>
 
     <div class="p-pane" id="p-tab-cover" role="tabpanel" aria-label="Cover" hidden>
-      <div id="c-recon" class="c-recon"></div>
       <div id="c-rings" class="c-recon"></div>
     </div>
   </main>

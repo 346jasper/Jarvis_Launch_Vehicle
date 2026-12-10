@@ -174,7 +174,7 @@ with sync_playwright() as p:
         page.on("pageerror", lambda e: page._errs.append(str(e)))
         page.clock.install(time=NOW); page.goto(URL)
         for _ in range(10): page.wait_for_timeout(50); page.clock.run_for(150)
-        page.locator(".p-tabs button", has_text="Cover").click(); wait(page, 200)
+        page.locator("#p-sub button[data-sub=statement]").click(); wait(page, 200)   # Dec 10: the inbox is on Scribe → Statement
         return page
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
@@ -191,6 +191,24 @@ with sync_playwright() as p:
 
     page = new_page()
     check(secs(page) == ["Unassigned · 5", "Tithe review · 4", "Whose eating out · 2"], "sections in order with counts (%s)" % secs(page))
+    # Dec 10: the inbox lives on Scribe → Statement; the count on the Scribe tab and on Statement; nothing of it on the Cover
+    nav = page.evaluate("""() => ({ tab: document.getElementById('p-tabn').textContent, tabHidden: document.getElementById('p-tabn').hidden,
+      sub: document.querySelector('#p-sub button[data-sub=statement]').textContent, inCover: !!document.querySelector('#p-tab-cover #c-recon'),
+      inScribe: !!document.querySelector('#p-tab-scribe #p-statement #c-recon'), manual: document.getElementById('p-manual').hidden })""")
+    check(nav == {"tab": "11", "tabHidden": False, "sub": "Statement · 11", "inCover": False, "inScribe": True, "manual": True}, "inbox under Scribe → Statement, count on the tab and the half (%s)" % nav)
+    # the pickers' group buttons take their group's color (Groups tab), like the Ledger's group buttons; Other = Transfer's
+    c = qcard(page, "Nov 9")
+    cols = page.evaluate("""(c) => [...c.querySelectorAll('.p-groups button')].map(b => [b.textContent, b.style.getPropertyValue('--g'), getComputedStyle(b).borderLeftColor])""", c.element_handle())
+    want = {"Habits": "#EE7711", "Reoccurring": "#EEAA00", "Surprises": "#DD2222", "Tithe": "#6644DD", "Other": "#888888"}
+    check(cols and all(want.get(n) == g for n, g, _ in cols) and all(bl != "rgba(0, 0, 0, 0)" for _, _, bl in cols), "card picker: each group button in its group's color (%s)" % cols)
+    tap(c.locator(".p-groups button", has_text="Habits"), page, 150)
+    bg = page.evaluate("""() => { var b = [...document.querySelectorAll('#c-recon .p-groups button')].find(b => b.getAttribute('aria-expanded') === 'true'); return b && getComputedStyle(b).backgroundColor; }""")
+    check(bg == "rgb(238, 119, 17)", "an open group fills with its color (%s)" % bg)
+    tap(qcard(page, "Nov 9").locator(".p-groups button", has_text="Habits"), page, 150)
+    page.locator("#p-sub button[data-sub=manual]").click(); wait(page, 150)
+    sc = page.evaluate("""() => [...document.querySelectorAll('#p-groups button')].map(b => [b.textContent, b.style.getPropertyValue('--g')])""")
+    check(sc and all(want.get(n, "#229944" if n == "Income" else None) == g for n, g in sc), "Scribe's group buttons in their groups' colors (%s)" % sc)
+    page.locator("#p-sub button[data-sub=statement]").click(); wait(page, 150)
     check("Inbox · 11" in txt(page, ".c-head"), "Inbox heading counts the cards (%r)" % txt(page, ".c-head"))
     vend = page.evaluate("() => [...document.querySelectorAll('.q-card')].map(c => c.querySelector('.c-line + .c-line b').textContent)")
     check(vend[:5] == ["Venmo", "Venmo", "Bead Maker", "Bead Maker", "Zelle: Sam Example"], "Unassigned newest first (%s)" % vend[:5])
@@ -309,6 +327,11 @@ with sync_playwright() as p:
             cut = page.evaluate("() => [...document.querySelectorAll('.q-card button')].filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent)")
             check(over <= w and small == 0 and not cut, "%d px %s: no sideways scroll, taps 40 px+, no cut buttons (%s, %s, %s)" % (w, th, over, small, cut))
             page.screenshot(path="%s/queue-%d-%s.png" % (SHOTS, w, th), full_page=True)
+            page.locator("#p-sub button[data-sub=manual]").click(); wait(page, 150)
+            page.locator("#p-groups button", has_text="Habits").click(); wait(page, 150)
+            over2 = page.evaluate("() => document.documentElement.scrollWidth")
+            check(over2 <= w, "%d px %s: Scribe · Manual fits (%s)" % (w, th, over2))
+            page.screenshot(path="%s/scribe-manual-%d-%s.png" % (SHOTS, w, th))
             page.context.close()
     b.close()
 

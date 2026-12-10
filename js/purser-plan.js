@@ -285,6 +285,13 @@
     var hit = (m.groups || []).filter(function (x) { return normGroup(x.name) === g || (g === "Other" && filterGroupOf(x.name) === "Other"); })[0];
     return hit ? hit.color : "";
   }
+  // Dec 10: a group button's color in the two-step category picker (Scribe, the inbox cards): the group's own color
+  // (Groups tab); "Other" there holds Transfer and Savings, so it takes Transfer's color. groups: the Groups tab as read
+  // (m.groups, or another read of it when this model has none).
+  function pickerColor(m, grp, groups) {
+    var g = groups && groups.length ? { groups: groups } : m;
+    return groupColor(g, grp === "Other" ? "Transfer" : grp);
+  }
   // the chip text on a card or group color: white when it has 3:1 contrast (bold text), else near-black
   function inkOn(hex) {
     if (!/^#[0-9a-fA-F]{6}$/.test(hex || "")) return "#ffffff";
@@ -372,7 +379,7 @@
     knownVendor: knownVendor, defaultAccount: defaultAccount, monthSpend: monthSpend, spendLine: spendLine, duplicates: duplicates,
     validate: validate, warnings: warnings, vendorRow: vendorRow, overrideFor: overrideFor, newRow: newRow, editCells: editCells,
     editable: editable, toEntry: toEntry, recent: recent, sameRow: sameRow, locate: locate,
-    normGroup: normGroup, filterGroupOf: filterGroupOf, filterGroups: filterGroups, groupColor: groupColor, inkOn: inkOn, shortOf: shortOf,
+    normGroup: normGroup, filterGroupOf: filterGroupOf, filterGroups: filterGroups, groupColor: groupColor, pickerColor: pickerColor, inkOn: inkOn, shortOf: shortOf,
     ledgerItem: ledgerItem, ledgerSort: ledgerSort, windowStart: windowStart, ledgerList: ledgerList, ledgerMonths: ledgerMonths };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.PurserPlan = api;

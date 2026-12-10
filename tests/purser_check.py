@@ -422,7 +422,7 @@ with sync_playwright() as p:
         amt: e.querySelector('.l-amt').textContent, hollow: e.querySelector('.l-amt').classList.contains('hollow'), chip: e.querySelector('.l-chip').textContent,
         chipBg: getComputedStyle(e.querySelector('.l-chip')).backgroundColor, chipInk: getComputedStyle(e.querySelector('.l-chip')).color,
         bar: getComputedStyle(e.querySelector('.gb')).backgroundColor, open: !!e.querySelector('.l-det') }))""")
-    def tab_on(page): return page.evaluate("() => [...document.querySelectorAll('.p-tabs button')].filter(b => b.getAttribute('aria-selected') === 'true').map(b => b.textContent)")
+    def tab_on(page): return page.evaluate("() => [...document.querySelectorAll('.p-tabs button')].filter(b => b.getAttribute('aria-selected') === 'true').map(b => b.childNodes[0].textContent)")   # the tab's own word (Dec 10: Scribe can carry the inbox count)
     def to_ledger(page): page.locator(".p-tabs button", has_text="Ledger").click(); wait(page, 100)
     def tap_row(page, row): page.click("#l-list .l-item[data-row='%d'] .l-row" % row); wait(page, 100)
     page = new_page()
