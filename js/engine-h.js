@@ -563,7 +563,7 @@ function createH(root) {
   var NAPBOX = LOGI.concat([["create", "Create"], ["future", "Future"]]);
   // the napkin task list, in order. lim = most time per day (null = no limit); min = time needed before it can be ticked off
   var NAPT = [
-    { k: "house", n: "House check", s: "House", lim: 1 * 3600000 },
+    { k: "house", n: "House check", s: "House", lim: 3 * 3600000 },   // 3 h since Dec 12 2026 (was 1 h; Jensen, both wheels)
     { k: "uplan", n: "Schedule", s: "Schedule", lim: 0.5 * 3600000, box: "sched" },
     { k: "budget", n: "Budget", s: "Budget", lim: 0.5 * 3600000, box: "budget" },
     { k: "meals", n: "Meal prep", s: "Meals", lim: 1 * 3600000, box: "meals" },

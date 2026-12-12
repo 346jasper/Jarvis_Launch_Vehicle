@@ -12,6 +12,7 @@ node tests/make-render-pairs.js > /tmp/pairs.json && python3 tests/render_check.
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/page_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/save_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/napkin_check.py
+python3 tests/house_cap_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/shifts_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/storage_check.py
 node tests/test-purser.js

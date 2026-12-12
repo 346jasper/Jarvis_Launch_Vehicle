@@ -82,6 +82,8 @@ Times: the sheet holds serial numbers in its own time zone (America/Los_Angeles)
 
 ## Engine places later milestones will touch
 
+- **Napkin task time limits** are the `lim` values in `NAPT` (engine-j.js about line 535, engine-h.js about line 566), one per wheel; `enforceCap` ends a task at its limit without ticking it, and `napStatus` uses `lim` for the Create and Future unlock. House check is 3 h on both wheels since Dec 12 2026 (was 1 h; `tests/house_cap_check.py`). Keep the Activities tab notes (E) in step when a limit changes.
+
 | | engine-j.js | engine-h.js |
 |---|---|---|
 | `writeDay` (every save goes through here) | 230 | 263 |
