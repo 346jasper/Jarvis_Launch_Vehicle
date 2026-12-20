@@ -1,0 +1,71 @@
+/* galley.css: The Galley page. Every color, size and radius is a variable here, so the final LV theme
+   can be set in one place. Light by default; dark follows the phone, or the Helm's light/dark switch
+   (localStorage "jv-theme", set in galley.html before the page draws). Phone width first. */
+:root {
+  --g-bg: #eceef1; --g-surface: #ffffff; --g-surface-2: #e2e5ea; --g-ink: #15181d; --g-ink-2: #5a6270; --g-line: #cfd4db;
+  --g-pick: #2a7fb8; --g-pick-ink: #ffffff;
+  --g-p: #1f9d57; --g-c: #e08a12; --g-f: #c8338f;
+  --g-badge-both: #e2e5ea; --g-badge-both-ink: #3a414c;
+  --g-badge-j: #dbe7fb; --g-badge-j-ink: #1d4ea0; --g-badge-h: #fbdbe4; --g-badge-h-ink: #a01d48;
+  --g-radius: 12px; --g-tap: 48px; --g-gap: 10px;
+  --g-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --g-font-num: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --bg: var(--g-bg); --ink: var(--g-ink);
+  --p-surface: var(--g-surface); --p-line: var(--g-line); --p-ink-2: var(--g-ink-2); --p-pick: var(--g-pick); --p-pick-ink: var(--g-pick-ink); --p-font: var(--g-font);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --g-bg: #101317; --g-surface: #191d23; --g-surface-2: #262b33; --g-ink: #eef0f3; --g-ink-2: #99a1ae; --g-line: #2e343d;
+    --g-pick: #5aa8e0; --g-pick-ink: #0b1218;
+    --g-p: #4cc280; --g-c: #f2a93b; --g-f: #e866b4;
+    --g-badge-both: #2e343d; --g-badge-both-ink: #d5dae1;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --g-bg: #101317; --g-surface: #191d23; --g-surface-2: #262b33; --g-ink: #eef0f3; --g-ink-2: #99a1ae; --g-line: #2e343d;
+  --g-pick: #5aa8e0; --g-pick-ink: #0b1218;
+  --g-p: #4cc280; --g-c: #f2a93b; --g-f: #e866b4;
+  --g-badge-both: #2e343d; --g-badge-both-ink: #d5dae1;
+  color-scheme: dark;
+}
+body { font-family: var(--g-font); }
+main { max-width: 520px; margin: 0 auto; padding: 12px 12px 32px; box-sizing: border-box; }
+.top h1 { margin: 6px 0 2px; font-size: 24px; }
+.top .sub { margin: 0 0 12px; color: var(--g-ink-2); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.nb { white-space: nowrap; }
+.num { font-family: var(--g-font-num); font-variant-numeric: tabular-nums; }
+
+.totals { display: grid; grid-template-columns: 1fr 1fr; gap: var(--g-gap); }
+.tot { background: var(--g-surface); border: 1px solid var(--g-line); border-radius: var(--g-radius); padding: 12px; }
+.tot .who { font-weight: 600; font-size: 13px; color: var(--g-ink-2); }
+.tot .kcal { font-size: 26px; font-weight: 700; margin: 2px 0 8px; }
+.tot .kcal small { font-size: 13px; font-weight: 500; color: var(--g-ink-2); }
+.tot dl { margin: 8px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; font-size: 13px; }
+.tot dt { display: flex; align-items: center; gap: 6px; color: var(--g-ink-2); }
+.tot dd { margin: 0; text-align: right; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
+.bar { display: flex; height: 10px; border-radius: 5px; overflow: hidden; background: var(--g-surface-2); }
+.bar i { display: block; height: 100%; }
+.bar-p, .dot-p { background: var(--g-p); } .bar-c, .dot-c { background: var(--g-c); } .bar-f, .dot-f { background: var(--g-f); }
+
+.pdf { display: flex; align-items: center; justify-content: center; min-height: var(--g-tap); margin: 12px 0; border-radius: var(--g-radius);
+  background: var(--g-pick); color: var(--g-pick-ink); font-weight: 600; text-decoration: none; }
+
+.meal { background: var(--g-surface); border: 1px solid var(--g-line); border-radius: var(--g-radius); padding: 12px; margin-bottom: var(--g-gap); }
+.meal-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.meal-head h3 { margin: 0; font-size: 17px; }
+.badge { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--g-badge-both); color: var(--g-badge-both-ink); white-space: nowrap; }
+.badge.J { background: var(--g-badge-j); color: var(--g-badge-j-ink); } .badge.H { background: var(--g-badge-h); color: var(--g-badge-h-ink); }
+.meal-sum { margin: 4px 0 8px; font-size: 13px; color: var(--g-ink-2); }
+.items { width: 100%; border-collapse: collapse; font-size: 14px; }
+.items td { padding: 7px 0; border-top: 1px solid var(--g-line); vertical-align: top; }
+.items td.amt { text-align: right; white-space: nowrap; padding-left: 10px; font-weight: 600; }
+.items .sm { display: block; font-size: 12px; color: var(--g-ink-2); margin-top: 1px; }
+
+.notes { margin-top: 14px; color: var(--g-ink-2); font-size: 13px; }
+.notes summary { min-height: var(--g-tap); display: flex; align-items: center; cursor: pointer; }
+.notes ul { margin: 0; padding-left: 18px; } .notes li { margin-bottom: 6px; }
+.foot { margin-top: 18px; font-size: 12px; color: var(--g-ink-2); text-align: center; }
+.empty { color: var(--g-ink-2); }

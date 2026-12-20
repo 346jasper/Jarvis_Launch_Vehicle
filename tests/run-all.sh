@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs every check for the Helm port, the Purser and the Crow's Nest. Needs node, python3 with playwright, and Google Chrome.
+# Runs every check for the Helm port, the Purser, the Crow's Nest and the Galley. Needs node, python3 with playwright, and Google Chrome.
 set -e
 cd "$(dirname "$0")/.."
 export TZ=America/Los_Angeles
@@ -28,3 +28,4 @@ python3 tests/queue_check.py
 python3 tests/tally_check.py
 node tests/test-crows-nest.js
 python3 tests/crows_check.py
+python3 tests/galley_check.py

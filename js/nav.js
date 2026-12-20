@@ -13,7 +13,7 @@
       svg: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14M15 6v14" ' + S + '/>' },
     { id: "purser", label: "Purser", href: "purser.html",
       svg: '<ellipse cx="12" cy="6" rx="7" ry="2.5" ' + S + '/><path d="M5 6v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 10v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4M5 14v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4" ' + S + '/>' },
-    { id: "galley", label: "Galley", href: null,
+    { id: "galley", label: "Galley", href: "galley.html",
       svg: '<path d="M4 10h16v6a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4z M2 11h2M20 11h2M7 10V8h10v2M12 8V6" ' + S + '/>' }
   ];
   function draw(nav) {

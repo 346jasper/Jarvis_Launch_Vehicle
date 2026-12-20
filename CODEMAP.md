@@ -1,4 +1,4 @@
-# CODEMAP: Launch Vehicle (The Helm, The Purser and the Crow's Nest)
+# CODEMAP: Launch Vehicle (The Helm, The Purser, the Crow's Nest and the Galley)
 
 Which file does what, and where the key parts are. Later chats read this and only the parts they change; they don't need the Jarvis artifact any more. The sheet's **Spec** tab is the authority on tab names, columns and rules.
 
@@ -110,7 +110,7 @@ Times: the sheet holds serial numbers in its own time zone (America/Los_Angeles)
 
 ## The Purser (quick entry Nov 29; Scribe / Ledger / Cover tabs Dec 1; Reconcile Dec 1, Round 3; the Cover's rings Dec 1, Round 4; sorting queue and Ledger subtotals Dec 2, Round 5; The Tally and the Budgets tab Dec 9, Round 6)
 
-Its own page, `purser.html`. Every page has the **icon bar** at the top: `<nav class="lv-parts" data-here="…">` drawn by `js/nav.js` (Crow's Nest, Helm, Chartroom, Purser, Galley; a part with no page yet has `href: null`, is greyed and says "isn't built yet" when tapped; to add one, set its href in `PARTS`) and styled by `css/nav.css` (`--nav-*` variables that fall back to the page's palette). On the Helm it sits above `#shell`, outside the wheel layout. Same Google sign-in (the token in localStorage `lv-google` is shared, so no second sign-in) and the same light/dark choice (localStorage `jv-theme`, applied before the page draws). Who is signed in: Settings B25 / B26 → name B8 / B9 (Entered by).
+Its own page, `purser.html`. Every page has the **icon bar** at the top: `<nav class="lv-parts" data-here="…">` drawn by `js/nav.js` (Crow's Nest, Helm, Chartroom, Purser, Galley; Galley got its page Dec 20; a part with no page yet has `href: null`, is greyed and says "isn't built yet" when tapped; to add one, set its href in `PARTS`) and styled by `css/nav.css` (`--nav-*` variables that fall back to the page's palette). On the Helm it sits above `#shell`, outside the wheel layout. Same Google sign-in (the token in localStorage `lv-google` is shared, so no second sign-in) and the same light/dark choice (localStorage `jv-theme`, applied before the page draws). Who is signed in: Settings B25 / B26 → name B8 / B9 (Entered by).
 
 | File | What it is |
 |---|---|
@@ -151,6 +151,23 @@ What a Refresh writes, and nothing else, ever: new VTI History rows (today's clo
 Round 5 (Dec 2): the Crow's Nest tab has A31 "Borrowed from tithe, not paid back" (B31 = minus the Chase Savings rows with Override Transfer) and B30 "Tithe still to deposit" = B28 − B29 + B31; the page adds "includes $X borrowed from savings, not paid back" under the tithe tracker when B31 is above $0.50.
 
 Tests: `test-crows-nest.js` (the Refresh on a stand-in sheet with the real public VTI closes: exactly which cells and values, a second Refresh, two phones at once, a pre-16:00 quote, a typed G, gap fill, the Orbit weeks and minimums) and `crows_check.py` (the real page). Stand-in sheet: `crows-sheet.js` + `crows-vti.js` (public prices; money made up).
+
+## The Galley (v1, Dec 20, 2026: the fixed daily meal plan)
+
+Its own page, `galley.html`, last in the icon bar. Jensen and Haley eat the same meals in the same amounts every day, so v1 is just that plan: no sign-in, no sheet, nothing written. One file, `data/galley-plan.json`, drives both the page and the PDF, so they always agree. Meals 1 to 3 are shared (`who: ["H","J"]`); Haley has the Snack, Jensen the Smoothie instead (the snack plus a second banana, whey, walnuts and chia). A person's day = every meal whose `who` includes them. Numbers: Haley's coaching app (mostly net carbs), walnuts and chia USDA, whey a typical scoop. Planned next (design together later, not built): a pantry estimate from "bought" and "count" entries and the plan's daily use, a rolling shopping list, cost.
+
+**To change the plan:** edit `data/galley-plan.json`, run `python3 tools/galley_pdf.py` (rewrites `galley/meal-plan.pdf`), update the hand-checked totals at the top of `tests/galley_check.py`, run it, push. The PDF must stay one page (letter): trim words, don't shrink the type.
+
+| File | What it is |
+|---|---|
+| `galley.html` | The page: icon bar, two totals cards (`#totals`, one `.tot[data-who]` per person: kcal, a protein / carbs / fat calorie bar, grams), the "Open the PDF" button (`a.pdf` → `galley/meal-plan.pdf`), one card per meal (`#meals`, `.meal` with a Both / Haley / Jensen badge, foods and amounts, each food's macros), notes. Sets `data-theme` from localStorage `jv-theme` before drawing, like the Purser. |
+| `css/galley.css` | Every color, size and radius a `--g-*` variable (light, dark by phone setting, dark by `data-theme`); also sets the `--p-*` names nav.css falls back to. |
+| `js/galley.js` | `GalleyCore` (pure, Node-loadable): `sum(items)`, `dayTotals(plan)` (rounded to 0.1), `split(t)` (calorie shares at 4 / 4 / 9 kcal per g). Then fetches `data/galley-plan.json` (no-cache) and draws; on a failed load it says so and points to the PDF. |
+| `data/galley-plan.json` | The plan: `title`, `updated`, `notes`, `people` (H Haley, J Jensen; order = card order), `meals` (`name`, `who`, `items`: `food`, `amt` as eaten, `kcal`, `p`, `c`, `f`). |
+| `tools/galley_pdf.py` | Builds `galley/meal-plan.pdf` from the plan (reportlab): title, daily totals table, one table of all meals (name row with who, foods, meal total), notes. Same totals rule as `GalleyCore`. |
+| `galley/meal-plan.pdf` | The built PDF (committed, served by Pages). |
+
+Test: `galley_check.py` (hand-checked totals, page = PDF script = `GalleyCore`, every meal and food on the page and in the PDF, one page, the PDF served, icon bar, only this site contacted, 360 and 390 px in light and dark, `jv-theme` wins).
 
 ## Tests
 
