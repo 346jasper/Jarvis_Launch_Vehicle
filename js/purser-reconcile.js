@@ -14,7 +14,6 @@
   var BEFORE = 3, AFTER = 7;      // our entry may be dated 3 days before to 7 days after the bank date (Spec, Reconcile)
   var NEVER_DAYS = 14;            // our entry not on a statement that closed 14+ days after its date → card
   var DBL_NOTE = "Possible double charge", TWO_NOTE = "Two purchases";
-  var EAT_TOGETHER = "Restaurants";   // same name as PurserQueue.TOGETHER (Categories: eating out together)
   var FORMULA_COLS = [C.defCat, C.cat, C.group, C.kind, C.month];   // E, G, H, I, J
 
   function clean(s) { return P.clean(s); }
@@ -235,9 +234,6 @@
       else if (choice.vendorChoice === "always") ops.push(cell("Vendors", next.vendors, 0, bank.vendor), cell("Vendors", next.vendors, 1, cat),
         cell("Vendors", next.vendors, 2, "Added from the Purser's Reconcile by " + person + ", " + todayK + "."));
       else override = cat;
-      // eating out together, chosen on the card: Override Restaurants marks it answered, so the
-      // sorting queue's "Whose eating out" doesn't ask a second time (Jensen, Dec 19)
-      if (lc(cat) === lc(EAT_TOGETHER)) override = EAT_TOGETHER;
     }
     ops = ops.concat(statementRowOps(m, bank, account, cat, override, note, todayK, next.ledger));
     ops.push({ del: INBOX, row: bank._row });

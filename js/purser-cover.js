@@ -297,7 +297,9 @@
     // on an earlier card pre-picks every later card of that vendor; Jensen, Dec 19)
     if (!st.touched) st.category = def;
     c.appendChild(el("p", "p-hint", known ? "Usually " + m.vmap[known.toLowerCase()].cat + ". Change it below if this one was different." : "New vendor. Pick its category:"));
-    c.appendChild(categoryPicker(m, st, paint));
+    // eating out shows only Restaurants here; whose it was (J's / H's / together) is the sorting queue's
+    // "Whose eating out" card afterwards (Jensen, Dec 19). A vendor saved as J's or H's Food Out still pre-picks it.
+    c.appendChild(categoryPicker(m, st, paint, function (cat) { return !personalEating(cat.name) || cat.name === st.category; }));
     if (st.category) c.appendChild(el("div", "c-picked", "Category: " + st.category));
     if (!known) {
       var vc = el("div", "p-seg");
@@ -308,20 +310,6 @@
     }
     var ready = !!st.category && (known || st.vc);
     var row = el("div", "p-seg");
-    var eat = eatingButtons(m, labels, st.category);
-    if (eat) {
-      // eating out: whose it was, one tap, so the sorting queue doesn't ask again (Jensen, Dec 19)
-      c.appendChild(el("p", "p-hint", "Whose eating out?"));
-      eat.forEach(function (o) {
-        var b = btn(o[1], st.category === o[0] ? "c-primary" : null, function () {
-          onAdd({ category: o[0], vendorChoice: known ? null : st.vc, notSure: false }, labels[0][1]);
-        });
-        b.disabled = !(known || st.vc); row.appendChild(b);
-      });
-      c.appendChild(row);
-      if (!known) c.appendChild(btn("Not sure yet (add it as Unassigned)", "c-btn2", function () { onAdd({ notSure: true }, labels[0][1]); }));
-      return;
-    }
     labels.forEach(function (lb) {
       // a single Add button names the category it will use ("Add as Groceries"), so a one-tap default is plain to see (Jensen, Dec 19)
       var text = labels.length === 1 && st.category ? lb[0] + " as " + st.category : lb[0];
@@ -332,13 +320,7 @@
     if (!known || m.vmap[known.toLowerCase()].cat === "Unassigned")
       c.appendChild(btn("Not sure yet (add it as Unassigned)", "c-btn2", function () { onAdd({ notSure: true }, labels[0][1]); }));
   }
-  // a single-button card ("Add") whose category is an eating-out one gets J's / H's / Together instead
-  function eatingButtons(m, labels, cat) {
-    var Q = root.PurserQueue; if (!Q || labels.length !== 1 || Q.EATING.indexOf(cat) < 0) return null;
-    var names = { "J's Food Out": "J's", "H's Food Out": "H's" }; names[Q.TOGETHER] = "Together";
-    var out = Q.EATING.filter(function (n) { return !!m.cmap[n.toLowerCase()]; }).map(function (n) { return [n, names[n] || n]; });
-    return out.length > 1 ? out : null;
-  }
+  function personalEating(name) { var Q = root.PurserQueue; return !!Q && Q.EATING.indexOf(name) >= 0 && name !== Q.TOGETHER; }
   function freshCard(x) {
     var c = cardShell("On the statement, not entered", "fresh", x.stmt.account);
     c.appendChild(headline(x.bank.vendor, x.bank.dateK, x.bank.cents));
