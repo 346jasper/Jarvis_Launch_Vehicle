@@ -323,7 +323,9 @@
       return;
     }
     labels.forEach(function (lb) {
-      var b = btn(lb[0], lb[2] || null, function () { onAdd({ category: st.category, vendorChoice: known ? null : st.vc, notSure: false }, lb[1]); });
+      // a single Add button names the category it will use ("Add as Groceries"), so a one-tap default is plain to see (Jensen, Dec 19)
+      var text = labels.length === 1 && st.category ? lb[0] + " as " + st.category : lb[0];
+      var b = btn(text, lb[2] || null, function () { onAdd({ category: st.category, vendorChoice: known ? null : st.vc, notSure: false }, lb[1]); });
       b.disabled = !ready; row.appendChild(b);
     });
     c.appendChild(row);
