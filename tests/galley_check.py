@@ -21,9 +21,9 @@ def check(ok, what):
 
 PLAN = json.load(open(os.path.join(SITE, "data", "galley-plan.json"), encoding="utf-8"))
 PY = galley_pdf.day_totals(PLAN)
-# Hand-checked Dec 20, 2026 against Haley's app (1548 kcal) and the smoothie's line items.
+# Hand-checked Dec 20, 2026 against Haley's app (1548 kcal) and the smoothie's line items (Truvani label: 120 kcal, P 20, C 3 - fiber 2 = 1 net, F 2.5).
 check(PY["H"] == {"kcal": 1548, "p": 116.5, "c": 165.2, "f": 36.0}, "Haley's day by hand: 1,548 kcal, P 116.5, C 165.2, F 36 (%s)" % PY["H"])
-check(PY["J"] == {"kcal": 2016, "p": 148.1, "c": 194.1, "f": 60.1}, "Jensen's day by hand: 2,016 kcal, P 148.1, C 194.1, F 60.1 (%s)" % PY["J"])
+check(PY["J"] == {"kcal": 2016, "p": 144.1, "c": 193.1, "f": 61.1}, "Jensen's day by hand (Truvani scoop): 2,016 kcal, P 144.1, C 193.1, F 61.1 (%s)" % PY["J"])
 
 # Node: the page's own math module gives the same totals.
 js = subprocess.check_output(["node", "-e", "const G=require(process.argv[1]);const p=require(process.argv[2]);console.log(JSON.stringify(G.dayTotals(p)))",
@@ -63,7 +63,7 @@ with sync_playwright() as pw:
                 ctx.close(); continue
 
             tots = page.evaluate("() => [...document.querySelectorAll('.tot')].map(t => [t.dataset.who, t.querySelector('.kcal').textContent, [...t.querySelectorAll('dd')].map(d => d.textContent)])")
-            check(tots == [["H", "1,548 kcal", ["116.5 g", "165.2 g", "36 g"]], ["J", "2,016 kcal", ["148.1 g", "194.1 g", "60.1 g"]]],
+            check(tots == [["H", "1,548 kcal", ["116.5 g", "165.2 g", "36 g"]], ["J", "2,016 kcal", ["144.1 g", "193.1 g", "61.1 g"]]],
                   "totals cards: Haley then Jensen, same numbers as the PDF (%s)" % tots)
             meals = page.evaluate("() => [...document.querySelectorAll('.meal')].map(m => [m.querySelector('h3').textContent, m.querySelector('.badge').textContent, [...m.querySelectorAll('tr')].map(r => [r.querySelector('td').firstChild.textContent, r.querySelector('.amt').textContent])])")
             want = [[m["name"], {2: "Both"}.get(len(m["who"]), {"H": "Haley", "J": "Jensen"}[m["who"][0]]), [[i["food"], i["amt"]] for i in m["items"]]] for m in PLAN["meals"]]

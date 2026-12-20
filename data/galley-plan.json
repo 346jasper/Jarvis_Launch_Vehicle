@@ -2,8 +2,8 @@
   "title": "Our daily meal plan",
   "updated": "2026-12-20",
   "notes": [
-    "Meals 1 to 3 are shared. Haley has the snack; Jensen has the smoothie instead (the snack plus a second banana, whey, walnuts and chia).",
-    "Numbers come from Haley's coaching app (net carbs), except walnuts and chia (USDA) and whey (a typical scoop; check the tub's label)."
+    "Meals 1 to 3 are shared. Haley has the snack; Jensen has the smoothie instead (the snack plus a banana, protein, walnuts and chia).",
+    "Numbers come from Haley's coaching app (net carbs), except walnuts and chia (USDA) and the protein powder (its label)."
   ],
   "people": [
     {
@@ -73,7 +73,7 @@
         { "food": "Fage Total 0% Greek yogurt", "amt": "220 g", "kcal": 116, "p": 22.3, "c": 6.8, "f": 0.0 },
         { "food": "Bananas (1 frozen)", "amt": "2 medium", "kcal": 210, "p": 2.6, "c": 47.8, "f": 0.8 },
         { "food": "Almond butter", "amt": "20 g", "kcal": 123, "p": 4.2, "c": 1.7, "f": 11.1 },
-        { "food": "Whey protein", "amt": "1 scoop", "kcal": 120, "p": 24.0, "c": 2.0, "f": 1.5 },
+        { "food": "Truvani vanilla chai protein (30 g)", "amt": "1 scoop", "kcal": 120, "p": 20.0, "c": 1.0, "f": 2.5 },
         { "food": "Walnuts, chopped", "amt": "28 g", "kcal": 185, "p": 4.3, "c": 2.0, "f": 18.5 },
         { "food": "Chia seeds or ground flax", "amt": "1 tbsp", "kcal": 58, "p": 2.0, "c": 1.0, "f": 3.7 }
       ]
