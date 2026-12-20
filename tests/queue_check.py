@@ -257,6 +257,46 @@ with sync_playwright() as p:
     check(not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
 
+    # Reimbursements (Dec 20): Work expense rows in Attention needed, checked off one by one (a line in K Notes)
+    TABS.clear(); TABS.update(base_tabs())
+    TABS["Categories"] = [r if r[0] != "Unassigned" else ["Unassigned", "Attention needed", "Expense", 0, ""] for r in TABS["Categories"]] + [["Work expense", "Attention needed", "Expense", "-", ""]]
+    TABS["Groups"] = TABS["Groups"][:5] + [["Attention needed", "#0C8599", 5, ""], ["Tithe", "#6644DD", 6, ""], ["Transfer", "#888888", 7, ""], ["Savings", "#444444", 8, ""]]
+    TABS["Ledger"] += [L("2026-08-03", "Car Rental Co", 27.5, "Amzn", note="Bank: CAR RENTAL CO DUBAI", over="Work expense"),   # row 16
+                       L("2026-08-07", "Hotel Example", 84.1, "Amzn", over="Work expense"),                                     # row 17
+                       L("2026-07-20", "Train Example", 12, "Free", over="Work expense", note="Paid back 2026-11-30 (Haley).")]  # row 18
+    log["cells"].clear()
+    page = new_page()
+    sec = page.locator("#c-recon .r-sec")
+    t = txt(page, "#c-recon .r-sec")
+    check(sec.count() == 1 and "Reimbursements" in t and "$111.60" in t and "2 waiting on WET" in t, "the section: total and count (%r)" % t)
+    names = page.evaluate("() => [...document.querySelectorAll('.r-sec .r-item:not(.r-done) .r-v')].map(e => e.textContent)")
+    check(names == ["Car Rental Co", "Hotel Example"], "oldest first (%s)" % names)
+    check("Paid back (1)" in t and page.locator(".r-sec .r-done").count() == 0, "Paid back folded, with its count")
+    check(secs(page)[0].startswith("Unassigned"), "Unassigned still the first inbox section (Venmo etc. now in Attention needed) (%s)" % secs(page))
+    tap(sec.locator(".r-item .r-box").first, page)
+    note = led(16)[10]
+    check(note.startswith("Bank: CAR RENTAL CO DUBAI | Paid back 2026-12-") and note.endswith(").") , "check off: the note keeps its text, gains the paid-back line (%r)" % note)
+    check([c for c in log["cells"] if c[0] == "Ledger"] == [("Ledger", 16, 11)], "only K16 written (%s)" % log["cells"])
+    t = txt(page, "#c-recon .r-sec")
+    check("$84.10" in t and "1 waiting on WET" in t and "marked paid back" in t and "Paid back (2)" in t, "the list updates and says so (%r)" % t)
+    check(led(16)[6] == "Work expense" and led(16)[2] == 27.5, "the expense itself is unchanged: still Work expense, same amount")
+    tap(page.locator(".r-sec .r-undo"), page)
+    check(led(16)[10] == "Bank: CAR RENTAL CO DUBAI" and "2 waiting on WET" in txt(page, "#c-recon .r-sec"), "Undo puts the note back exactly (%r)" % led(16)[10])
+    tap(page.locator(".r-sec .r-fold"), page, 200)
+    check(page.locator(".r-sec .r-done").count() == 1 and "paid back Nov 30 · Haley" in txt(page, ".r-sec .r-done"), "Paid back opens: date and who")
+    tap(page.locator(".r-sec .r-done .r-box"), page)
+    check(led(18)[10] == "" and "3 waiting on WET" in txt(page, "#c-recon .r-sec"), "unchecking a paid one puts it back on the list")
+    check(not log["formula"] and not page._errs, "no formula cells, no page errors (%s %s)" % (log["formula"], page._errs))
+    for w in (360, 390):
+        for th in ("light", "dark"):
+            pg = new_page(w, th)
+            over = pg.evaluate("() => document.documentElement.scrollWidth")
+            small = pg.evaluate("() => [...document.querySelectorAll('.r-sec button')].filter(b => b.offsetParent && b.getBoundingClientRect().height < 40).length")
+            check(over <= w and small == 0, "%d px %s: Reimbursements fits, taps 40 px+ (%s, %s)" % (w, th, over, small))
+            pg.locator(".r-sec").screenshot(path="%s/reimb-%d-%s.png" % (SHOTS, w, th))
+            pg.context.close()
+    page.context.close()
+
     # layout
     TABS.clear(); TABS.update(base_tabs())
     for w in (360, 390):

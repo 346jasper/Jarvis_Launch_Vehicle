@@ -122,5 +122,37 @@ eq(Q.byCategory(it2).map(function (c) { return [c.name, c.cents]; }), [["Groceri
 var bp = Q.byPeriod(it2);
 eq([bp.month["2026-08"], bp.month["2026-09"], bp.day["2026-08-02"]], [{ out: 1000, in: 400 }, { out: 300, in: 0 }, { out: 0, in: 400 }], "per month and per day");
 
+// ---- Reimbursements (Dec 20): Work expense rows, checked off by a line in K Notes ----
+function wmodel(led) {
+  var mm = model(led);
+  return P.buildModel({ settings: [[""], [""], [""], [""], [""], [""], ["Work"], ["Jensen"], ["Haley"]], vendors: VENDORS.concat([["Car Rental Co", "Work expense"]]),
+    categories: [["WET Design", "Income", "Income", 1], ["Groceries", "Habits", "Expense", 1], ["Transfer", "Transfer", "Transfer", "-"],
+      ["Unassigned", "Attention needed", "Expense", 0], ["Work expense", "Attention needed", "Expense", "-"]],
+    accounts: [["WF Chk"], ["Chs Chk"], ["Amzn"], ["REI"]], ledger: led });
+}
+var wl = [L("2026-08-03", "Car Rental Co", 27.5, "Amzn", "", "", "Bank: CAR RENTAL CO DUBAI"),        // 2 waiting (vendor's category)
+  L("2026-08-07", "Hotel Example", 84.1, "Amzn", "", "Work expense"),                                  // 3 waiting (Override), newer
+  L("2026-07-20", "Car Rental Co", 12, "Free", "", "", "Paid back 2026-12-01 (Haley)."),              // 4 paid back
+  L("2026-08-04", "Car Rental Co", -5, "Amzn"),                                                        // 5 a refund: not on the list
+  L("2026-08-05", "Green Grocer", 9, "REI", "", "", "Paid back 2026-12-01 (Jensen).")];               // 6 not a work expense: ignored
+var wm = wmodel(wl), wq = Q.cards(wm);
+eq(wq.reimb.map(function (x) { return x.row._row; }), [2, 3], "waiting: Work expense rows, money out, oldest first");
+eq([wq.owedWork, wq.paid.length, wq.paid[0].paidOn, wq.paid[0].paidBy], [11160, 1, "2026-12-01", "Haley"], "owed total, and the paid-back row with its date and who");
+eq(wq.count, 0, "reimbursements aren't inbox cards (Unassigned none here)");
+eq(Q.paidOps(wm, wm.rows[0], "2026-12-20", "Jensen"), [{ tab: "Ledger", row: 2, col: C.note, v: "Bank: CAR RENTAL CO DUBAI | Paid back 2026-12-20 (Jensen).", fmt: null }],
+  "check off: K Notes keeps the note and adds the paid-back line, nothing else");
+eq(Q.paidOps(wm, wm.rows[1], "2026-12-20", "Haley")[0].v, "Paid back 2026-12-20 (Haley).", "check off with no note");
+eq(Q.unpaidOps(wm, wm.rows[2]), [{ tab: "Ledger", row: 4, col: C.note, v: "", fmt: null }], "uncheck: the paid-back line comes out");
+eq(Q.unpaidNote(Q.paidNote("Trip to Dubai", "2026-12-20", "Jensen")), "Trip to Dubai", "check then uncheck gives the note back exactly");
+throws(function () { Q.paidOps(wm, wm.rows[4], "2026-12-20", "Jensen"); }, "only a Work expense row can be checked off");
+throws(function () { Q.unpaidOps(wm, wm.rows[0]); }, "a row that isn't checked off can't be unchecked");
+var wops = Q.paidOps(wm, wm.rows[0], "2026-12-20", "Jensen"), wreq = R.toRequests(wops, ids);
+eq([wreq.length, wreq[0].updateCells.start.columnIndex], [1, C.note], "one cell, column K");
+var wl2 = wl.map(function (r) { return r.slice(); }); wl2[0][C.note] = wops[0].v;
+var wq2 = Q.cards(wmodel(wl2));
+eq([wq2.reimb.length, wq2.paid.length, wq2.paid[0].row._row, wq2.owedWork], [1, 2, 2, 8410], "after the check-off it moves to Paid back (newest paid first)");
+var B = require("../js/purser-budgets.js");
+eq([B.howOf(wm.cmap["work expense"]), B.howOf(wm.cmap["unassigned"])], ["none", "none"], "Attention needed has no budget");
+
 console.log("test-queue: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

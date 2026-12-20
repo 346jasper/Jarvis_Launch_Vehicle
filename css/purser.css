@@ -377,3 +377,21 @@ button.t-c { border: 0; font: inherit; color: inherit; cursor: pointer; width: 1
 .t-beside .t-hint { display: none; }
 .t-beside .t-info { max-width: none; flex-basis: 100%; }
 .t-beside .t-legend { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; }
+
+/* Reimbursements (Dec 20): Work expense rows WET still owes, checked off one by one; color from Groups B (Attention needed) */
+.r-sec { background: var(--p-surface); border: 1px solid var(--p-line); border-left: 4px solid var(--g, var(--p-line)); border-radius: var(--p-radius); padding: 12px; margin: 6px 0 4px; }
+.r-sec h3 { display: flex; align-items: baseline; margin: 0; font-size: 16px; }
+.r-sec h3 .num { margin-left: auto; color: var(--g, var(--p-ink)); font-family: var(--p-font-num); font-weight: 600; }
+.r-sub { display: block; color: var(--p-ink-2); font-size: 13px; margin: 2px 0 4px; }
+.r-item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--p-line); }
+.r-box { width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; background: none; border: 0; padding: 0; position: relative; color: #fff; font: 700 17px var(--p-font); }
+.r-box::before { content: ""; position: absolute; width: 26px; height: 26px; border: 2px solid var(--p-ink-2); border-radius: 6px; box-sizing: border-box; }
+.r-box.on::before { background: var(--p-ok); border-color: var(--p-ok); }
+.r-box.on { z-index: 0; } .r-box.on::after { content: "✓"; position: relative; z-index: 1; }
+.r-box.on { font-size: 0; }
+.r-box.on::after { font-size: 17px; }
+.r-it { flex: 1; min-width: 0; } .r-v { font-weight: 600; font-size: 15px; } .r-it small { color: var(--p-ink-2); font-size: 12.5px; }
+.r-item .num { font-family: var(--p-font-num); font-size: 15px; }
+.r-done { opacity: .6; } .r-done .num { text-decoration: line-through; }
+.r-fold { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--p-line); padding: 10px 0 2px; min-height: 44px; font: 600 13px var(--p-font); color: var(--p-ink-2); }
+.r-undo { margin-left: 10px; background: none; border: 0; color: var(--p-pick); font: 600 14px var(--p-font); min-height: 32px; }

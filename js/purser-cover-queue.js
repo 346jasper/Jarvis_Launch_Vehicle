@@ -6,7 +6,7 @@
 (function (root) {
   "use strict";
   var P = root.PurserPlan, Q = root.PurserQueue, C = P.COL;
-  var ui = { st: {}, open: {} };   // per card: picker state {group, category}, and which extra part is open
+  var ui = { st: {}, open: {}, paidOpen: false, undo: null };   // undo: the item just checked off (Reimbursements)   // per card: picker state {group, category}, and which extra part is open
   var SHORT = { "J's Food Out": "J's", "H's Food Out": "H's", "Restaurants": "Together" };
 
   function Cv() { return root.PurserCover; }
@@ -143,6 +143,58 @@
     if (open) pickPart(c, "eating", x, k, "eating", "noteating", true);
     return c;
   }
+  /* ---------- Reimbursements (Jensen, Dec 20): Work expense rows WET still owes; a check-off is a line in K Notes ---------- */
+  function ago(k) {
+    var d = Math.round((Date.parse(today()) - Date.parse(k)) / 864e5);
+    if (!(d >= 0)) return "";
+    if (d < 14) return d === 1 ? "1 day" : d + " days";
+    if (d < 60) return Math.round(d / 7) + " weeks";
+    return Math.round(d / 30.4) + " months";
+  }
+  function reimbItem(x, paid) {
+    var it = el("div", "r-item" + (paid ? " r-done" : ""));
+    var box = btn(paid ? "✓" : "", "r-box" + (paid ? " on" : ""), function () { paid ? uncheck(x) : check(x); });
+    box.setAttribute("aria-label", (paid ? "Not paid back yet: " : "Paid back: ") + x.vendor + " " + P.money(x.cents));
+    it.appendChild(box);
+    var t = el("div", "r-it"); t.appendChild(el("div", "r-v", x.vendor));
+    t.appendChild(el("small", null, shortDay(x.k) + " · " + (paid ? "paid back " + shortDay(x.paidOn) + " · " + x.paidBy : x.account + " · " + ago(x.k))));
+    it.appendChild(t); it.appendChild(el("b", "num", P.money(x.cents)));
+    return it;
+  }
+  function shortDay(k) { var m = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]; return k ? m[+k.slice(5, 7) - 1] + " " + (+k.slice(8, 10)) : ""; }
+  function check(x) {
+    var who = Cv().person ? Cv().person() : "";
+    ui.undo = { row: x.row, vendor: x.vendor, cents: x.cents };
+    save("Paid back", "reimb", x, "r" + x.row._row, "reimb", function (d, c) { return Q.paidOps(d.m, c.row, today(), who); },
+      x.vendor + " " + P.money(x.cents) + " marked paid back.");
+  }
+  function uncheck(x) {
+    ui.undo = null;
+    save("Not paid back", "paid", x, "r" + x.row._row, "reimb", function (d, c) { return Q.unpaidOps(d.m, c.row); },
+      x.vendor + " " + P.money(x.cents) + " is back on the list.");
+  }
+  function reimbSection(box, q, shown) {
+    var color = colorOf(groupOfCat(view().m, Q.WORK));
+    var sec = el("div", "r-sec"); if (color) sec.style.setProperty("--g", color);
+    var h = el("h3"); h.appendChild(document.createTextNode("Reimbursements")); h.appendChild(el("span", "num", P.money(q.owedWork))); sec.appendChild(h);
+    sec.appendChild(el("small", "r-sub", q.reimb.length ? q.reimb.length + " waiting on WET" : "Nothing waiting on WET"));
+    var u = Cv().ui();
+    if (u.where === "reimb" && u.msg) {
+      var msg = el("div", "p-msg " + (u.bad ? "bad" : "ok"), u.msg); shown.done = true;
+      if (!u.bad && ui.undo) {
+        var und = ui.undo, hit = q.paid.filter(function (p) { return p.row._row === und.row._row && p.vendor === und.vendor && p.cents === und.cents; })[0];
+        if (hit) msg.appendChild(btn("Undo", "r-undo", function () { uncheck(hit); }));
+      }
+      sec.appendChild(msg);
+    }
+    q.reimb.forEach(function (x) { sec.appendChild(reimbItem(x, false)); });
+    if (q.paid.length) {
+      var f = btn((ui.paidOpen ? "▾" : "▸") + " Paid back (" + q.paid.length + ")", "r-fold", function () { ui.paidOpen = !ui.paidOpen; repaint(); });
+      sec.appendChild(f);
+      if (ui.paidOpen) q.paid.forEach(function (x) { sec.appendChild(reimbItem(x, true)); });
+    }
+    box.appendChild(sec);
+  }
   function sum(list) { var o = 0, i = 0; list.forEach(function (x) { if (x.cents < 0) i -= x.cents; else o += x.cents; }); return { out: o, in: i }; }
   function section(box, title, n, sub, color, where, msgShown) {
     var h = el("div", "q-sec"); if (color) h.style.setProperty("--g", color);
@@ -153,6 +205,7 @@
   function paint(box) {
     var v = view(); if (!v || !v.queue) return;
     var q = v.queue, m = v.m, shown = { done: false }, u = Cv().ui(), start = box.childNodes.length;
+    if (q.reimb.length || q.paid.length) reimbSection(box, q, shown);
     var cu = colorOf(groupOfCat(m, "Unassigned")), ct = colorOf("Tithe"), ce = colorOf(groupOfCat(m, Q.TOGETHER));
     if (q.unassigned.length) {
       var s = sum(q.unassigned);

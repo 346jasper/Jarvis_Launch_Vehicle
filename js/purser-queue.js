@@ -14,6 +14,10 @@
      (a plus): Tithe (Override Tithe) or Loan payback (Override Transfer). Each leg on its own card; no matching.
    - Whose eating out: every Restaurants row (by its vendor, no Override) that nobody typed (a person who typed it already
      chose): J's Food Out, H's Food Out or Restaurants (together); or Not eating out (any other category, this row or Always).
+   Reimbursements (Jensen, Dec 20): every Work expense row (its category, money out), waiting on a WET reimbursement until a
+   person checks it off. Checking off adds "Paid back yyyy-mm-dd (Who)." to the row's K Notes, nothing else: the expense
+   always counts, the reimbursement comes in as ordinary income, and no month's totals move. Unchecking takes that line out.
+   These are not inbox cards (not in count): they're a standing list of what WET owes.
    Owed to savings: every loan leg (Chase Savings rows with Override Transfer) added up: out minus paid back. A loan counts
    as owed the moment it is marked, until its payback is marked (Jensen, Dec 2: loans must not slide under the radar). */
 (function (root) {
@@ -24,7 +28,9 @@
   var EATING = ["J's Food Out", "H's Food Out", "Restaurants"];   // Categories names (Spec, Categories: eating out)
   var TOGETHER = "Restaurants";
   var NO_ALWAYS = /^(venmo|zelle|apple cash)\b/i;                 // payment apps: never one category for every row
-  var HINT_DAYS = 3;                                              // a purchase this close to a payback is offered as its category
+  var HINT_DAYS = 3;
+  var WORK = "Work expense";                                       // Categories name (Attention needed group, Dec 20)
+  var PAID_RE = /(?:\s*\|)?\s*Paid back (\d{4}-\d{2}-\d{2}) \(([^)]*)\)\.?/;   // " | " joins it to a note already there   // the check-off line in K Notes                                              // a purchase this close to a payback is offered as its category
 
   function clean(s) { return P.clean(s); }
   function lc(s) { return clean(s).toLowerCase(); }
@@ -42,10 +48,16 @@
 
   // every card waiting, from one read: { unassigned, titheOut, titheIn, eating, count }
   function cards(m) {
-    var out = { unassigned: [], titheOut: [], titheIn: [], eating: [] }, byVendor = {};
+    var out = { unassigned: [], titheOut: [], titheIn: [], eating: [], reimb: [], paid: [] }, byVendor = {};
     m.rows.forEach(function (row) {
       var x = item(m, row), over = clean(row[C.override]);
       if (x.cents == null || !x.vendor) return;
+      if (lc(x.category) === lc(WORK)) {
+        if (x.cents <= 0) return;
+        var pm = PAID_RE.exec(x.note);
+        if (pm) { x.paidOn = pm[1]; x.paidBy = pm[2]; out.paid.push(x); } else out.reimb.push(x);
+        return;
+      }
       if (x.category === "Unassigned") {
         x.moneyIn = x.cents < 0; out.unassigned.push(x);
         var v = byVendor[lc(x.vendor)] || (byVendor[lc(x.vendor)] = { n: 0, cents: 0 }); v.n++; v.cents += x.cents;
@@ -58,6 +70,9 @@
     out.unassigned.forEach(function (x) { var v = byVendor[lc(x.vendor)]; x.sameVendor = v.n; x.sameVendorCents = v.cents; });
     out.titheOut.forEach(function (x) { x.hint = paybackHint(m, x); });
     ["unassigned", "titheOut", "titheIn", "eating"].forEach(function (k) { out[k].sort(newestFirst); });
+    out.reimb.sort(function (a, b) { return a.k !== b.k ? (a.k < b.k ? -1 : 1) : a.row._row - b.row._row; });   // oldest first
+    out.paid.sort(function (a, b) { return a.paidOn !== b.paidOn ? (a.paidOn < b.paidOn ? 1 : -1) : newestFirst(a, b); });
+    out.owedWork = out.reimb.reduce(function (t, x) { return t + x.cents; }, 0);
     out.count = out.unassigned.length + out.titheOut.length + out.titheIn.length + out.eating.length;
     return out;
   }
@@ -110,6 +125,20 @@
     check(m, cat); if (kindOf(m, cat) !== "Income") throw new Error(cat + " isn't an income category");
     var c = P.toCents(row[C.amount]); if (c == null || c >= 0) throw new Error("only money in (a minus) can become income");
     return [cell("Ledger", row._row, C.override, cat), cell("Ledger", row._row, C.amount, -c / 100, "money")];
+  }
+  // Reimbursements: check a Work expense row off (K Notes gets the paid-back line), or take that line back out
+  function paidNote(note, today, who) {
+    var n = clean(note).replace(PAID_RE, "").replace(/\s+$/, "");
+    return (n ? n + " | " : "") + "Paid back " + today + " (" + (clean(who) || "Someone") + ").";
+  }
+  function unpaidNote(note) { return clean(note).replace(PAID_RE, "").replace(/\s+$/, ""); }
+  function paidOps(m, row, today, who) {
+    if (lc(P.rowCat(m, row)) !== lc(WORK)) throw new Error("only a Work expense row can be checked off");
+    return [cell("Ledger", row._row, C.note, paidNote(row[C.note], today, who))];
+  }
+  function unpaidOps(m, row) {
+    if (!PAID_RE.test(clean(row[C.note]))) throw new Error("this row isn't checked off");
+    return [cell("Ledger", row._row, C.note, unpaidNote(row[C.note]))];
   }
   // the vendor's row on Vendors (sheet row), from the Vendors A2:C rows as read; VLOOKUP takes the first match
   function vendorSheetRow(vendorRows, vendor) {
@@ -166,7 +195,7 @@
     return { month: month, day: day };
   }
 
-  var api = { TITHE_VENDOR: TITHE_VENDOR, EATING: EATING, TOGETHER: TOGETHER, HINT_DAYS: HINT_DAYS,
+  var api = { TITHE_VENDOR: TITHE_VENDOR, WORK: WORK, PAID_RE: PAID_RE, paidNote: paidNote, unpaidNote: unpaidNote, paidOps: paidOps, unpaidOps: unpaidOps, EATING: EATING, TOGETHER: TOGETHER, HINT_DAYS: HINT_DAYS,
     noAlways: noAlways, cards: cards, paybackHint: paybackHint, owed: owed, choices: choices, incomeChoices: incomeChoices, eatingChoices: eatingChoices,
     overrideOps: overrideOps, incomeOps: incomeOps, alwaysOps: alwaysOps, alwaysReach: alwaysReach, vendorSheetRow: vendorSheetRow,
     totals: totals, byCategory: byCategory, byPeriod: byPeriod };

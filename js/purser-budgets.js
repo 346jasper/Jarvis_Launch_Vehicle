@@ -15,6 +15,7 @@
   var C = P.COL;
   var JOBS = ["WET Design", "Haley's Job"];   // as PurserRings.JOBS (Monthly L)
   var UNASSIGNED = "Unassigned";
+  var ATTENTION = "Attention needed";   // Groups name (Dec 20): Unassigned and Work expense, kept out of Surprises
   var WINDOW = 12;                             // months in the Surprises average (as the Crow's Nest's overhead)
   var TAB = "Budgets";
 
@@ -28,6 +29,7 @@
     if (!c) return "none";
     var g = P.normGroup(c.group);
     if (lc(c.name) === lc(UNASSIGNED)) return "none";
+    if (g === ATTENTION) return "none";   // Unassigned and Work expense: not spending to plan for (Jensen, Dec 20)
     if (g === "Tithe") return "tithe";
     if (c.kind === "Expense" && g === "Surprises") return "average";
     if (c.kind === "Expense") return "typed";

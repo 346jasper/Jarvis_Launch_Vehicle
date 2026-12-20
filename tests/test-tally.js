@@ -39,6 +39,7 @@ var ledger = [
   ["", "No date", 5, "REI", "", "", "", "", "", "", "", "Jensen", ""], [S("2026-12-04"), "Text amount", "abc", "REI", "", "", "", "", "", "", "", "Jensen", ""]
 ];
 var SET = [[""], [""], [""], [""], [""], [""], ["Work"], ["Jensen"], ["Haley"]]; for (var i = 9; i < 23; i++) SET.push([""]); SET.push([40]);
+var CATS0 = CATS, LEDGER0 = ledger;
 var m = P.buildModel({ settings: SET, vendors: VENDORS, categories: CATS,
   accounts: [["WF Chk", "J", "", "", "#C8102E", "WF"], ["Chs Chk", "J&H", "", "", "#0B3D91", "Chs"], ["Amzn", "J", "", "", "#232F3E", "Amzn"], ["REI", "J", "", "", "#3B5B3A", "REI"], ["Free", "H", "", "", "#4DABF7", "Free"]],
   ledger: ledger, groups: GROUPS });
@@ -119,8 +120,9 @@ eq(cols[0].color, "#2F9E44", "Income color from Groups B");
 var m2 = P.buildModel({ settings: SET, vendors: VENDORS, categories: CATS, accounts: [], ledger: [], groups: GROUPS.slice().reverse().map(function (g, i) { return [g[0], g[1], i + 1]; }) });
 eq(T.columns(m2).map(function (g) { return g.group; }), ["Surprises", "Habits", "Reoccurring", "Income"], "order follows Groups C");
 
-function monthly(ym) {   // an independent copy of the Monthly formulas
+function monthly(ym, cats, led) {   // an independent copy of the Monthly formulas
   function lc(s) { return String(s).toLowerCase(); }
+  var CATS = cats || CATS0, ledger = led || LEDGER0;
   var rows = ledger.map(function (r) {
     if (typeof r[0] !== "number" || typeof r[2] !== "number") return null;
     var v = VENDORS.filter(function (x) { return lc(x[0]) === lc(r[1]); })[0], g = r[5] !== "" ? r[5] : (v ? v[1] : "Unassigned");
@@ -131,7 +133,7 @@ function monthly(ym) {   // an independent copy of the Monthly formulas
   var o = { L: s(function (x) { return x.g === "WET Design" || x.g === "Haley's Job"; }), R: s(function (x) { return x.g === "Passive"; }), S: s(function (x) { return lc(x.g) === "surprise income"; }),
     N: s(function (x) { return x.h === "Reoccurring" && x.i === "Expense"; }), O: s(function (x) { return x.h === "Habits" && x.i === "Expense"; }),
     P: s(function (x) { return x.h === "Surprises" && x.i === "Expense"; }), Q: s(function (x) { return x.h === "Tithe" && x.i === "Expense"; }) };
-  o.B = o.L + o.R + o.S; o.C = o.N + o.O + o.P + o.Q; o.D = o.B - o.C; return o;
+  o.B = o.L + o.R + o.S; o.C = s(function (x) { return x.i === "Expense"; }); o.D = o.B - o.C; return o;   // C: every Expense row (SUMIFS on kind)
 }
 ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"].forEach(function (ym) {
   var t = T.month(m, ym, { bud: B.monthBudgets(m, rd.rows, ym, 0.1, "2026-08") }), w = monthly(ym), g = {};
@@ -187,6 +189,26 @@ eq(T.entered(m).map(function (e) { return [e.short, e.last]; }), [["WF", "2026-1
 var bad = monthly("2026-10"); bad.O += 1;
 eq(T.check(T.month(m, "2026-10", { bud: b10 }), bad), ["Habits (O): $70.00 here, $70.01 on Monthly"], "a difference is named");
 eq(T.check(t10, null), null, "no Monthly row: no check");
+
+// Attention needed (Dec 20): Unassigned and Work expense in their own group, after Surprises; Net still = Monthly D, Surprises = P
+var CATS_A = CATS.map(function (c) { return c[0] === "Unassigned" ? ["Unassigned", "Attention needed", "Expense", 0] : c; }).concat([["Work expense", "Attention needed", "Expense", "-"]]);
+var GROUPS_A = [["Income", "#2F9E44", 1], ["Reoccurring", "#FAB005", 2], ["Habits", "#FD7E14", 3], ["Surprises", "#E03131", 4], ["Attention needed", "#0C8599", 5],
+  ["Tithe", "#7048E8", 6], ["Transfer", "#868E96", 7], ["Savings", "#495057", 8]];
+var LED_A = ledger.concat([L("2026-09-25", "Car Rental Co", 84.1, "Amzn", "Work expense"), L("2026-10-05", "Car Rental Co", 27.5, "Amzn", "Work expense")]);
+var mA = P.buildModel({ settings: SET, vendors: VENDORS, categories: CATS_A, accounts: [], ledger: LED_A, groups: GROUPS_A });
+eq(T.columns(mA).map(function (g) { return g.group; }), ["Income", "Reoccurring", "Habits", "Surprises", "Attention needed"], "Attention needed: its own block after Surprises");
+eq(T.columns(mA)[4].cats.map(function (c) { return c.name; }), ["Unassigned", "Work expense"], "holding Unassigned and Work expense");
+["2026-09", "2026-10"].forEach(function (ym) {
+  var t = T.month(mA, ym, { bud: B.monthBudgets(mA, [], ym, 0.1, "2026-08") }), w = monthly(ym, CATS_A, LED_A), g = {};
+  t.groups.forEach(function (x) { g[x.group] = x; });
+  eq([g.Surprises.total, t.net.total], [w.P, w.D], ym + " with Attention needed: Surprises = P (without it), NET = Monthly D (with it)");
+  eq(g["Attention needed"].budget, 0, ym + " Attention needed has no budget");
+});
+eq(T.check(T.month(mA, "2026-09", { bud: B.monthBudgets(mA, [], "2026-09", 0.1, "2026-08") }), monthly("2026-09", CATS_A, LED_A)), [], "Sheet check: no difference");
+var g9 = T.month(mA, "2026-09", { bud: B.monthBudgets(mA, [], "2026-09", 0.1, "2026-08") }).groups[4];
+eq([g9.cols[0].total, g9.cols[1].total], [1999, 8410], "Sep: the Unassigned shop and the work expense, in their own columns");
+eq(T.rowKey(L("2026-09-25", "Car Rental Co", 84.1, "Amzn", "Work expense").map(function (v, i) { return i === 10 ? "Trip | Paid back 2026-12-20 (Jensen)." : v; })),
+   T.rowKey(L("2026-09-25", "Car Rental Co", 84.1, "Amzn", "Work expense").map(function (v, i) { return i === 10 ? "Trip" : v; })), "a check-off doesn't make the number look new");
 
 // small things
 eq(T.months("2026-12-05"), ["2026-10", "2026-11", "2026-12"], "this month and the 2 before");

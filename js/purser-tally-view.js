@@ -152,7 +152,8 @@
   function summary(d, t) {
     var wrap = el("div", "t-sum"), tb = el("table", "t-stab"), G = {};
     t.groups.forEach(function (g) { G[g.group] = g; });
-    var heads = ["Income", "Reoccurring", "Habits", "Surprises"].filter(function (n) { return G[n]; });
+    var heads = T.GROUPS.filter(function (n) { return G[n]; });   // Groups C order, Attention needed included (Dec 20)
+    heads.sort(function (a, b) { return t.groups.indexOf(G[a]) - t.groups.indexOf(G[b]); });
     var tr = el("tr"); tr.appendChild(el("th"));
     heads.forEach(function (n) { var th = el("th", "t-sh", n); th.style.setProperty("--g", G[n].color || "#868E96"); th.style.setProperty("--gi", P.inkOn(G[n].color || "#868E96")); tr.appendChild(th); });
     var nth = el("th", "t-sh t-net", "NET"); tr.appendChild(nth); tb.appendChild(tr);

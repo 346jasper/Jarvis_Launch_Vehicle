@@ -13,7 +13,8 @@
   var P = root.PurserPlan || (typeof require !== "undefined" ? require("./purser-plan.js") : null);
   var B = root.PurserBudgets || (typeof require !== "undefined" ? require("./purser-budgets.js") : null);
   var C = P.COL;
-  var GROUPS = ["Income", "Reoccurring", "Habits", "Surprises"];
+  var GROUPS = ["Income", "Reoccurring", "Habits", "Surprises", "Attention needed"];   // Attention needed: Unassigned + Work expense (Dec 20)
+  var SPEND = ["Reoccurring", "Habits", "Surprises", "Attention needed"];               // every Expense group but Tithe: = Monthly's Expenses
   var JOBS = B.JOBS, PASSIVE = "Passive", SURPRISE_INCOME = "Surprise income";
 
   function lc(s) { return String(s == null ? "" : s).toLowerCase(); }
@@ -41,12 +42,13 @@
         cats = at >= 0 ? inc.slice(0, at + 1).concat(tithe, inc.slice(at + 1)) : inc.concat(tithe);
       } else cats = m.cats.filter(function (c) { return c.kind === "Expense" && P.normGroup(c.group) === g; });
       return { group: g, color: P.groupColor(m, g), cats: cats };
-    });
+    }).filter(function (x) { return x.cats.length || x.group !== "Attention needed"; });   // a sheet without the group: no empty block
   }
   function isTithe(c) { return P.normGroup(c.group) === "Tithe"; }
 
   // a row's content key, so the same row is recognised in the next read even if rows above it moved
-  function rowKey(r) { return [r[C.date], P.clean(r[C.vendor]), r[C.amount], P.clean(r[C.account]), P.clean(r[C.override]), P.clean(r[C.source]), P.clean(r[C.note])].join("|"); }
+  // (a Reimbursements check-off line in Notes is left out, so checking one off doesn't mark the number as new)
+  function rowKey(r) { return [r[C.date], P.clean(r[C.vendor]), r[C.amount], P.clean(r[C.account]), P.clean(r[C.override]), P.clean(r[C.source]), P.clean(r[C.note]).replace(/(?:\s*\|)?\s*Paid back \d{4}-\d{2}-\d{2} \([^)]*\)\.?/, "")].join("|"); }
   // every row's key in a read (duplicates numbered), for "new since the last read"
   function keys(m) {
     var seen = {}, out = {};
@@ -133,7 +135,7 @@
       g.left = g.budget - g.total;
     });
     var inc = G.Income || { total: 0, budget: 0 }, spend = 0, spendBudget = 0;
-    ["Reoccurring", "Habits", "Surprises"].forEach(function (n) { if (G[n]) { spend += G[n].total; spendBudget += G[n].budget; } });
+    SPEND.forEach(function (n) { if (G[n]) { spend += G[n].total; spendBudget += G[n].budget; } });
     var net = { total: inc.total - spend, budget: inc.budget - spendBudget };
     net.ahead = net.total - net.budget;
     return { ym: ym, groups: groups, jobs: jobs, jobsBudget: jobsBudget, net: net, rows: Math.max.apply(null, [0].concat(groups.map(function (g) { return Math.max.apply(null, [0].concat(g.cols.map(function (x) { return x.count; }))); }))) };
