@@ -155,7 +155,9 @@ eq(R.cardsFor(m2, tjTwo).fresh.length, 1, "after Two purchases it is a not-enter
 var myst = after.rows.filter(function (b) { return b.vendor === "Mystery LLC"; })[0];
 var a1 = R.addBankOps(m2, myst, "REI", { category: "Restaurants", vendorChoice: "always" }, TODAY, { ledger: 30, vendors: 8 }, "Jensen");
 eq(a1.filter(function (o) { return o.tab === "Vendors"; }).map(function (o) { return o.v; }), ["Mystery LLC", "Restaurants", "Added from the Purser's Reconcile by Jensen, 2026-12-12."], "Always adds the vendor");
-ok(!a1.some(function (o) { return o.tab === "Ledger" && o.col === C.override; }), "Always: no Override");
+eq(a1.filter(function (o) { return o.col === C.override; }).map(function (o) { return o.v; }), ["Restaurants"], "Always as Restaurants: Override Restaurants (answered on the card, so Whose eating out doesn't ask again)");
+var a1b = R.addBankOps(m2, myst, "REI", { category: "Coffee", vendorChoice: "always" }, TODAY, { ledger: 30, vendors: 8 }, "Jensen");
+ok(!a1b.some(function (o) { return o.tab === "Ledger" && o.col === C.override; }), "Always (not eating out): no Override");
 eq(a1[a1.length - 1], { del: R.INBOX, row: myst._row }, "the inbox row is deleted with it");
 var a2 = R.addBankOps(m2, myst, "REI", { category: "Restaurants", vendorChoice: "once" }, TODAY, { ledger: 30, vendors: 8 }, "Jensen");
 eq(a2.filter(function (o) { return o.col === C.override; }).map(function (o) { return o.v; }), ["Restaurants"], "Just this once: Override");
@@ -167,6 +169,7 @@ var spot = after.rows.filter(function (b) { return b.vendor === "Spotify"; })[0]
 var a4 = R.addBankOps(m2, spot, "REI", { category: "Subscriptions", note: "Charged twice on 2026-12-01; dispute with the bank." }, TODAY, { ledger: 30, vendors: 8 }, "Jensen");
 ok(!a4.some(function (o) { return o.col === C.override; }), "a known vendor in its own category: no Override");
 eq(a4.filter(function (o) { return o.col === C.note; }).map(function (o) { return o.v; }), ["Charged twice on 2026-12-01; dispute with the bank."], "Charged twice: the note");
+eq(R.addBankOps(m2, spot, "REI", { category: "Restaurants" }, TODAY, { ledger: 30, vendors: 8 }, "Jensen").filter(function (o) { return o.col === C.override; }).map(function (o) { return o.v; }), ["Restaurants"], "a known vendor as Restaurants (together): Override Restaurants");
 var a5 = R.addBankOps(m2, spot, "REI", { category: "Coffee" }, TODAY, { ledger: 30, vendors: 8 }, "Jensen");
 eq(a5.filter(function (o) { return o.col === C.override; }).map(function (o) { return o.v; }), ["Coffee"], "a known vendor in another category: Override");
 var pay = { _row: 9, dateK: "2026-12-02", vendor: "Side job", text: "ZELLE", cents: -40000, note: "" };

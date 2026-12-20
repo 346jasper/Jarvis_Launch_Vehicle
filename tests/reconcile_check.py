@@ -253,7 +253,7 @@ with sync_playwright() as p:
     tap(card(page, "On the statement, not entered").locator("button", has_text=re.compile("^Add$")), page, 900)
     led = ledger()
     check(TABS["Vendors"][-1][:2] == ["Mystery LLC", "Restaurants"] and "Reconcile by Jensen, 2026-12-12" in TABS["Vendors"][-1][2], "Always added Mystery LLC to Vendors")
-    check(led[-1][:4] + [led[-1][5], led[-1][6], led[-1][11], led[-1][12]] == [ks("2026-12-06"), "Mystery LLC", 77.77, "REI", "", "Restaurants", "Statement", ks(TODAY)], "Mystery LLC added: Restaurants, Statement, Reconciled (%s)" % led[-1])
+    check(led[-1][:4] + [led[-1][5], led[-1][6], led[-1][11], led[-1][12]] == [ks("2026-12-06"), "Mystery LLC", 77.77, "REI", "Restaurants", "Restaurants", "Statement", ks(TODAY)], "Mystery LLC added: Restaurants with Override Restaurants (answered, so Whose eating out doesn't ask again), Statement, Reconciled (%s)" % led[-1])
     # double charge: Spotify is known (Subscriptions), so Charged twice works straight away
     dc = card(page, "Possible double charge")
     check("one of them matched an entry, this one didn't" in dc.inner_text() and "Usually Subscriptions" in dc.inner_text(), "the double-charge card explains itself")
@@ -310,6 +310,44 @@ with sync_playwright() as p:
     check(inbox()[0][8] == "Two purchases" and cards(page)[:1] == ["On the statement, not entered"], "Two purchases: the bank row becomes a not-entered card")
     check(ledger()[2][2] == 41.82 and ledger()[2][12] == "", "our Trader Joes entry stays as typed")
     check(not page._errs, "no page errors (%s)" % page._errs)
+    page.context.close()
+
+    # ---------- 5. one tap for known vendors; eating out asked once (Jensen, Dec 19) ----------
+    TABS = base_tabs()
+    TABS["Categories"] += [["J's Food Out", "Habits", "Expense", 100, ""], ["H's Food Out", "Habits", "Expense", 100, ""]]
+    TABS["Vendors"] += [["Burger Barn", "Restaurants", ""]]
+    TABS["Statement Inbox"] = [TABS["Statement Inbox"][0], I("", "", "", 70, "Total out"),
+                               I("2026-12-04", "BIG BOX 12", "Big Box", 10), I("2026-12-05", "BIG BOX 12", "Big Box", 20),
+                               I("2026-12-06", "BURGER BARN", "Burger Barn", 15), I("2026-12-07", "BURGER BARN", "Burger Barn", 25),
+                               I("", "", "", 0, "Total in")]
+    page = new_page()
+    tap(page.locator(".c-wait button", has_text="Review import"), page, 100); tap(page.locator(".c-wait button", has_text="Confirm"), page, 900)
+    def fresh(v): return page.locator("#c-recon .c-card:not(.q-card)", has=page.locator(".c-tag", has_text="On the statement, not entered")).filter(has_text=v)
+    check(fresh("Big Box").count() == 2 and "New vendor" in fresh("Big Box").first.inner_text(), "two cards of a new vendor (Big Box), both drawn before it is known")
+    bb = fresh("Big Box").first
+    tap(bb.locator(".p-groups button", has_text="Surprises"), page, 100); tap(fresh("Big Box").first.locator(".p-catlist button", has_text="Misc"), page, 100)
+    tap(fresh("Big Box").first.locator("button", has_text="Always"), page, 100)
+    tap(fresh("Big Box").first.locator("button", has_text=re.compile("^Add$")), page, 900)
+    bb = fresh("Big Box")
+    check(bb.count() == 1 and "Usually Misc" in bb.inner_text() and "Category: Misc" in bb.inner_text(), "after Always on the first card, the second Big Box card pre-picks Misc (%s)" % (bb.inner_text() if bb.count() else "gone"))
+    add = bb.locator("button", has_text=re.compile("^Add$"))
+    check(add.count() == 1 and not add.is_disabled(), "the second Big Box card is one tap: Add is ready")
+    tap(add, page, 900)
+    led = ledger()
+    check(led[-1][1] == "Big Box" and led[-1][2] == 20 and led[-1][5] == "" and led[-1][6] == "Misc", "one tap added Big Box $20 as Misc, no Override (%s)" % led[-1])
+    burg = fresh("Burger Barn").first
+    t = burg.inner_text()
+    check("Whose eating out?" in t and burg.locator("button", has_text=re.compile("^Add$")).count() == 0, "an eating-out card asks whose, no Add button")
+    check([burg.locator("button", has_text=x).count() for x in ("J's", "H's", "Together")] == [1, 1, 1] and "c-primary" in (burg.locator("button", has_text="Together").get_attribute("class") or ""),
+          "J's / H's / Together, Together marked as the vendor's usual")
+    tap(burg.locator("button", has_text="H's"), page, 900)
+    led = ledger()
+    check(led[-1][1] == "Burger Barn" and led[-1][5] == "H's Food Out" and led[-1][6] == "H's Food Out", "H's: one tap, Override H's Food Out (%s)" % led[-1])
+    tap(fresh("Burger Barn").first.locator("button", has_text="Together"), page, 900)
+    led = ledger()
+    check(led[-1][1] == "Burger Barn" and led[-1][2] == 25 and led[-1][5] == "Restaurants", "Together: one tap, Override Restaurants (%s)" % led[-1])
+    check(page.locator("#c-recon .q-card", has_text="Burger Barn").count() == 0, "neither Burger Barn row lands in Whose eating out")
+    check(page.locator("#c-recon .q-card", has_text="Vallarta").count() >= 0 and not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
 
     check(not log["formula"], "no write ever touched E or G to J (%s)" % log["formula"])

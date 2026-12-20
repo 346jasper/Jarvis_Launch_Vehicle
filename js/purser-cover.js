@@ -197,7 +197,7 @@
       var list = el("div", "p-catlist");
       m.cats.filter(function (c) { return groupOf(c) === st.group && ok(c); }).forEach(function (c) {
         var b = el("button", null, c.name); b.type = "button"; b.setAttribute("aria-pressed", st.category === c.name ? "true" : "false");
-        b.addEventListener("click", function () { st.category = c.name; st.group = null; onChange(); });
+        b.addEventListener("click", function () { st.category = c.name; st.group = null; st.touched = true; onChange(); });
         list.appendChild(b);
       });
       box.appendChild(list);
@@ -290,9 +290,12 @@
     return c;
   }
   function choiceUI(c, key, vendor, onAdd, labels) {
-    var m = view.m, known = P.knownVendor(m, vendor);
-    var st = ui.pick[key] || (ui.pick[key] = { group: null, category: known ? m.vmap[known.toLowerCase()].cat : "", vc: null });
-    if (known && m.vmap[known.toLowerCase()].cat === "Unassigned") st.category = st.category === "Unassigned" ? "" : st.category;
+    var m = view.m, known = P.knownVendor(m, vendor), def = known ? m.vmap[known.toLowerCase()].cat : "";
+    if (def === "Unassigned") def = "";
+    var st = ui.pick[key] || (ui.pick[key] = { group: null, category: def, vc: null, touched: false });
+    // until a person picks on this card, it follows the vendor's current category (a vendor saved as Always
+    // on an earlier card pre-picks every later card of that vendor; Jensen, Dec 19)
+    if (!st.touched) st.category = def;
     c.appendChild(el("p", "p-hint", known ? "Usually " + m.vmap[known.toLowerCase()].cat + ". Change it below if this one was different." : "New vendor. Pick its category:"));
     c.appendChild(categoryPicker(m, st, paint));
     if (st.category) c.appendChild(el("div", "c-picked", "Category: " + st.category));
@@ -305,6 +308,20 @@
     }
     var ready = !!st.category && (known || st.vc);
     var row = el("div", "p-seg");
+    var eat = eatingButtons(m, labels, st.category);
+    if (eat) {
+      // eating out: whose it was, one tap, so the sorting queue doesn't ask again (Jensen, Dec 19)
+      c.appendChild(el("p", "p-hint", "Whose eating out?"));
+      eat.forEach(function (o) {
+        var b = btn(o[1], st.category === o[0] ? "c-primary" : null, function () {
+          onAdd({ category: o[0], vendorChoice: known ? null : st.vc, notSure: false }, labels[0][1]);
+        });
+        b.disabled = !(known || st.vc); row.appendChild(b);
+      });
+      c.appendChild(row);
+      if (!known) c.appendChild(btn("Not sure yet (add it as Unassigned)", "c-btn2", function () { onAdd({ notSure: true }, labels[0][1]); }));
+      return;
+    }
     labels.forEach(function (lb) {
       var b = btn(lb[0], lb[2] || null, function () { onAdd({ category: st.category, vendorChoice: known ? null : st.vc, notSure: false }, lb[1]); });
       b.disabled = !ready; row.appendChild(b);
@@ -312,6 +329,13 @@
     c.appendChild(row);
     if (!known || m.vmap[known.toLowerCase()].cat === "Unassigned")
       c.appendChild(btn("Not sure yet (add it as Unassigned)", "c-btn2", function () { onAdd({ notSure: true }, labels[0][1]); }));
+  }
+  // a single-button card ("Add") whose category is an eating-out one gets J's / H's / Together instead
+  function eatingButtons(m, labels, cat) {
+    var Q = root.PurserQueue; if (!Q || labels.length !== 1 || Q.EATING.indexOf(cat) < 0) return null;
+    var names = { "J's Food Out": "J's", "H's Food Out": "H's" }; names[Q.TOGETHER] = "Together";
+    var out = Q.EATING.filter(function (n) { return !!m.cmap[n.toLowerCase()]; }).map(function (n) { return [n, names[n] || n]; });
+    return out.length > 1 ? out : null;
   }
   function freshCard(x) {
     var c = cardShell("On the statement, not entered", "fresh", x.stmt.account);
