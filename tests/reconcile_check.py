@@ -59,7 +59,8 @@ def base_tabs():
 TABS = base_tabs()
 SHEET_IDS = {t: 100 + i for i, t in enumerate(TABS)}
 FORMULA = {"Ledger": {5, 7, 8, 9, 10}}   # 1-based: E, G, H, I, J
-log = {"updates": [], "appends": [], "deletes": [], "formula": [], "cells": [], "structural": [], "other": []}
+log = {"updates": [], "appends": [], "deletes": [], "formula": [], "cells": [], "structural": [], "other": [], "refused": [], "grown": []}
+GRID = {}   # tab heights (rows, header included); a tab not listed is 1000 rows
 
 def colnum(s):
     n = 0
@@ -132,8 +133,20 @@ def handle(route, request):
         if path.endswith(":batchUpdate"):
             ids = {v: k for k, v in SHEET_IDS.items()}
             if state["fail_struct"]: return route.fulfill(status=500, headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "backend error"}}))
+            # like Google: a tab has a fixed height; a write below it refuses the whole request, unless an appendDimension earlier in it made room
+            h = dict(GRID)
+            for rq in body["requests"]:
+                if "appendDimension" in rq:
+                    ad = rq["appendDimension"]; assert ad["dimension"] == "ROWS" and ad["length"] > 0; h[ids[ad["sheetId"]]] = h.get(ids[ad["sheetId"]], 1000) + ad["length"]
+                elif "updateCells" in rq:
+                    s0 = rq["updateCells"]["start"]; t0 = ids[s0["sheetId"]]
+                    if s0["rowIndex"] + 1 > h.get(t0, 1000):
+                        log["refused"].append((t0, s0["rowIndex"] + 1))
+                        return route.fulfill(status=400, headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "Range ('%s'!A%d) exceeds grid limits. Max rows: %d, max columns: 26" % (t0, s0["rowIndex"] + 1, h.get(t0, 1000))}}))
             log["structural"].append(len(body["requests"]))
             for rq in body["requests"]:
+                if "appendDimension" in rq:
+                    ad = rq["appendDimension"]; t0 = ids[ad["sheetId"]]; GRID[t0] = GRID.get(t0, 1000) + ad["length"]; log["grown"].append((t0, ad["length"])); continue
                 if "updateCells" in rq:
                     uc = rq["updateCells"]; s0 = uc["start"]; tab = ids[s0["sheetId"]]
                     assert len(uc["rows"]) == 1 and len(uc["rows"][0]["values"]) == 1 and uc["fields"] in ("userEnteredValue", "userEnteredValue,userEnteredFormat.numberFormat"), uc
@@ -144,7 +157,7 @@ def handle(route, request):
                 del TABS[tab][dd["startIndex"]]; log["deletes"].append((tab, dd["startIndex"] + 1))
             return ok({})
         if request.method == "GET" and "fields=" in u:
-            return ok({"sheets": [{"properties": {"sheetId": i, "title": t}} for t, i in SHEET_IDS.items()]})
+            return ok({"sheets": [{"properties": {"sheetId": i, "title": t, "gridProperties": {"rowCount": GRID.get(t, 1000), "columnCount": 26}}} for t, i in SHEET_IDS.items()]})
         log["other"].append(request.method + " " + u)
         return route.fulfill(status=400, headers=cors, body="{}")
     if u.startswith("http://127.0.0.1"): return route.continue_()
@@ -348,6 +361,25 @@ with sync_playwright() as p:
     check(page.locator("#c-recon .q-card", has_text="Burger Barn").count() == 1, "it then waits on a Whose eating out card")
     check(not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
+
+    # ---------- 6. a full tab grows itself (Dec 22: the Ledger was 451 rows tall and full; every card that added a row was refused) ----------
+    TABS = base_tabs()
+    TABS["Statement Inbox"] = [TABS["Statement Inbox"][0], I("", "", "", 30, "Total out"), I("2026-12-04", "BIG BOX 12", "Big Box", 10), I("2026-12-05", "BIG BOX 12", "Big Box", 20), I("", "", "", 0, "Total in")]
+    TABS["Vendors"] += [["Big Box", "Misc", ""]]
+    GRID.clear(); GRID["Ledger"] = len(TABS["Ledger"]); log["grown"].clear(); log["refused"].clear()
+    full = len(TABS["Ledger"])
+    page = new_page()
+    tap(page.locator(".c-wait button", has_text="Review import"), page, 100); tap(page.locator(".c-wait button", has_text="Confirm"), page, 900)
+    check(not log["refused"] and not log["grown"], "Confirm writes only Statements: nothing refused, nothing grown (%s %s)" % (log["refused"], log["grown"]))
+    def bb(): return page.locator("#c-recon .c-card:not(.q-card)").filter(has_text="Big Box").first
+    tap(bb().locator("button", has_text=re.compile("^Add as Misc$")), page, 900)
+    check(not log["refused"], "a card with the Ledger exactly full: not refused (%s)" % log["refused"])
+    check(log["grown"] == [("Ledger", 1 + 500)] and GRID["Ledger"] == full + 501, "the Ledger grew by the 1 row needed plus 500 spare, in the same save (%s)" % log["grown"])
+    check(len(TABS["Ledger"]) == full + 1 and TABS["Ledger"][full][1] == "Big Box", "the new row went into row %d" % (full + 1))
+    tap(bb().locator("button", has_text=re.compile("^Add as Misc$")), page, 900)
+    check(log["grown"] == [("Ledger", 501)] and len(TABS["Ledger"]) == full + 2 and TABS["Ledger"][full + 1][1] == "Big Box", "the next card fits in the spare rows: no second growth (%s)" % log["grown"])
+    check(not page._errs and "Not saved" not in txt(page, "#c-recon"), "no errors (%s)" % page._errs)
+    page.context.close(); GRID.clear()
 
     check(not log["formula"], "no write ever touched E or G to J (%s)" % log["formula"])
     check(not log["updates"] and not log["appends"], "Reconcile writes only through the one-request batchUpdate (%s %s)" % (log["updates"], log["appends"]))

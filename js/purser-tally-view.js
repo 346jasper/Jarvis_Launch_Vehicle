@@ -307,7 +307,7 @@
         var m = P.buildModel({ categories: v[1] });
         var res = B.changeOps(m, v[0] || [], p.cat, p.ym, cents, p.note, ctx.person(), todayK);
         if (res.why) throw new Error(res.why);
-        return ctx.sheets.sheetIds().then(function (ids) { return ctx.sheets.structural(R.toRequests(res.ops, ids)); })
+        return ctx.sheets.sheetGrid().then(function (g) { return ctx.sheets.structural(R.toRequests(res.ops, g.ids, g.rows)); })
           .then(function () { return ctx.sheets.batchGet(["Budgets!A2:D"]); })
           .then(function (w) {
             var bad = R.verify(res.ops, { Budgets: w[0] || [] });

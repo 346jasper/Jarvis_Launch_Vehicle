@@ -62,6 +62,14 @@
           ids = {}; (j.sheets || []).forEach(function (s) { ids[s.properties.title] = s.properties.sheetId; }); return ids;
         });
       },
+      // each tab's id and current height, read fresh every time (tabs grow; the Purser's save adds rows when a write needs them)
+      sheetGrid: function () {
+        return api(BASE + "?fields=" + encodeURIComponent("sheets.properties(sheetId,title,gridProperties.rowCount)")).then(function (j) {
+          var g = { ids: {}, rows: {} };
+          (j.sheets || []).forEach(function (s) { var p = s.properties; g.ids[p.title] = p.sheetId; g.rows[p.title] = (p.gridProperties || {}).rowCount; });
+          ids = g.ids; return g;
+        });
+      },
       // several structural changes in one request, all or nothing (the Purser's Reconcile, Round 3: cells by row + row deletes)
       structural: function (requests) {
         if (!requests.length) return Promise.resolve(null);

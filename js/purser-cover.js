@@ -91,8 +91,8 @@
       return fetchAll().then(function (d) {
         var fresh = compute(d), res = build(d, fresh);
         if (res.why) { say(res.why, true); view = fresh; paint(); return; }
-        return ctx.sheets.sheetIds().then(function (ids) {
-          return ctx.sheets.structural(R.toRequests(res.ops, ids));
+        return ctx.sheets.sheetGrid().then(function (g) {
+          return ctx.sheets.structural(R.toRequests(res.ops, g.ids, g.rows));   // grows a full tab first (Dec 22)
         }).then(function () {
           return ctx.sheets.batchGet(["Ledger!A2:N", "Statements!A2:D", "Vendors!A2:C"]);
         }).then(function (v) {

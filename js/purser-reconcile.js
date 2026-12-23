@@ -250,8 +250,22 @@
   function moveOps(row, account) { return [cell("Ledger", row._row, C.account, account)]; }
 
   // ops → one spreadsheets.batchUpdate: every cell first, then the row deletes, bottom first within each tab
-  function toRequests(ops, ids) {
-    var reqs = [], dels = {};
+  // rows (optional): each tab's current height (gridProperties.rowCount). A write below the bottom first grows that tab, in the
+  // same all-or-nothing request: appendDimension adds empty rows at the end, so no row number above it moves (Dec 22: the
+  // Ledger was 451 rows tall and full, and every card that added a row was refused by Google).
+  var GROW = 500;   // spare rows added with each growth, so it happens rarely
+  function growRequests(ops, ids, rows) {
+    var need = {}, out = [];
+    ops.forEach(function (o) { if (!o.del && o.row > (need[o.tab] || 0)) need[o.tab] = o.row; });
+    Object.keys(need).forEach(function (tab) {
+      var have = rows[tab];
+      if (have == null || ids[tab] == null || need[tab] <= have) return;
+      out.push({ appendDimension: { sheetId: ids[tab], dimension: "ROWS", length: need[tab] - have + GROW } });
+    });
+    return out;
+  }
+  function toRequests(ops, ids, rows) {
+    var reqs = rows ? growRequests(ops, ids, rows) : [], dels = {};
     ops.forEach(function (o) {
       if (o.del) { if (!(o.row >= 2)) throw new Error("refusing to delete row " + o.row + " of " + o.del); (dels[o.del] = dels[o.del] || {})[o.row] = 1; return; }
       if (ids[o.tab] == null) throw new Error("no tab named " + o.tab);
@@ -332,7 +346,7 @@
     toKey: toKey, toCentsAny: toCentsAny, readStatements: readStatements, readInbox: readInbox, isImported: isImported, check: check,
     outCents: outCents, plan: plan, cardsFor: cardsFor, neverPosted: neverPosted, ledgerAmount: ledgerAmount,
     confirmOps: confirmOps, addBankOps: addBankOps, keepBankOps: keepBankOps, twoOps: twoOps, moveOps: moveOps,
-    toRequests: toRequests, verify: verify, nextRow: nextRow };
+    toRequests: toRequests, growRequests: growRequests, GROW: GROW, verify: verify, nextRow: nextRow };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.PurserReconcile = api;
 })(this);

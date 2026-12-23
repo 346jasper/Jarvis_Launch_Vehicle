@@ -206,5 +206,14 @@ eq(parkDbl.map(function (g) { return g.rows.map(function (b) { return b._row; })
 ok(!pl3.dbl.some(function (g) { return g.rows.some(function (b) { return b.vendor === "Coffee shop"; }); }), "the coffee at the same amount on the same day stays out of it");
 ok(pl3.fresh.some(function (b) { return b.vendor === "Coffee shop"; }), "the coffee is an ordinary not-entered card");
 
+// a full tab grows first (Dec 22: the Ledger was 451 rows tall and full; Google refused every write to row 452)
+var gops = [{ tab: "Ledger", row: 452, col: 0, v: 1 }, { tab: "Ledger", row: 453, col: 1, v: "x" }, { tab: "Vendors", row: 30, col: 0, v: "y" }, { del: "Statement Inbox", row: 5 }];
+var gids = { Ledger: 11, Vendors: 22, "Statement Inbox": 33 };
+eq(R.growRequests(gops, gids, { Ledger: 451, Vendors: 881, "Statement Inbox": 888 }), [{ appendDimension: { sheetId: 11, dimension: "ROWS", length: 2 + R.GROW } }], "Ledger full: grow it by what's needed plus the spare rows; Vendors has room");
+var greq = R.toRequests(gops, gids, { Ledger: 451, Vendors: 881, "Statement Inbox": 888 });
+ok(greq[0].appendDimension && greq[1].updateCells && greq[greq.length - 1].deleteDimension, "the growth comes first, in the same request as the writes and deletes");
+eq(R.growRequests(gops, gids, { Ledger: 1000, Vendors: 881 }), [], "room everywhere: nothing added");
+eq(R.toRequests(gops, gids).length, 4, "no heights given: same requests as before");
+eq(R.growRequests([{ tab: "Ledger", row: 452, col: 0, v: 1 }], gids, { Ledger: 452 }), [], "exactly at the last row: fits");
 console.log("test-reconcile: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);
