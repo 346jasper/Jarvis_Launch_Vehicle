@@ -11,7 +11,7 @@
 
   function Cv() { return root.PurserCover; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function btn(text, cls, fn) { var b = el("button", cls, text); b.type = "button"; b.addEventListener("click", function () { if (!Cv().busy()) fn(); }); return b; }
+  function btn(text, cls, fn) { var b = el("button", cls, text); b.type = "button"; b.addEventListener("click", function () { fn(); }); return b; }   // taps line up (Dec 24)
   function today() { return P.dateKey(new Date()); }
   function key(kind, x) { return kind + "|" + x.row._row + "|" + x.vendor + "|" + x.cents + "|" + x.k; }
   function groupsNow() { var r = root.PurserCoverRings; return r && r.groups ? r.groups() : []; }

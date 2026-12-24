@@ -177,7 +177,9 @@ with sync_playwright() as p:
         page.goto(URL)
         for _ in range(8): page.wait_for_timeout(50); page.clock.run_for(150)
         return page
-    def txt(page, sel): return page.evaluate("(s) => { var e = document.querySelector(s); return e && !e.closest('[hidden]') ? e.textContent : ''; }", sel)
+    def txt(page, sel):   # #c-recon also reads the bottom bar (Dec 24: save results moved there)
+        t = page.evaluate("(s) => { var e = document.querySelector(s); return e && !e.closest('[hidden]') ? e.textContent : ''; }", sel)
+        return t + ("\n" + txt(page, "#c-tray") if sel == "#c-recon" else "")
     def visible(page, sel): return page.evaluate("(s) => { var e = document.querySelector(s); return !!e && !e.closest('[hidden]'); }", sel)
     def pressed(page, box): return page.evaluate("(s) => [...document.querySelectorAll(s + ' button[aria-pressed=\"true\"]')].map(b => b.textContent)", box)
     def wait(page, ms=500):

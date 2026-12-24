@@ -178,7 +178,9 @@ with sync_playwright() as p:
         return page
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
-    def txt(page, sel): return page.locator(sel).first.inner_text() if page.locator(sel).count() else ""
+    def txt(page, sel):   # #c-recon also reads the bottom bar (Dec 24: save results moved there)
+        t = page.locator(sel).first.inner_text() if page.locator(sel).count() else ""
+        return t + ("\n" + txt(page, "#c-tray") if sel == "#c-recon" else "")
     def tap(loc, page, ms=900): loc.click(); wait(page, ms)
     def qcard(page, text): return page.locator("#c-recon .q-card", has_text=text).first
     def secs(page): return page.evaluate("() => [...document.querySelectorAll('.q-sec h3')].map(e => e.textContent)")

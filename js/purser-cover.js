@@ -17,7 +17,7 @@
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
-  function btn(text, cls, fn) { var b = el("button", cls, text); b.type = "button"; b.addEventListener("click", function () { if (!ctx.busy()) fn(); }); return b; }
+  function btn(text, cls, fn) { var b = el("button", cls, text); b.type = "button"; b.addEventListener("click", function () { fn(); }); return b; }   // taps line up (Dec 24)
   function today() { return P.dateKey(new Date()); }
   function shortDate(k) { if (!k) return "?"; var p = k.split("-"); return MONTHS[+p[1] - 1] + " " + (+p[2]) + (p[0] !== today().slice(0, 4) ? ", " + p[0] : ""); }
   function groupOf(c) { var g = OLD_GROUP[c.group] || c.group; return GROUPS.indexOf(g) >= 0 && g !== "Other" ? g : "Other"; }
@@ -76,7 +76,7 @@
       view = compute(d);
       // Round 4: the rings' own small read (Groups, Settings B37, Monthly); a failure there only greys the rings
       return root.PurserCoverRings ? root.PurserCoverRings.onRead(ctx.sheets) : null;
-    }).then(function () { if (!ui.saving) paint(); tally(); }, function (e) {
+    }).then(function () { paint(); paintTray(); tally(); }, function (e) {
       view = null; say("The Cover couldn't read the Statements or Statement Inbox tab: " + ((e && e.message) || e) + ". Scribe and the Ledger still work.", true); paint(); tally();
     });
   }
@@ -85,30 +85,39 @@
 
   /* ---------- saving: fresh read → work it out again → one batchUpdate → read back ---------- */
   // where: the inbox section the answer came from (Round 5), so its message shows there and not only at the top
-  // Dec 24: the tapped card greys out with a status line until the save ends (the others dim: they're paused meanwhile);
-  // the read-back is the reload's one combined read, not a read of its own
-  var tapped = null;
-  function pendingStart() {
-    var box = $("c-recon"); if (box) box.classList.add("c-saving");
+  /* ---------- the line-up (Dec 24): tap card after card, no waiting and no scrolling ----------
+     A tapped card leaves the stack at once (the next slides into its place) and its save joins a line-up that runs one at
+     a time, in tap order, each from its own fresh read (ctx.run chains them). A bar fixed at the bottom of the screen says
+     what's happening: "Saving 3…", Google's wait, "Saved", or in red "1 not saved". A save that fails puts its card back
+     at the top of the stack with the reason. Leaving the page while saves are still in line asks first. */
+  var tapped = null, tray = [], seq = 0, flash = null, trayOpen = false;
+  // a card's key: its first two lines (tag and account; vendor, date and amount), which don't change while it's being answered
+  function sigOf(card) {
+    var lines = card.querySelectorAll(":scope > .c-line");
+    var t = [].slice.call(lines, 0, 2).map(function (n) { return n.textContent; }).join(" | ");
+    return (t || card.textContent || "").replace(/\s+/g, " ").trim();
+  }
+  function titleOf(card, label) {
+    var t = card ? (card.innerText || "").split("\n").map(function (l) { return l.trim(); }).filter(Boolean) : [];
+    var who = t.filter(function (l) { return / · /.test(l); })[0], amt = t.filter(function (l) { return /^[−-]?\$[\d,]+\.\d\d/.test(l); })[0];
+    return who ? who + (amt ? "  " + amt : "") : label;
+  }
+  function inLine() { return tray.filter(function (t) { return t.state === "next" || t.state === "saving"; }); }
+  function act(label, build, where) {
     var card = tapped && tapped.at > Date.now() - 2000 && tapped.el && tapped.el.isConnected ? tapped.el : null;
     tapped = null;
-    if (!card) return;
-    card.classList.add("c-pending");
-    var st = card.querySelector(".c-status") || card.appendChild(el("div", "c-status", "Saving…"));
-    st.setAttribute("role", "status");
-  }
-  function onWait(left) {
-    var st = document.querySelector("#c-recon .c-pending .c-status");
-    if (st) st.textContent = left > 0 ? "Google asked us to slow down · trying again in " + left + " s" : "Saving…";
-  }
-  function act(label, build, where) {
+    var sig = card && !card.classList.contains("c-wait") ? sigOf(card) : null;
+    tray = tray.filter(function (t) { return !(t.state === "failed" && sig && t.sig === sig); });   // tapped again: its old failure goes
+    var item = { id: ++seq, label: label, title: titleOf(card, label), sig: sig, state: "next", msg: "", wait: 0 };
+    tray.push(item);
     ui.where = where || null;
+    paintNow(); paintTray();
     var reloaded = false;
     return ctx.run(function () {
-      ui.saving = true; pendingStart();
+      item.state = "saving"; paintTray();
       return fetchAll(false).then(function (d) {
         var fresh = compute(d), res = build(d, fresh);
-        if (res.why) { say(res.why, true); view = fresh; return; }
+        if (res.why) { item.state = "failed"; item.msg = res.why; view = fresh; return; }
         return ctx.sheets.sheetGrid().then(function (g) {
           return ctx.sheets.structural(R.toRequests(res.ops, g.ids, g.rows));   // grows a full tab first (Dec 22)
         }).then(function () {
@@ -119,16 +128,59 @@
           return v.every(Boolean) ? v : ctx.sheets.batchGet(["Ledger!A2:N", "Statements!A2:D", "Vendors!A2:C"]);
         }).then(function (v) {
           var bad = R.verify(res.ops, { Ledger: v[0], Statements: v[1], Vendors: v[2] });
-          if (bad.length) say(label + " was written, but these cells don't read back as written: " + bad.join(", ") + ". Tell Claude before going on.", true);
-          else say(res.done || label + ": saved and read back.", false);
+          if (bad.length) { item.state = "failed"; item.sig = null; item.msg = label + " was written, but these cells don't read back as written: " + bad.join(", ") + ". Tell Claude before going on."; }
+          else { item.state = "saved"; item.msg = res.done || label + ": saved and read back."; }
+          if (where) say(item.state === "saved" ? item.msg : item.msg, item.state !== "saved");   // a sorting section shows its own line
         });
       });
     }).then(function () { return reloaded ? null : ctx.reload(); }, function (e) {
-      say("Not saved: " + ((e && e.message) || e) + ". Nothing was half-written (each save is all or nothing); try again.", true);
+      item.state = "failed"; item.msg = "Not saved: " + ((e && e.message) || e) + ". Nothing was half-written (each save is all or nothing); try again.";
       if (e && e.code === 429) return null;   // nothing changed, and a reload would only wait out the limit again
       return reloaded ? null : ctx.reload();
-    }).then(function () { ui.saving = false; var b = $("c-recon"); if (b) b.classList.remove("c-saving"); paint(); });
+    }).then(function () {
+      if (item.state === "saved") { tray = tray.filter(function (t) { return t !== item; }); flash = { text: "Saved: " + item.msg, at: Date.now() }; setTimeout(paintTray, 2600); }
+      paint(); paintTray();
+    });
   }
+  function onWait(left) { tray.forEach(function (t) { if (t.state === "saving") t.wait = left; }); paintTray(); }
+  // the bottom bar: fixed to the screen, inside the Cover's section (so it only shows on the Cover)
+  function paintTray() {
+    var box = $("c-recon"); if (!box) return;
+    var bar = $("c-tray");
+    if (!bar) { bar = el("div", "c-tray"); bar.id = "c-tray"; bar.setAttribute("role", "status"); box.parentNode.insertBefore(bar, box.nextSibling); }
+    var line = inLine(), failed = tray.filter(function (t) { return t.state === "failed"; }), now = Date.now();
+    var showFlash = flash && now - flash.at < 2500 && !line.length && !failed.length;
+    bar.innerHTML = ""; bar.className = "c-tray" + (failed.length ? " bad" : "") + (showFlash ? " ok" : "");
+    if (!line.length && !failed.length && !showFlash) { bar.hidden = true; return; }
+    bar.hidden = false;
+    var saving = line.filter(function (t) { return t.state === "saving"; })[0];
+    var text = failed.length ? (failed.length === 1 ? failed[0].msg : failed.length + " not saved · tap to see") + (line.length ? " · saving " + line.length + "…" : "")
+      : line.length ? "Saving " + line.length + "…" + (saving && saving.wait > 0 ? " · Google asked us to slow down, trying again in " + saving.wait + " s" : "")
+      : flash.text;
+    var head = el("button", "c-tray-head", text); head.type = "button";
+    head.addEventListener("click", function () {
+      if (failed.length) {
+        var c = document.querySelector("#c-recon .c-failed");
+        if (c) c.scrollIntoView({ block: "start", behavior: "smooth" });
+        // a failure whose card is gone (answered on the other phone) has nothing to retry: tapping the bar clears it
+        tray = tray.filter(function (t) { return !(t.state === "failed" && !t.shown); });
+        paint();
+      }
+      trayOpen = !trayOpen && tray.length > 0; paintTray();
+    });
+    bar.appendChild(head);
+    if (trayOpen && tray.length) {
+      var ul = el("div", "c-tray-list");
+      tray.forEach(function (t) {
+        var r = el("div", "c-tray-row " + t.state);
+        r.appendChild(el("span", null, t.title));
+        r.appendChild(el("small", null, t.state === "next" ? "next" : t.state === "saving" ? (t.wait > 0 ? "waiting " + t.wait + " s" : "saving…") : "not saved"));
+        ul.appendChild(r);
+      });
+      bar.appendChild(ul);
+    }
+  }
+  window.addEventListener("beforeunload", function (e) { if (inLine().length) { e.preventDefault(); e.returnValue = ""; return ""; } });
   function say(text, bad) { ui.msg = text || ""; ui.bad = !!bad; }
   function sameBank(a, b) { return bankKey(a) === bankKey(b); }
   function sameLedger(a, b) { return a && b && P.sameRow(a, b); }
@@ -381,11 +433,65 @@
     c.appendChild(seg);
     return c;
   }
+  // Dec 24: a redraw keeps the card you're looking at where it is on screen (a card that went away above it, or the message
+  // line at the top, would otherwise pull it up out of view). The card is found again by its text.
+  var ANCHORS = ".c-card, .r-sec, .c-wait";
+  function scroller(node) {
+    for (var n = node.parentElement; n && n !== document.body; n = n.parentElement) {
+      var oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight) return n;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+  function anchorOf(box) {
+    var sc = scroller(box), top = sc === document.scrollingElement || sc === document.documentElement ? 0 : sc.getBoundingClientRect().top;
+    var list = [].slice.call(box.querySelectorAll(ANCHORS)), i;
+    if (!list.length || list[0].getBoundingClientRect().top >= top) return null;   // nothing scrolled past: nothing to keep
+    for (i = 0; i < list.length; i++) {
+      var r = list[i].getBoundingClientRect();
+      if (r.bottom > top + 8 && !list[i].classList.contains("c-pending")) return { sc: sc, text: list[i].innerText, top: r.top, idx: i };
+    }
+    return null;
+  }
+  function keep(box, a) {
+    if (!a) return;
+    var list = [].slice.call(box.querySelectorAll(ANCHORS)), best = null;
+    list.forEach(function (n, i) { if (n.innerText === a.text && (!best || Math.abs(i - a.idx) < Math.abs(best.i - a.idx))) best = { n: n, i: i }; });
+    if (!best) return;
+    var dy = best.n.getBoundingClientRect().top - a.top;
+    if (dy) a.sc.scrollTop += dy;
+  }
   function paint() {
     var box = $("c-recon"); if (!box) return;
+    var anchor = anchorOf(box);
+    paintInto(box); lineUp(box);
+    keep(box, anchor);
+  }
+  function paintNow() { var box = $("c-recon"); if (!box) return; paintInto(box); lineUp(box); }   // a tap: the next card slides up
+  // cards whose save is in line are left out; a card whose save failed goes to the top, with the reason on it
+  function lineUp(box) {
+    if (!tray.length) return;
+    var cards = [].slice.call(box.querySelectorAll(".c-card")), used = {};
+    function find(sig) { for (var i = 0; i < cards.length; i++) if (!used[i] && sigOf(cards[i]) === sig) { used[i] = true; return cards[i]; } return null; }
+    var first = box.querySelector(".c-card, .c-head");
+    tray.forEach(function (t) { if (t.state === "failed") t.shown = false; });
+    tray.forEach(function (t) {
+      if (!t.sig) return;
+      var c = find(t.sig); if (!c) return;
+      if (t.state === "failed") t.shown = true;
+      if (t.state === "next" || t.state === "saving" || t.state === "saved") { c.remove(); return; }
+      if (t.state === "failed") {
+        c.classList.add("c-failed");
+        c.insertBefore(el("div", "p-msg bad c-why", t.msg), c.firstChild);
+        var head = box.querySelector(".c-head"); box.insertBefore(c, head ? head.nextSibling : box.firstChild);
+      }
+    });
+    // (a failure without its card says so in the bar)
+  }
+  function paintInto(box) {
     box.innerHTML = "";
     var Qc = root.PurserCoverQueue;
-    if (ui.msg && !(ui.where && Qc && view)) box.appendChild(el("div", "p-msg " + (ui.bad ? "bad" : "ok"), ui.msg));
+    // (save results are in the bottom bar now; a sorting section still shows its own line)
     if (!view) return;
     view.waiting.forEach(function (w) { box.appendChild(waitingCard(w)); });
     var head = el("div", "c-head"); head.appendChild(el("h2", null, "Inbox · " + view.count));
@@ -403,8 +509,8 @@
   // the tapped card: a click anywhere in a card (capture, before the card's own handler starts a save)
   document.addEventListener("click", function (e) {
     var b = e.target && e.target.closest ? e.target.closest("#c-recon button") : null;
-    var c = b && b.closest(".c-card, .r-sec, .c-wait");
-    if (c && !(ctx && ctx.busy())) tapped = { el: c, at: Date.now() };
+    var c = b && b.closest(".c-card, .c-wait");   // (the Reimbursements box stays put: its line ticks in place)
+    if (c) tapped = { el: c, at: Date.now() };
   }, true);
   root.PurserCover = {
     RANGES: RANGES, onWait: onWait,

@@ -189,7 +189,9 @@ with sync_playwright() as p:
         return page
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
-    def txt(page, sel): return page.evaluate("(s) => { var e = document.querySelector(s); return e && !e.closest('[hidden]') ? e.innerText : ''; }", sel)
+    def txt(page, sel):   # #c-recon also reads the bottom bar (Dec 24: save results moved there)
+        t = page.evaluate("(s) => { var e = document.querySelector(s); return e && !e.closest('[hidden]') ? e.innerText : ''; }", sel)
+        return t + ("\n" + txt(page, "#c-tray") if sel == "#c-recon" else "")
     def cards(page): return page.evaluate("() => [...document.querySelectorAll('#c-recon .c-card:not(.q-card)')].map(c => c.querySelector('.c-tag').textContent)")
     def inbox_n(page):   # the heading counts Reconcile's cards plus Round 5's sorting-queue cards (.q-card); this returns Reconcile's
         h = txt(page, ".c-head"); import re as _re; n = int(_re.search(r"Inbox · (\d+)", h).group(1)); return n - page.locator("#c-recon .q-card").count()
@@ -400,16 +402,13 @@ with sync_playwright() as p:
     state["q429"] = 2; log["r429"] = 0
     bb().locator("button", has_text=re.compile("^Add as Misc$")).click()
     for _ in range(4): page.wait_for_timeout(40); page.clock.run_for(300)
-    pend = page.locator("#c-recon .c-pending")
-    st = txt(page, "#c-recon .c-pending .c-status")
-    check(pend.count() == 1 and "Big Box" in pend.inner_text() and "trying again in" in st, "the tapped card greys out and says it's waiting (%r)" % st)
-    check(page.evaluate("() => document.querySelector('#c-recon').classList.contains('c-saving')") and
-          page.evaluate("() => getComputedStyle(document.querySelector('#c-recon .c-pending')).filter").startswith("grayscale"), "greyed, the rest dimmed")
-    shot = page.locator("#c-recon .c-pending").screenshot(path="%s/pending-429.png" % SHOTS) if "SHOTS" in globals() else None
+    st = txt(page, "#c-tray")
+    check("trying again in" in st and page.locator("#c-recon .c-card:not(.q-card)").filter(has_text="Big Box").count() == 0, "the tapped card left the stack; the bar says it's waiting on Google (%r)" % st)
+    page.locator("#c-tray").screenshot(path="%s/tray-429.png" % SHOTS)
     n_led = len(TABS["Ledger"])
     for _ in range(30): page.wait_for_timeout(30); page.clock.run_for(1000)
     check(log["r429"] == 2 and len(TABS["Ledger"]) == n_led + 1, "after waiting it out, the answer saved by itself, once (%d refused, %d rows)" % (log["r429"], len(TABS["Ledger"]) - n_led))
-    check(page.locator("#c-recon .c-pending").count() == 0 and not page.evaluate("() => document.querySelector('#c-recon').classList.contains('c-saving')"), "grey gone after the save")
+    check(txt(page, "#c-tray").startswith("Saved") or page.locator("#c-tray").is_hidden(), "the bar says Saved (or has gone)")
     check("Not saved" not in txt(page, "#c-recon") and not page._errs, "no error shown (%s)" % page._errs)
     state["q429"] = 99; log["r429"] = 0; n_led = len(TABS["Ledger"])
     nc = page.locator("#c-recon .c-card:not(.q-card)", has=page.locator(".c-tag", has_text="Entered, not on a statement")).first
@@ -417,8 +416,50 @@ with sync_playwright() as p:
     page.locator("#c-recon .c-card:not(.q-card)", has=page.locator(".c-tag", has_text="Entered, not on a statement")).first.locator("button.p-danger", has_text="Delete it").click()
     for _ in range(80): page.wait_for_timeout(20); page.clock.run_for(1000)
     t = txt(page, "#c-recon")
-    check("Not saved" in t and "60 reads a minute" in t and len(TABS["Ledger"]) == n_led and page.locator("#c-recon .c-pending").count() == 0, "still full after a minute: says so plainly, nothing written, card usable again (%r)" % t[:200])
+    fc = page.locator("#c-recon .c-failed")
+    check("Not saved" in t and "60 reads a minute" in t and len(TABS["Ledger"]) == n_led and fc.count() == 1 and "Corner Cafe" in fc.inner_text() and "60 reads a minute" in fc.inner_text(),
+          "still full after a minute: says so plainly, nothing written, the card back at the top with the reason (%r)" % t[:200])
+    check(page.evaluate("() => { var c = document.querySelector('#c-recon .c-failed'), h = document.querySelector('#c-recon .c-head'); return !!c && h.nextElementSibling === c; }"), "it's the first card under the heading")
     state["q429"] = 0
+    page.context.close()
+
+    # ---------- 8. the line-up (Dec 24): tap card after card in one spot; saves run in order; a second Always adds no second vendor ----------
+    TABS = base_tabs(); TABS["Budgets"] = [["Month", "Category", "Budget", "Note"]]
+    TABS["Statement Inbox"] = [TABS["Statement Inbox"][0], I("", "", "", 69, "Total out")] + [I("2026-12-0%d" % d, "BIG BOX %d" % d, "Big Box", 10 * d) for d in (1, 2, 3)] + \
+        [I("2026-12-0%d" % d, "NEW SHOP", "New Shop", d) for d in (4, 5)] + [I("", "", "", 0, "Total in")]
+    TABS["Vendors"] += [["Big Box", "Misc", ""]]
+    page = new_page()
+    tap(page.locator(".c-wait button", has_text="Review import"), page, 100); tap(page.locator(".c-wait button", has_text="Confirm"), page, 900)
+    def fresh_cards(): return page.locator("#c-recon .c-card:not(.q-card)", has=page.locator(".c-tag", has_text="On the statement, not entered"))
+    y_first = fresh_cards().first.bounding_box()["y"]
+    state["q429"] = 1   # the first save waits a few seconds, so the next taps line up behind it
+    order = []
+    for k in range(3):
+        c = fresh_cards().first
+        order.append(c.inner_text().split("\n")[2] if len(c.inner_text().split("\n")) > 2 else "")
+        check(abs(c.bounding_box()["y"] - y_first) < 2, "tap %d: the next card is in the same spot (%.0f)" % (k + 1, c.bounding_box()["y"]))
+        c.locator("button", has_text=re.compile("^Add as Misc$")).click()
+        page.wait_for_timeout(20)
+    bar = txt(page, "#c-tray")
+    check("Saving 3…" in bar and "trying again in" in bar, "three quick taps: the bar counts what's in line (%r)" % bar)
+    page.locator("#c-tray .c-tray-head").click(); page.wait_for_timeout(20)
+    check(page.locator("#c-tray .c-tray-row").count() >= 2, "tapping the bar lists the line-up")
+    page.locator("#c-tray").screenshot(path="%s/tray-list.png" % SHOTS)
+    for _ in range(20): page.wait_for_timeout(40); page.clock.run_for(500)
+    bigs = [r for r in TABS["Ledger"] if r[1] == "Big Box"]
+    check([r[2] for r in bigs] == [10, 20, 30], "all three saved, once each, in tap order (%s)" % [r[2] for r in bigs])
+    check(fresh_cards().filter(has_text="Big Box").count() == 0, "none of them came back")
+    # two cards of a new vendor, both Always, tapped before the first is saved
+    for k in range(2):
+        c = fresh_cards().filter(has_text="New Shop").first
+        tap(c.locator(".p-groups button", has_text="Surprises"), page, 0); c = fresh_cards().filter(has_text="New Shop").first
+        tap(c.locator(".p-catlist button", has_text="Misc"), page, 0); c = fresh_cards().filter(has_text="New Shop").first
+        if c.locator("button", has_text="Always").count(): tap(c.locator("button", has_text="Always"), page, 0); c = fresh_cards().filter(has_text="New Shop").first
+        c.locator("button", has_text=re.compile("^Add as Misc$")).click(); page.wait_for_timeout(20)
+    for _ in range(12): page.wait_for_timeout(40); page.clock.run_for(500)
+    check(len([r for r in TABS["Vendors"] if r[0] == "New Shop"]) == 1 and len([r for r in TABS["Ledger"] if r[1] == "New Shop"]) == 2,
+          "a second Always for the same new vendor: one Vendors row, both Ledger rows (%d, %d)" % (len([r for r in TABS["Vendors"] if r[0] == "New Shop"]), len([r for r in TABS["Ledger"] if r[1] == "New Shop"])))
+    check(not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
 
     check(not log["formula"], "no write ever touched E or G to J (%s)" % log["formula"])

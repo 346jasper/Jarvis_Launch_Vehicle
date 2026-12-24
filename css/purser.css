@@ -396,10 +396,15 @@ button.t-c { border: 0; font: inherit; color: inherit; cursor: pointer; width: 1
 .r-fold { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--p-line); padding: 10px 0 2px; min-height: 44px; font: 600 13px var(--p-font); color: var(--p-ink-2); }
 .r-undo { margin-left: 10px; background: none; border: 0; color: var(--p-pick); font: 600 14px var(--p-font); min-height: 32px; }
 
-/* Dec 24: while a Cover answer saves, its card greys out with a status line (waiting out Google's read limit shows there);
-   the other cards dim a little: they're paused until it's done */
-#c-recon.c-saving .c-card, #c-recon.c-saving .r-sec, #c-recon.c-saving .c-wait { opacity: .7; transition: opacity .15s; }
-#c-recon .c-pending { opacity: 1 !important; filter: grayscale(1); background: var(--p-surface-2, var(--p-surface)); }
-#c-recon .c-pending button { pointer-events: none; }
-#c-recon .c-pending > *:not(.c-status) { opacity: .55; }
-.c-status { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--p-ink); color: var(--p-surface); font: 600 14px var(--p-font); }
+/* Dec 24: the line-up's bar, fixed to the bottom of the screen on the Cover */
+.c-tray { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); width: min(560px, calc(100% - 24px)); z-index: 30;
+  background: var(--p-ink); color: var(--p-surface); border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.3); overflow: hidden; }
+.c-tray.bad { background: var(--p-bad, #c92a2a); color: #fff; }
+.c-tray.ok { background: var(--p-ok); color: #fff; }
+.c-tray-head { display: block; width: 100%; min-height: 48px; padding: 12px 14px; background: none; border: 0; color: inherit; font: 600 15px var(--p-font); text-align: left; }
+.c-tray-list { max-height: 40vh; overflow: auto; border-top: 1px solid rgba(255,255,255,.2); }
+.c-tray-row { display: flex; justify-content: space-between; gap: 10px; padding: 8px 14px; font-size: 14px; }
+.c-tray-row small { opacity: .8; white-space: nowrap; }
+.c-failed { border-color: var(--p-bad, #c92a2a); }
+.c-failed .c-why { margin: 0 0 8px; }
+#c-recon { padding-bottom: 72px; }   /* room above the bar */
