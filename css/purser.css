@@ -395,3 +395,11 @@ button.t-c { border: 0; font: inherit; color: inherit; cursor: pointer; width: 1
 .r-done { opacity: .6; } .r-done .num { text-decoration: line-through; }
 .r-fold { display: block; width: 100%; text-align: left; background: none; border: 0; border-top: 1px solid var(--p-line); padding: 10px 0 2px; min-height: 44px; font: 600 13px var(--p-font); color: var(--p-ink-2); }
 .r-undo { margin-left: 10px; background: none; border: 0; color: var(--p-pick); font: 600 14px var(--p-font); min-height: 32px; }
+
+/* Dec 24: while a Cover answer saves, its card greys out with a status line (waiting out Google's read limit shows there);
+   the other cards dim a little: they're paused until it's done */
+#c-recon.c-saving .c-card, #c-recon.c-saving .r-sec, #c-recon.c-saving .c-wait { opacity: .7; transition: opacity .15s; }
+#c-recon .c-pending { opacity: 1 !important; filter: grayscale(1); background: var(--p-surface-2, var(--p-surface)); }
+#c-recon .c-pending button { pointer-events: none; }
+#c-recon .c-pending > *:not(.c-status) { opacity: .55; }
+.c-status { margin-top: 10px; padding: 10px 12px; border-radius: 8px; background: var(--p-ink); color: var(--p-surface); font: 600 14px var(--p-font); }

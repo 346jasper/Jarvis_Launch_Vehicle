@@ -41,8 +41,8 @@
   /* ---------- reading ---------- */
   function onRead(sheets) {
     // Round 6: the Budgets tab on its own (a missing tab means the Categories budgets, with a Sheet check line)
-    var bud = sheets.batchGet([BUDGETS_RANGE]).then(function (b) { return b[0] || []; }, function () { return null; });
-    return Promise.all([sheets.batchGet(EXTRA), bud]).then(function (both) {
+    var bud = sheets.batchGet([BUDGETS_RANGE], { cached: true }).then(function (b) { return b[0] || []; }, function () { return null; });
+    return Promise.all([sheets.batchGet(EXTRA, { cached: true }), bud]).then(function (both) {
       var v = both[0];
       var groups = P.buildModel({ groups: v[0] }).groups;
       var rate = v[1] && v[1][0] && typeof v[1][0][0] === "number" ? v[1][0][0] : null;
@@ -298,7 +298,7 @@
     box.appendChild(titheCard(r.mr));
   }
 
-  root.PurserCoverRings = { onRead: onRead, paint: paint, groups: function () { return extra ? extra.groups : []; }, ui: function () { return ui; }, compare: compare, monthlyRow: monthlyRow,
+  root.PurserCoverRings = { RANGES: EXTRA.concat([BUDGETS_RANGE]), onRead: onRead, paint: paint, groups: function () { return extra ? extra.groups : []; }, ui: function () { return ui; }, compare: compare, monthlyRow: monthlyRow,
     budgetData: budgetData, monthBudgets: monthBudgets, firstMonthly: firstMonthly,
     // Scribe's "of $…" line (Round 6): a category's budget for a month, or undefined when nothing has been read yet
     budgetFor: function (m, cat, ym) { var b = extra ? monthBudgets(m, ym) : null; if (!b) return undefined; var x = b.cat[String(cat).toLowerCase()]; return x ? x.cents : null; } };

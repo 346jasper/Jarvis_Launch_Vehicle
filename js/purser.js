@@ -36,15 +36,26 @@
     function done() { busy = false; paintBusy(); }
     return p;
   }
+  var waitLeft = 0;   // seconds left while Google's "too many reads" is waited out (Dec 24)
   function paintBusy() {
     $("p-save").disabled = busy; $("p-del").disabled = busy;
-    $("p-save").textContent = busy ? "Saving…" : editing ? "Save changes" : "Save";
+    $("p-save").textContent = busy ? (waitLeft > 0 ? "Google asked us to slow down · trying again in " + waitLeft + " s" : "Saving…") : editing ? "Save changes" : "Save";
+    document.body.classList.toggle("p-busy", busy);
   }
 
   /* ---------- reading the sheet ---------- */
+  // one combined read for everything a reload needs (Dec 24: Google counts a batch as one read, and the limit is about 60 a
+  // minute): Scribe's tabs, Groups, and what the Cover and its rings read, which then take theirs from this read.
+  // If that fails (a tab gone missing), Scribe's own tabs on their own, as before.
   function read() {
-    var groups = sheets.batchGet([GROUPS_RANGE]).then(function (g) { return g[0]; }, function () { return null; });
-    return Promise.all([sheets.batchGet(RANGES), groups]).then(function (both) {
+    var extra = (window.PurserCover && PurserCover.RANGES ? PurserCover.RANGES : []).concat(window.PurserCoverRings && PurserCoverRings.RANGES ? PurserCoverRings.RANGES : []);
+    var all = RANGES.concat([GROUPS_RANGE]).concat(extra).filter(function (r, i, a) { return a.indexOf(r) === i; });
+    var got = sheets.batchGet(all).then(function (v) { return [v.slice(0, RANGES.length), v[RANGES.length]]; }, function (e) {
+      if (e && (e.code === 401 || e.code === 429)) throw e;
+      var groups = sheets.batchGet([GROUPS_RANGE]).then(function (g) { return g[0]; }, function () { return null; });
+      return Promise.all([sheets.batchGet(RANGES), groups]);
+    });
+    return got.then(function (both) {
       var v = both[0];
       var m = P.buildModel({ settings: v[0], vendors: v[1], categories: v[2], accounts: v[3], ledger: v[4], groups: both[1] || [] });
       if (!both[1]) m.problems.push("The Groups tab couldn't be read, so the Ledger's group colors are grey.");
@@ -531,6 +542,7 @@
   // whatever is typed changes what Save would warn about, so an old warning is dropped
   ["p-amount", "p-vendor", "p-date", "p-note"].forEach(function (id) { $(id).addEventListener("input", function () { if (pendingWarn) hideWarns(); }); });
 
+  sheets.onWait(function (left) { waitLeft = left; paintBusy(); if (window.PurserCover && PurserCover.onWait) PurserCover.onWait(left); });
   if (window.PurserCover) PurserCover.init({ run: run, sheets: sheets, reload: load, person: function () { return person; }, busy: function () { return busy; } });
   if (window.PurserTallyView) PurserTallyView.init({ run: run, sheets: sheets, reload: load, person: function () { return person; }, busy: function () { return busy; } });
 

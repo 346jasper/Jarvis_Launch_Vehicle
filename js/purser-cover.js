@@ -31,8 +31,8 @@
 
   /* ---------- reading ---------- */
   // everything Reconcile needs, read fresh in one request
-  function fetchAll() {
-    return ctx.sheets.batchGet(RANGES).then(function (v) {
+  function fetchAll(cached) {   // cached: a refresh right after the reload's combined read; a save always reads fresh
+    return ctx.sheets.batchGet(RANGES, { cached: !!cached }).then(function (v) {
       var m = P.buildModel({ settings: v[0], vendors: v[1], categories: v[2], accounts: v[3], ledger: v[4], groups: [] });
       return { m: m, st: R.readStatements(v[5]), inbox: R.readInbox(v[6]), raw: { ledger: v[4], statements: v[5], vendors: v[1], inbox: v[6] },
         next: { ledger: R.nextRow(v[4]), statements: R.nextRow(v[5]), vendors: R.nextRow(v[1]) } };
@@ -72,11 +72,11 @@
     return out;
   }
   function refresh() {
-    return fetchAll().then(function (d) {
+    return fetchAll(true).then(function (d) {
       view = compute(d);
       // Round 4: the rings' own small read (Groups, Settings B37, Monthly); a failure there only greys the rings
       return root.PurserCoverRings ? root.PurserCoverRings.onRead(ctx.sheets) : null;
-    }).then(function () { paint(); tally(); }, function (e) {
+    }).then(function () { if (!ui.saving) paint(); tally(); }, function (e) {
       view = null; say("The Cover couldn't read the Statements or Statement Inbox tab: " + ((e && e.message) || e) + ". Scribe and the Ledger still work.", true); paint(); tally();
     });
   }
@@ -85,26 +85,49 @@
 
   /* ---------- saving: fresh read → work it out again → one batchUpdate → read back ---------- */
   // where: the inbox section the answer came from (Round 5), so its message shows there and not only at the top
+  // Dec 24: the tapped card greys out with a status line until the save ends (the others dim: they're paused meanwhile);
+  // the read-back is the reload's one combined read, not a read of its own
+  var tapped = null;
+  function pendingStart() {
+    var box = $("c-recon"); if (box) box.classList.add("c-saving");
+    var card = tapped && tapped.at > Date.now() - 2000 && tapped.el && tapped.el.isConnected ? tapped.el : null;
+    tapped = null;
+    if (!card) return;
+    card.classList.add("c-pending");
+    var st = card.querySelector(".c-status") || card.appendChild(el("div", "c-status", "Saving…"));
+    st.setAttribute("role", "status");
+  }
+  function onWait(left) {
+    var st = document.querySelector("#c-recon .c-pending .c-status");
+    if (st) st.textContent = left > 0 ? "Google asked us to slow down · trying again in " + left + " s" : "Saving…";
+  }
   function act(label, build, where) {
     ui.where = where || null;
+    var reloaded = false;
     return ctx.run(function () {
-      return fetchAll().then(function (d) {
+      ui.saving = true; pendingStart();
+      return fetchAll(false).then(function (d) {
         var fresh = compute(d), res = build(d, fresh);
-        if (res.why) { say(res.why, true); view = fresh; paint(); return; }
+        if (res.why) { say(res.why, true); view = fresh; return; }
         return ctx.sheets.sheetGrid().then(function (g) {
           return ctx.sheets.structural(R.toRequests(res.ops, g.ids, g.rows));   // grows a full tab first (Dec 22)
         }).then(function () {
-          return ctx.sheets.batchGet(["Ledger!A2:N", "Statements!A2:D", "Vendors!A2:C"]);
+          reloaded = true;
+          return ctx.reload();
+        }).then(function () {
+          var v = ["Ledger!A2:N", "Statements!A2:D", "Vendors!A2:C"].map(function (r) { return ctx.sheets.cached(r); });
+          return v.every(Boolean) ? v : ctx.sheets.batchGet(["Ledger!A2:N", "Statements!A2:D", "Vendors!A2:C"]);
         }).then(function (v) {
           var bad = R.verify(res.ops, { Ledger: v[0], Statements: v[1], Vendors: v[2] });
           if (bad.length) say(label + " was written, but these cells don't read back as written: " + bad.join(", ") + ". Tell Claude before going on.", true);
           else say(res.done || label + ": saved and read back.", false);
         });
       });
-    }).then(function () { return ctx.reload(); }, function (e) {
+    }).then(function () { return reloaded ? null : ctx.reload(); }, function (e) {
       say("Not saved: " + ((e && e.message) || e) + ". Nothing was half-written (each save is all or nothing); try again.", true);
-      return ctx.reload();
-    });
+      if (e && e.code === 429) return null;   // nothing changed, and a reload would only wait out the limit again
+      return reloaded ? null : ctx.reload();
+    }).then(function () { ui.saving = false; var b = $("c-recon"); if (b) b.classList.remove("c-saving"); paint(); });
   }
   function say(text, bad) { ui.msg = text || ""; ui.bad = !!bad; }
   function sameBank(a, b) { return bankKey(a) === bankKey(b); }
@@ -377,7 +400,14 @@
     if (root.PurserCoverRings) root.PurserCoverRings.paint(); else box.appendChild(lastCard());
   }
 
+  // the tapped card: a click anywhere in a card (capture, before the card's own handler starts a save)
+  document.addEventListener("click", function (e) {
+    var b = e.target && e.target.closest ? e.target.closest("#c-recon button") : null;
+    var c = b && b.closest(".c-card, .r-sec, .c-wait");
+    if (c && !(ctx && ctx.busy())) tapped = { el: c, at: Date.now() };
+  }, true);
   root.PurserCover = {
+    RANGES: RANGES, onWait: onWait,
     init: function (c) { ctx = c; },
     onRead: function () { return refresh(); },
     paint: paint,

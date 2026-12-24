@@ -59,7 +59,7 @@ def base_tabs():
 TABS = base_tabs()
 SHEET_IDS = {t: 100 + i for i, t in enumerate(TABS)}
 FORMULA = {"Ledger": {5, 7, 8, 9, 10}}   # 1-based: E, G, H, I, J
-log = {"updates": [], "appends": [], "deletes": [], "formula": [], "cells": [], "structural": [], "other": [], "refused": [], "grown": []}
+log = {"updates": [], "appends": [], "deletes": [], "formula": [], "cells": [], "structural": [], "other": [], "refused": [], "grown": [], "reads": 0, "r429": 0}
 GRID = {}   # tab heights (rows, header included); a tab not listed is 1000 rows
 
 def colnum(s):
@@ -104,7 +104,7 @@ def setcell(tab, row, col, v):
     while len(r) < col: r.append("")
     r[col - 1] = v
 
-state = {"email": J_MAIL, "fail_struct": False}
+state = {"email": J_MAIL, "fail_struct": False, "q429": 0}   # q429: the next n Sheets calls answer "too many" (Google's read limit)
 GSI = """window.google = { accounts: { oauth2: {
   initTokenClient: function (cfg) { return { requestAccessToken: function (o) { setTimeout(function () { cfg.callback({ access_token: "tok-" + Date.now(), expires_in: 3600 }); }, 20); } }; },
   revoke: function () {} } } };"""
@@ -117,6 +117,10 @@ def handle(route, request):
     def ok(body): return route.fulfill(status=200, headers=cors, content_type="application/json", body=json.dumps(body))
     if "oauth2/v3/userinfo" in u: return ok({"email": state["email"]})
     if "sheets.googleapis.com" in u:
+        if state["q429"] > 0:
+            state["q429"] -= 1; log["r429"] += 1
+            return route.fulfill(status=429, headers=cors, content_type="application/json", body=json.dumps({"error": {"code": 429, "message": "Quota exceeded for quota metric 'Read requests' and limit 'Read requests per minute per user'"}}))
+        if request.method == "GET": log["reads"] += 1
         path = urllib.parse.urlparse(u).path; q = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
         if path.endswith("/values:batchGet"):
             if any(parse(r)[0] not in TABS for r in q["ranges"]): return route.fulfill(status=400, headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "Unable to parse range"}}))
@@ -380,6 +384,42 @@ with sync_playwright() as p:
     check(log["grown"] == [("Ledger", 501)] and len(TABS["Ledger"]) == full + 2 and TABS["Ledger"][full + 1][1] == "Big Box", "the next card fits in the spare rows: no second growth (%s)" % log["grown"])
     check(not page._errs and "Not saved" not in txt(page, "#c-recon"), "no errors (%s)" % page._errs)
     page.context.close(); GRID.clear()
+
+    # ---------- 7. Google's read limit (Dec 24): few reads per answer; a "too many" is waited out with the card greyed ----------
+    TABS = base_tabs(); TABS["Budgets"] = [["Month", "Category", "Budget", "Note"]]
+    TABS["Statement Inbox"] = [TABS["Statement Inbox"][0], I("", "", "", 60, "Total out")] + [I("2026-12-0%d" % d, "BIG BOX 12", "Big Box", 10 * d) for d in (1, 2, 3)] + [I("", "", "", 0, "Total in")]
+    TABS["Vendors"] += [["Big Box", "Misc", ""]]
+    page = new_page()
+    tap(page.locator(".c-wait button", has_text="Review import"), page, 100); tap(page.locator(".c-wait button", has_text="Confirm"), page, 900)
+    def bb(): return page.locator("#c-recon .c-card:not(.q-card)").filter(has_text="Big Box").first
+    tap(bb().locator("button", has_text=re.compile("^Add as Misc$")), page, 900)   # the first save also looks up tab heights
+    r0 = log["reads"]
+    tap(bb().locator("button", has_text=re.compile("^Add as Misc$")), page, 900)
+    check(log["reads"] - r0 == 2, "one card answer: 2 reads (fresh read before, one combined reload after), was about 8 (%d)" % (log["reads"] - r0))
+    check(len(TABS["Ledger"]) == 9 and "saved" in txt(page, "#c-recon").lower() or "added" in txt(page, "#c-recon").lower(), "and it saved")
+    state["q429"] = 2; log["r429"] = 0
+    bb().locator("button", has_text=re.compile("^Add as Misc$")).click()
+    for _ in range(4): page.wait_for_timeout(40); page.clock.run_for(300)
+    pend = page.locator("#c-recon .c-pending")
+    st = txt(page, "#c-recon .c-pending .c-status")
+    check(pend.count() == 1 and "Big Box" in pend.inner_text() and "trying again in" in st, "the tapped card greys out and says it's waiting (%r)" % st)
+    check(page.evaluate("() => document.querySelector('#c-recon').classList.contains('c-saving')") and
+          page.evaluate("() => getComputedStyle(document.querySelector('#c-recon .c-pending')).filter").startswith("grayscale"), "greyed, the rest dimmed")
+    shot = page.locator("#c-recon .c-pending").screenshot(path="%s/pending-429.png" % SHOTS) if "SHOTS" in globals() else None
+    n_led = len(TABS["Ledger"])
+    for _ in range(30): page.wait_for_timeout(30); page.clock.run_for(1000)
+    check(log["r429"] == 2 and len(TABS["Ledger"]) == n_led + 1, "after waiting it out, the answer saved by itself, once (%d refused, %d rows)" % (log["r429"], len(TABS["Ledger"]) - n_led))
+    check(page.locator("#c-recon .c-pending").count() == 0 and not page.evaluate("() => document.querySelector('#c-recon').classList.contains('c-saving')"), "grey gone after the save")
+    check("Not saved" not in txt(page, "#c-recon") and not page._errs, "no error shown (%s)" % page._errs)
+    state["q429"] = 99; log["r429"] = 0; n_led = len(TABS["Ledger"])
+    nc = page.locator("#c-recon .c-card:not(.q-card)", has=page.locator(".c-tag", has_text="Entered, not on a statement")).first
+    tap(nc.locator("button", has_text="Delete it"), page, 100)
+    page.locator("#c-recon .c-card:not(.q-card)", has=page.locator(".c-tag", has_text="Entered, not on a statement")).first.locator("button.p-danger", has_text="Delete it").click()
+    for _ in range(80): page.wait_for_timeout(20); page.clock.run_for(1000)
+    t = txt(page, "#c-recon")
+    check("Not saved" in t and "60 reads a minute" in t and len(TABS["Ledger"]) == n_led and page.locator("#c-recon .c-pending").count() == 0, "still full after a minute: says so plainly, nothing written, card usable again (%r)" % t[:200])
+    state["q429"] = 0
+    page.context.close()
 
     check(not log["formula"], "no write ever touched E or G to J (%s)" % log["formula"])
     check(not log["updates"] and not log["appends"], "Reconcile writes only through the one-request batchUpdate (%s %s)" % (log["updates"], log["appends"]))
