@@ -189,6 +189,13 @@ var byRow = {}; L.rows.forEach(function (r) { byRow[r._row] = P.ledgerItem(L, r)
 eq(L.groups.map(function (g) { return g.name; }), ["Income", "Reoccurring", "Habits", "Surprises", "Tithe", "Transfer", "Savings"], "Groups sorted by C Order (a text \"2\" counts)");
 eq(P.filterGroups(L), ["Income", "Reoccurring", "Habits", "Surprises", "Tithe", "Other"], "filter chips: the main groups (Tithe its own since Dec 10) then Other, in Groups order");
 eq([P.groupColor(L, "Habits"), P.groupColor(L, "Tithe"), P.groupColor(L, "Other"), P.groupColor(L, "Nope")], ["#EE7711", "#6644DD", "#888888", ""], "chip colors from Groups B; Tithe its own, Other takes Transfer's (Dec 10)");
+// Dec 27: the live Groups order puts Attention needed (5) before Transfer (7); Other still takes Transfer's grey, and with no
+// Transfer group its first member's
+(function () {
+  var G = { groups: [{ name: "Income", color: "#229944" }, { name: "Attention needed", color: "#0C8599" }, { name: "Tithe", color: "#6644DD" }, { name: "Transfer", color: "#888888" }] };
+  eq([P.groupColor(G, "Other"), P.groupColor({ groups: [{ name: "Attention needed", color: "#0C8599" }] }, "Other")], ["#888888", "#0C8599"], "Other = Transfer's color even when Attention needed comes first; else its first member's");
+  eq(P.filterGroups(G), ["Income", "Tithe", "Reoccurring", "Habits", "Surprises", "Other"], "Attention needed is under Other, and Other comes last");
+})();
 eq([P.pickerColor(L, "Other"), P.pickerColor(L, "Habits"), P.pickerColor({ groups: [] }, "Habits", L.groups)], ["#888888", "#EE7711", "#EE7711"], "picker colors: Other = Transfer, groups from another read when the model has none");
 eq(L.accounts.map(function (a) { return a.color; }), ["#AA2233", "#113377", "", "#66BBEE", "#335533"], "card colors from Accounts E; a non-hex value is ignored");
 eq(["WF Chk", "Free", "Nowhere Card"].map(function (a) { return P.shortOf(L, a); }), ["WF", "Free", "Nowh"], "short names from Accounts F, else the first 4 letters");

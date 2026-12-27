@@ -275,16 +275,22 @@
   var MAIN_GROUPS = ["Income", "Reoccurring", "Habits", "Surprises", "Tithe"];
   function normGroup(g) { g = clean(g); return OLD_GROUP[g] || g; }
   function filterGroupOf(g) { g = normGroup(g); return MAIN_GROUPS.indexOf(g) >= 0 ? g : "Other"; }
-  // the filter chips in Groups C order: the main groups, then Other where its first member sits (Transfer)
+  // the filter chips: the main groups in Groups C order, then Other last (Dec 27: Attention needed, under Other, sits at
+  // C 5, which would otherwise put Other before Tithe)
   function filterGroups(m) {
     var out = [];
-    (m.groups || []).forEach(function (g) { var f = filterGroupOf(g.name); if (out.indexOf(f) < 0) out.push(f); });
-    MAIN_GROUPS.concat(["Other"]).forEach(function (f) { if (out.indexOf(f) < 0) out.push(f); });
+    (m.groups || []).forEach(function (g) { var f = filterGroupOf(g.name); if (f !== "Other" && out.indexOf(f) < 0) out.push(f); });
+    MAIN_GROUPS.forEach(function (f) { if (out.indexOf(f) < 0) out.push(f); });
+    out.push("Other");
     return out;
   }
-  // a chip's color: the group's own (Groups B); Other takes its first member's (Transfer since Dec 10)
+  // a chip's color: the group's own (Groups B); Other takes Transfer's (Dec 10, Jensen), or its first member's when the
+  // sheet has no Transfer group. (Attention needed, Dec 20, sits before Transfer in Groups C, so "first member" alone
+  // would turn Other teal.)
   function groupColor(m, g) {
-    var hit = (m.groups || []).filter(function (x) { return normGroup(x.name) === g || (g === "Other" && filterGroupOf(x.name) === "Other"); })[0];
+    var gs = m.groups || [];
+    var hit = gs.filter(function (x) { return normGroup(x.name) === g || (g === "Other" && normGroup(x.name) === "Transfer"); })[0]
+      || (g === "Other" ? gs.filter(function (x) { return filterGroupOf(x.name) === "Other"; })[0] : null);
     return hit ? hit.color : "";
   }
   // Dec 10: a group button's color in the two-step category picker (Scribe, the inbox cards): the group's own color
