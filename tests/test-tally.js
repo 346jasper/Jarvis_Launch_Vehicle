@@ -47,8 +47,10 @@ eq(m.refreshSec, 40, "Settings B24 read as the refresh seconds");
 
 /* ---------- budgets ---------- */
 eq(B.howOf(m.cmap["auto"]), "average", "Auto is averaged"); eq(B.howOf(m.cmap["unassigned"]), "none", "Unassigned has no budget");
-eq(B.howOf(m.cmap["tithe"]), "tithe", "Tithe worked out"); eq(B.howOf(m.cmap["rent"]), "typed", "Rent typed"); eq(B.howOf(m.cmap["laundry"]), "typed", "Laundry (Reoccurring) typed");
-eq(B.howOf(m.cmap["wet design"]), "typed", "checks typed"); eq(B.howOf(m.cmap["passive"]), "none", "Passive none"); eq(B.howOf(m.cmap["surprise income"]), "none", "Surprise income none");
+eq(B.howOf(m.cmap["tithe"]), "tithe", "Tithe worked out"); eq(B.howOf(m.cmap["rent"], "2026-12"), "typed", "Rent typed through December 2026"); eq(B.howOf(m.cmap["laundry"], "2026-12"), "typed", "Laundry (Reoccurring) typed through December");
+eq(B.howOf(m.cmap["rent"], "2027-01"), "average", "Rent averaged from January 2027"); eq(B.howOf(m.cmap["wet design"], "2027-01"), "average", "checks averaged from January 2027");
+eq(B.howOf(m.cmap["groceries"], "2027-01"), "typed", "Habits stay typed"); eq(B.howOf(m.cmap["passive"], "2027-01"), "none", "Passive still has none");
+eq(B.howOf(m.cmap["wet design"], "2026-12"), "typed", "checks typed through December"); eq(B.howOf(m.cmap["passive"]), "none", "Passive none"); eq(B.howOf(m.cmap["surprise income"]), "none", "Surprise income none");
 eq(B.howOf(m.cmap["transfer"]), "none", "Transfer none");
 var BUD = [["Month", "x"].slice(0, 0)].slice(1);   // Budgets A2:D as read
 BUD = [[S("2026-10-01"), "Groceries", 650, "first"], [S("2026-12-01"), "groceries", 700, "later"], [S("2026-12-01"), "Groceries", 720, "same month, lower row wins"],
@@ -216,6 +218,49 @@ eq(T.months("2026-12-05", m), ["2026-07", "2026-08", "2026-09", "2026-10", "2026
 eq(T.months("2026-12-05", P.buildModel({ categories: CATS, ledger: [] })), ["2026-10", "2026-11", "2026-12"], "an empty Ledger: the last 3"); eq(T.months("2027-01-31"), ["2026-11", "2026-12", "2027-01"], "across the year");
 eq([T.readMode("full"), T.readMode("beside"), T.readMode("nope"), T.readMode(null)], ["full", "beside", "off", "off"], "switch values");
 eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [45000, 30000, 60000, 45000], "refresh 30 to 60 s");
+
+/* ---------- January 2027's rules (Jensen, Dec 27): Reoccurring over 12 months, checks over 3, and the Habits plan ---------- */
+(function () {
+  var MON = [[S("2026-08-01")], [S("2026-09-01")], [S("2026-10-01")]];
+  var led = LEDGER0.concat([L("2026-12-20", "Washer", 21, "Chs Chk"), L("2027-01-02", "Landlord", 9000, "WF Chk"), L("2027-01-03", "Payroll A", 9000, "WF Chk")]);
+  var mj = P.buildModel({ settings: SET, vendors: VENDORS, categories: CATS0, accounts: [["WF Chk", "J", "", "", "#C8102E", "WF"]], ledger: led, groups: GROUPS });
+  var vals = [[S("2026-12-01"), "Rent", 1400, "typed for December"], [S("2027-01-01"), "Rent", 1300, "ignored"], [S("2026-12-01"), "Groceries", 700, ""]], r = B.readRows(vals, mj);
+  eq(r.rows.length, 2, "a January Rent row is ignored, December's is kept"); ok(/worked out from January 2027 on/.test(r.problems[0]), "and the sheet check says why");
+  var dec = B.monthBudgets(mj, r.rows, "2026-12", 0.1, "2026-08"), jan = B.monthBudgets(mj, r.rows, "2027-01", 0.1, "2026-08");
+  eq(dec.cat.rent.cents, 140000, "December keeps the typed Rent"); eq(dec.jobs, 800000, "December keeps the typed check budgets");
+  eq(jan.cat.rent.cents, Math.round(600000 / 5), "Rent = Aug to Dec over 5 months (December had none here)"); eq([jan.cat.rent.how, jan.cat.rent.months, jan.cat.rent.from, jan.cat.rent.to], ["average", 5, "2026-08", "2026-12"], "how and which months");
+  eq(jan.cat.laundry.cents, Math.round((400 + 2100) / 5), "Laundry = (4 + 21) / 5");
+  eq(jan.cat["wet design"].cents, Math.round((260000 + 0 + 200000) / 3), "WET Design = Oct to Dec over 3 months"); eq(jan.cat["wet design"].months, 3, "3 months for checks");
+  eq(jan.cat["haley's job"].cents, 0, "Haley's Job: none in Oct to Dec"); eq(jan.cat.auto.months, 5, "Surprises still up to 12");
+  eq(jan.cat.groceries.cents, 70000, "Habits carry December's typed budget on");
+  eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat.rent.months, 12, "never more than 12 months"); eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat["wet design"].from, "2027-09", "checks: the last 3 only");
+  var mar = B.monthBudgets(mj, r.rows, "2027-03", 0.1, "2026-08", null, "2027-01");
+  eq([mar.cat.rent.cents, mar.cat.rent.to], [jan.cat.rent.cents, "2026-12"], "planning March in January: finished months only");
+  ok(!B.editable(mj, "Rent", "2027-01", "2027-01-05") && B.editable(mj, "Groceries", "2027-01", "2027-01-05"), "in January Rent can't be typed, Groceries can");
+  ok(/can't be changed/.test(B.changeOps(mj, vals, "Rent", "2027-01", 100, "", "Jensen", "2027-01-05").why), "changeOps refuses it too");
+  eq(B.changeOps(mj, vals, "Groceries", "2027-01", 100, "", "Jensen", "2027-01-05", "the Habits tab").ops[3].v, "Changed on the Habits tab by Jensen, 2027-01-05.", "the note names the page that asked");
+
+  var reads = { goal: [[0.5]], rate: [[0.1]], monthly: MON, budgets: vals }, h = B.habitsPlan(mj, reads, "2027-01", "2027-01-05");
+  var reo = jan.cat.rent.cents + jan.cat.laundry.cents, sur = jan.cat.auto.cents + jan.cat.medical.cents;   // Subscriptions averages 0
+  eq([h.income, h.aim], [jan.jobs, Math.round(jan.jobs / 2)], "income = the checks before tithe; aim = half");
+  eq([h.reoccurring, h.surprises], [reo, sur], "Reoccurring and Surprises = their budgets"); eq(h.allowed, h.aim - reo - sur, "allowed = goal x income - Reoccurring - Surprises");
+  ok(h.allowed < 0 && h.meets === false, "below zero when the bills alone pass the goal, not hidden"); eq(h.habits, 70000 + 20000, "Habits budgets = Groceries 700 + Restaurants 200"); eq(h.left, h.allowed - h.habits, "left = allowed - Habits");
+  eq([h.months, h.incomeMonths], [5, 3], "months behind each average"); eq(h.cats.map(function (c) { return c.name; }), ["Groceries", "Restaurants"], "the Habits categories");
+  var rich = B.habitsPlan(mj, { goal: 1, rate: 0.1, monthly: MON, budgets: [[S("2026-12-01"), "Groceries", 1, ""], [S("2026-12-01"), "Restaurants", 1, ""]] }, "2027-01", "2027-01-05");
+  eq(rich.meets, rich.left >= 0, "meets follows left"); ok(Math.abs(rich.share - (reo + sur + 200) / jan.jobs) < 1e-9, "share of income");
+  var none = B.habitsPlan(mj, { goal: "", rate: 0.1, monthly: MON, budgets: vals }, "2027-01", "2027-01-05"); eq([none.allowed, none.meets], [null, null], "no goal: no allowance, never a guess");
+  eq([B.readGoal([[0.5]]), B.readGoal(50), B.readGoal(0), B.readGoal("50%")], [0.5, null, null, null], "the goal must be a share between 0 and 1");
+
+  // moving Subscriptions from Reoccurring to Habits shifts both totals, never their sum; Productivity is one more Habits column
+  var led2 = led.concat([L("2026-10-05", "Streamer", 19, "REI")]);
+  var cats2 = CATS0.map(function (c) { return c[0] === "Subscriptions" ? ["Subscriptions", "Habits", "Expense", 50] : c; }).concat([["Productivity", "Habits", "Expense", "-"]]);
+  var mk = function (cats) { return P.buildModel({ settings: SET, vendors: VENDORS, categories: cats, accounts: [["REI", "J", "", "", "#3B5B3A", "REI"]], ledger: led2, groups: GROUPS }); };
+  var gt = function (mm) { var o = {}; T.month(mm, "2026-10", {}).groups.forEach(function (g) { o[g.group] = g.total; }); return o; }, a = gt(mk(CATS0)), b = gt(mk(cats2));
+  eq([a.Reoccurring - b.Reoccurring, b.Habits - a.Habits], [1900, 1900], "October: Subscriptions' $19 leaves Reoccurring and joins Habits");
+  var h2 = B.habitsPlan(mk(cats2), reads, "2027-01", "2027-01-05");
+  eq(h2.cats.map(function (c) { return [c.name, c.cents]; }), [["Subscriptions", 5000], ["Groceries", 70000], ["Restaurants", 20000], ["Productivity", null]], "Subscriptions is a typed Habits budget; Productivity has none until it's set");
+  ok(!B.changeOps(mk(cats2), vals, "Productivity", "2027-01", 5000, "", "Haley", "2027-01-05").why, "Productivity's first budget can be typed");
+})();
 
 console.log((fail ? "FAILED " : "ok ") + pass + " passed, " + fail + " failed (test-tally)");
 if (fail) process.exit(1);

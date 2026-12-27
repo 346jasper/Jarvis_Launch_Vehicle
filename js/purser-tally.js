@@ -114,7 +114,7 @@
           return (fa - fb) || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0) || (a.row - b.row);
         });
         var total = list.reduce(function (t, e) { return t + e.cents; }, 0);
-        var bb = bud ? bud.cat[lc(c.name)] : null, how = bb ? bb.how : B.howOf(c);
+        var bb = bud ? bud.cat[lc(c.name)] : null, how = bb ? bb.how : B.howOf(c, ym);
         var budget = bb ? bb.cents : (c.budget > 0 ? c.budget : null);
         if (budget != null && isTithe(c)) budget = -budget;   // shown as income: minus
         var left = budget != null ? budget - total : null;

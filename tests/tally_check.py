@@ -88,7 +88,7 @@ def led(): return computed("Ledger")[1:]
 def S(ym, t): return round(sum(r[2] for r in led() if isinstance(r[0], int) and kd(r[0])[:7] == ym and isinstance(r[2], (int, float)) and t(r)), 2)
 def monthly():
     out = [["Month"] + ["c%d" % i for i in range(21)]]
-    for ym in ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]:
+    for ym in ["2026-08", "2026-09", "2026-10", "2026-11", "2026-12", "2027-01"]:
         g = lambda r, *n: str(r[6]).lower() in [x.lower() for x in n]
         row = [ks(ym + "-01")] + [0] * 21
         row[1] = S(ym, lambda r: r[8] == "Income"); row[2] = S(ym, lambda r: r[8] == "Expense"); row[3] = round(row[1] - row[2], 2); row[4] = S(ym, lambda r: r[8] == "Savings")
@@ -176,7 +176,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
-    def new_page(width=1225, height=589, theme=None, mode=None, ctx=None, scribe=True):
+    def new_page(width=1225, height=589, theme=None, mode=None, ctx=None, scribe=True, now=NOW):
         ctx = ctx or b.new_context(timezone_id="America/Los_Angeles", viewport={"width": width, "height": height}, device_scale_factor=1.5, color_scheme="dark" if theme == "dark" else "light")
         ctx.route("**/*", handle)
         init = "try { localStorage.setItem('lv-google', JSON.stringify({ t: 'tok', exp: 4102444800000, email: '%s' })); } catch (e) {}" % MAIL_J
@@ -184,7 +184,7 @@ with sync_playwright() as p:
         ctx.add_init_script(init)
         page = ctx.new_page(); page._errs = []
         page.on("pageerror", lambda e: page._errs.append(str(e)))
-        page.clock.install(time=NOW); page.goto(URL)
+        page.clock.install(time=now); page.goto(URL)
         for _ in range(12): page.wait_for_timeout(50); page.clock.run_for(150)
         if scribe: page.locator(".p-tabs button[data-tab=scribe]").click(); wait(page, 200)   # Dec 27: the page opens on the Cover
         return page
@@ -368,6 +368,39 @@ with sync_playwright() as p:
     miss = new_page(mode="full")
     check("Budgets tab couldn't be read" in txt(miss, ".t-check") and col(miss, "Groceries")["budget"] == "600.00", "no Budgets tab: Categories budgets, with a Sheet check line")
     TABS["Budgets"] = saved
+
+    # ---- January 2027: Reoccurring and the checks are worked out, and every column we have fits (Jensen, Dec 27) ----
+    keep = copy.deepcopy(TABS)
+    row = {r[0]: r for r in TABS["Categories"][1:]}
+    more = lambda g, names: [[n, g, "Expense", 100, ""] for n in names]
+    TABS["Categories"] = [TABS["Categories"][0]] + [row[n] for n in ["WET Design", "Haley's Job", "Passive", "Tithe", "Rent", "Utilities"]] + \
+        more("Reoccurring", ["Insurance"]) + more("Habits", ["Subscriptions"]) + more("Reoccurring", ["Fitness", "Spectrum"]) + \
+        more("Habits", ["J's Food Out", "H's Food Out"]) + [row["Restaurants"]] + more("Habits", ["Coffee", "Amazon", "Other Stores"]) + [row["Groceries"], row["Laundry"]] + \
+        more("Habits", ["Transit", "Gifts", "Entertainment", "Beauty", "Cash Out"]) + [row["Auto"], row["Medical"]] + more("Surprises", ["Travel", "Misc"]) + \
+        [row["Transfer"], row["To Webull"], ["Unassigned", "Attention needed", "Expense", 0, ""], row["Surprise income"], ["Work expense", "Attention needed", "Expense", "-", ""], ["Productivity", "Habits", "Expense", "-", ""]]
+    TABS["Groups"].insert(5, ["Attention needed", "#229988", 4.5, ""])
+    TABS["Budgets"].append([ks("2026-12-01"), "Rent", 1400, "December only"])
+    TABS["Vendors"].append(["Bistro", "J's Food Out", ""])
+    TABS["Ledger"] += [L("2026-12-15", "Garage", 1234.56, "REI"), L("2027-01-02", "Landlord", 1500, "WF Chk", "Jensen"), L("2027-01-03", "Bistro", 1234.56, "REI", "Haley"), L("2027-01-04", "Payroll", 3456.78, "WF Chk", "Jensen")]
+    JAN = datetime(2027, 1, 6, 9, 0, tzinfo=LA)
+    j = new_page(mode="full", now=JAN)
+    c = col(j, "Rent"); check(c["budget"] == "1,500.00" and "t-calc" in c["budgetCls"], "January: Rent's budget is its average, not December's typed 1,400 (%s)" % c["budget"])
+    c = col(j, "WET Design"); check(c["budget"] == "2,166.67" and "t-calc" in c["budgetCls"], "January: WET Design = (2,600 + 2,600 + 1,300) / 3 (%s)" % c["budget"])
+    c = col(j, "Restaurants"); check(c["budget"] == "250.00" and "t-ed" in c["budgetCls"], "January: Habits budgets are still typed (%s)" % c["budget"])
+    c = col(j, "Productivity"); check(c["budget"] == "–" and "t-ed" in c["budgetCls"], "Productivity has no budget yet and can be given one")
+    sc = ev(j, "() => { var s = document.querySelector('.t-scroll'); return [s.scrollWidth, s.clientWidth, document.querySelectorAll('.t-cn:not(.t-lab)').length, getComputedStyle(document.querySelector('.t-grid')).fontSize]; }")
+    check(sc[0] <= sc[1] and sc[2] == 31, "Full at 1225 px: all 31 columns, no sideways scroll (%s)" % sc)
+    j.locator(".t-bud[data-cat='Rent']").click(); wait(j, 200)
+    check("The average of Aug 2026 to Dec 2026 (5 finished months)" in pop(j), "tapping it says which months (%r)" % pop(j)[:120])
+    j.screenshot(path=SHOTS + "/tally-january.png")
+    check(j.locator(".t-check").count() == 0 or "Rent" not in txt(j, ".t-check"), "December's typed Rent row is not called a problem")
+    d = new_page(mode="full", now=datetime(2026, 12, 30, 9, 0, tzinfo=LA))
+    c = col(d, "Rent"); check(c["budget"] == "1,400.00" and "t-ed" in c["budgetCls"], "December keeps its typed Rent budget (%s)" % c["budget"])
+    cov = new_page(390, 844, scribe=False, now=JAN)
+    ring = ev(cov, "() => [...document.querySelectorAll('.g-ring')].map(r => [r.querySelector('.g-rlab').textContent, r.querySelector('.g-ramt').textContent])")
+    check(ring[0] == ["Income", "$3,457 of $2,633"] and ring[1] == ["Reoccurring", "$1,500 of $1,500"], "January's rings use the same budgets: Income = both checks' averages, 2,166.67 + 466.67 (%s)" % ring)
+    check(j._errs == [] and d._errs == [] and cov._errs == [], "January: no page errors")
+    TABS.clear(); TABS.update(keep)
     b.close()
 
 fails = [w for ok, w in results if not ok]

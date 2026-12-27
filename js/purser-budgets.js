@@ -7,8 +7,13 @@
      - Worked out, never stored: the Surprises categories except Unassigned (Auto, Medical, Travel, Misc) = their
        average over the finished months before that month, up to 12, from the first Monthly month on (August 2026; that
        first month uses D); the Tithe budget = Settings B37 x that month's checks received (WET Design + Haley's Job).
+     - From January 2027 on (RULES_FROM; Jensen, Dec 27) every Reoccurring category is an average too, by the same rule
+       and window as Surprises (up to 12 finished months), and so are the two checks, over up to 3 (paychecks are steady, and a
+       long average would lag behind a raise). Earlier months keep their typed budgets. Habits stay typed.
      - Unassigned, Passive and Surprise income have no budget; Income's budget = the two checks' budgets minus Tithe's.
-   Only the current month's budgets can be changed, and only the typed ones (Jensen, Dec 9). Amounts in cents. */
+   Only the current month's budgets can be changed, and only the typed ones (Jensen, Dec 9). Amounts in cents.
+   habitsPlan: the most Habits allowed = goal % (Settings B40) x the checks' budget (before tithe) - Reoccurring - Surprises,
+   against the Habits budgets; for the Chartroom's Habits tab, which can call it with what READS lists. */
 (function (root) {
   "use strict";
   var P = root.PurserPlan || (typeof require !== "undefined" ? require("./purser-plan.js") : null);
@@ -16,7 +21,9 @@
   var JOBS = ["WET Design", "Haley's Job"];   // as PurserRings.JOBS (Monthly L)
   var UNASSIGNED = "Unassigned";
   var ATTENTION = "Attention needed";   // Groups name (Dec 20): Unassigned and Work expense, kept out of Surprises
-  var WINDOW = 12;                             // months in the Surprises average (as the Crow's Nest's overhead)
+  var WINDOW = 12;                             // months in the Surprises average, and since January 2027 in each Reoccurring one
+  var JOB_WINDOW = 3;                          // months in the checks' averages (Jensen, Dec 27)
+  var RULES_FROM = "2027-01";                  // the first month whose Reoccurring and check budgets are averages (Jensen, Dec 27)
   var TAB = "Budgets";
 
   function lc(s) { return String(s == null ? "" : s).toLowerCase(); }
@@ -24,14 +31,17 @@
   function addMonths(ym, n) { var y = +ym.slice(0, 4), m = +ym.slice(5, 7) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return y + "-" + pad(m + 1); }
   function isJob(name) { return JOBS.map(lc).indexOf(lc(name)) >= 0; }
 
-  // what kind of budget a category has: "average" (Surprises but Unassigned), "tithe", "typed" (jobs and every other Expense), or "none"
-  function howOf(c) {
+  // what kind of budget a category has in a month (ym; left out = the rule from January 2027 on): "average" (Surprises, and from
+  // RULES_FROM Reoccurring and the two checks), "tithe", "typed" (Habits, and the others before RULES_FROM), or "none"
+  function howOf(c, ym) {
     if (!c) return "none";
     var g = P.normGroup(c.group);
     if (lc(c.name) === lc(UNASSIGNED)) return "none";
     if (g === ATTENTION) return "none";   // Unassigned and Work expense: not spending to plan for (Jensen, Dec 20)
     if (g === "Tithe") return "tithe";
     if (c.kind === "Expense" && g === "Surprises") return "average";
+    var ruled = !ym || ym >= RULES_FROM;
+    if (ruled && ((c.kind === "Expense" && g === "Reoccurring") || (c.kind === "Income" && isJob(c.name)))) return "average";
     if (c.kind === "Expense") return "typed";
     if (c.kind === "Income" && isJob(c.name)) return "typed";
     return "none";
@@ -46,13 +56,13 @@
       var row = i + 2, ym = typeof r[0] === "number" ? P.serialToKey(r[0]).slice(0, 7) : (/^\d{4}-\d{2}/.test(P.clean(r[0])) ? P.clean(r[0]).slice(0, 7) : null);
       var c = m ? m.cmap[lc(P.clean(r[1]))] : null, cents = typeof r[2] === "number" ? Math.round(r[2] * 100) : null;
       if (!ym || cents == null || (m && !c)) { problems.push("Budgets row " + row + " can't be read (month, category and amount needed)."); return; }
-      if (m && howOf(c) !== "typed") { problems.push("Budgets row " + row + ": " + c.name + "'s budget is worked out, so the row is ignored."); return; }
+      if (m && howOf(c, ym) !== "typed") { problems.push("Budgets row " + row + ": " + c.name + "'s budget is worked out" + (howOf(c, "2026-12") === "typed" ? " from January 2027 on" : "") + ", so the row is ignored."); return; }
       out.push({ ym: ym, cat: c ? c.name : P.clean(r[1]), cents: cents, note: P.clean(r[3]), row: row });
     });
     return { rows: out, problems: problems };
   }
 
-  // per category per month: the Expense sums the averages need (same rules as Monthly's SUMIFS: category, Kind Expense)
+  // per category per month: the sums the averages need (same rules as Monthly's SUMIFS: by category)
   function monthSums(m) {
     var s = {};
     m.rows.forEach(function (r) {
@@ -67,19 +77,22 @@
   function jobsIn(sums, ym) { return JOBS.reduce(function (t, j) { return t + (sums[lc(j) + "|" + ym] || 0); }, 0); }
 
   // every budget for one month. rows = readRows(...).rows; rate = Settings B37 (0.1) or null; firstYm = first Monthly month ("2026-08")
+  // nowYm (optional, "yyyy-mm") = the month in progress: an average never counts it or a later one, so a budget for a month
+  // further ahead uses finished months only.
   // → { ym, cat: {lcName: {cents|null, how, since, months}}, jobs, tithe, income }
-  function monthBudgets(m, rows, ym, rate, firstYm, sums) {
+  function monthBudgets(m, rows, ym, rate, firstYm, sums, nowYm) {
     sums = sums || monthSums(m);
     var out = { ym: ym, cat: {} };
     m.cats.forEach(function (c) {
-      var how = howOf(c), b = { cents: null, how: how };
+      var how = howOf(c, ym), b = { cents: null, how: how };
       if (how === "typed") {
         var hit = null;
         (rows || []).forEach(function (x) { if (lc(x.cat) === lc(c.name) && x.ym <= ym && (!hit || x.ym > hit.ym || (x.ym === hit.ym && x.row > hit.row))) hit = x; });
         if (hit) { b.cents = hit.cents; b.since = hit.ym; b.note = hit.note; b.row = hit.row; } else { b.cents = startBudget(c); b.how = "start"; }
       } else if (how === "average") {
         var months = [];
-        for (var k = 1; k <= WINDOW; k++) { var y = addMonths(ym, -k); if (firstYm && y < firstYm) break; months.push(y); }
+        var end = nowYm && nowYm < ym ? nowYm : ym, span = isJob(c.name) ? JOB_WINDOW : WINDOW;
+        for (var k = 1; k <= span; k++) { var y = addMonths(end, -k); if (firstYm && y < firstYm) break; months.push(y); }
         if (months.length) {
           var tot = months.reduce(function (t, y) { return t + (sums[lc(c.name) + "|" + y] || 0); }, 0);
           b.cents = Math.round(tot / months.length); b.months = months.length; b.from = months[months.length - 1]; b.to = months[0];
@@ -101,11 +114,49 @@
     return b ? b.cents : null;
   }
   // can this category's budget be changed for this month? (current month, typed budgets only)
-  function editable(m, cat, ym, todayK) { return ym === todayK.slice(0, 7) && howOf(m.cmap[lc(cat)]) === "typed"; }
+  function editable(m, cat, ym, todayK) { return ym === todayK.slice(0, 7) && howOf(m.cmap[lc(cat)], ym) === "typed"; }
+
+  /* ---------- the Habits plan (Dec 27, for the Chartroom's Habits tab) ---------- */
+  // what a page reads for it, next to what PurserPlan.buildModel needs
+  var READS = { goal: "Settings!B40", rate: "Settings!B37", monthly: "Monthly!A2:V", budgets: "Budgets!A2:D" };
+  // the first month on the Monthly tab ("yyyy-mm"), or null
+  function firstMonth(monthly) {
+    var f = null;
+    (monthly || []).forEach(function (r) { if (r && typeof r[0] === "number") { var y = P.serialToKey(r[0]).slice(0, 7); if (!f || y < f) f = y; } });
+    return f;
+  }
+  // Settings B40 as read (a cell's values, or the number itself) → 0.5, or null when it isn't a share between 0 and 1
+  function readGoal(v) { while (Array.isArray(v)) v = v[0]; return typeof v === "number" && v > 0 && v <= 1 ? v : null; }
+  // m = PurserPlan.buildModel(...); reads = {goal, rate, monthly, budgets} as read from READS; ym = the month planned; todayK = "yyyy-mm-dd".
+  // → { ym, goal, income (the checks' budget, before tithe), aim = goal x income, reoccurring, surprises,
+  //     allowed = aim - reoccurring - surprises (below 0 when they already pass the aim), habits = the Habits budgets' sum,
+  //     left = allowed - habits, meets, share = (reoccurring + surprises + habits) / income,
+  //     months / incomeMonths = finished months behind the spending and the check averages (0 = typed budgets), cats: [{name, cents|null, how, since}], problems }
+  // allowed, left and meets are null without a goal or a check budget. Amounts in cents; a budget at or below 0 counts as 0, as in the rings.
+  function habitsPlan(m, reads, ym, todayK) {
+    var read = readRows(reads.budgets, m), rate = reads.rate; while (Array.isArray(rate)) rate = rate[0];
+    var goal = readGoal(reads.goal), bud = monthBudgets(m, read.rows, ym, typeof rate === "number" ? rate : null, firstMonth(reads.monthly), null, todayK ? todayK.slice(0, 7) : null);
+    var inGroup = function (g) { return m.cats.filter(function (c) { return c.kind === "Expense" && P.normGroup(c.group) === g; }); };
+    var sum = function (g) { return inGroup(g).reduce(function (t, c) { var x = bud.cat[lc(c.name)].cents; return t + (x > 0 ? x : 0); }, 0); };
+    var out = { ym: ym, goal: goal, income: bud.jobs, aim: null, reoccurring: sum("Reoccurring"), surprises: sum("Surprises"), allowed: null,
+      habits: sum("Habits"), left: null, meets: null, share: null, months: 0, incomeMonths: 0, problems: read.problems,
+      cats: inGroup("Habits").map(function (c) { var b = bud.cat[lc(c.name)]; return { name: c.name, cents: b.cents, how: b.how, since: b.since || null }; }) };
+    JOBS.forEach(function (j) { var b = bud.cat[lc(j)]; if (b && b.months > out.incomeMonths) out.incomeMonths = b.months; });
+    inGroup("Reoccurring").concat(inGroup("Surprises")).forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.months) out.months = b.months; });
+    if (out.income > 0) {
+      out.share = (out.reoccurring + out.surprises + out.habits) / out.income;
+      if (goal != null) {
+        out.aim = Math.round(goal * out.income); out.allowed = out.aim - out.reoccurring - out.surprises;
+        out.left = out.allowed - out.habits; out.meets = out.left >= 0;
+      }
+    }
+    return out;
+  }
 
   // the cells a change writes: the existing row for this month and category is updated in place, else a new row at the end.
   // values = Budgets A2:D as freshly read; returns {ops} for PurserReconcile.toRequests / verify, or {why}
-  function changeOps(m, values, cat, ym, cents, note, who, todayK) {
+  // where = the page that asks ("The Tally" unless said otherwise)
+  function changeOps(m, values, cat, ym, cents, note, who, todayK, where) {
     var c = m.cmap[lc(cat)];
     if (!c) return { why: cat + " isn't on Categories." };
     if (!editable(m, c.name, ym, todayK)) return { why: c.name + "'s budget can't be changed for that month (only the current month, and only typed budgets)." };
@@ -114,7 +165,7 @@
     (values || []).forEach(function (r, i) { if (r && r.some(function (v) { return v !== "" && v != null; })) last = i + 2; });
     read.rows.forEach(function (x) { if (x.ym === ym && lc(x.cat) === lc(c.name)) same = x; });
     var row = same ? same.row : last + 1;
-    var text = (P.clean(note) ? P.clean(note) + " · " : "") + "Changed on The Tally by " + who + ", " + todayK + ".";
+    var text = (P.clean(note) ? P.clean(note) + " · " : "") + "Changed on " + (where || "The Tally") + " by " + who + ", " + todayK + ".";
     return { row: row, update: !!same, ops: [
       { tab: TAB, row: row, col: 0, v: P.keyToSerial(ym + "-01"), fmt: "date" },
       { tab: TAB, row: row, col: 1, v: c.name },
@@ -123,8 +174,9 @@
     ] };
   }
 
-  var api = { JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, TAB: TAB, addMonths: addMonths, howOf: howOf, readRows: readRows,
-    monthSums: monthSums, monthBudgets: monthBudgets, budgetFor: budgetFor, editable: editable, changeOps: changeOps };
+  var api = { JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, JOB_WINDOW: JOB_WINDOW, RULES_FROM: RULES_FROM, TAB: TAB, READS: READS, addMonths: addMonths, howOf: howOf, readRows: readRows,
+    monthSums: monthSums, monthBudgets: monthBudgets, budgetFor: budgetFor, editable: editable, changeOps: changeOps,
+    firstMonth: firstMonth, readGoal: readGoal, habitsPlan: habitsPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   root.PurserBudgets = api;
 })(this);

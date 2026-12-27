@@ -73,9 +73,7 @@
   }
   // the first month on the Monthly tab ("yyyy-mm"), or null
   function firstMonthly() {
-    var f = null;
-    (extra ? extra.monthly : []).forEach(function (r) { if (r && typeof r[0] === "number") { var y = P.serialToKey(r[0]).slice(0, 7); if (!f || y < f) f = y; } });
-    return f;
+    return root.PurserBudgets.firstMonth(extra ? extra.monthly : []);
   }
   // differences between the rings and Monthly for a finished month: ["Habits: $1.00 here, $2.00 on Monthly", ...]
   function compare(mr, row) {
