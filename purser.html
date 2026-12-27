@@ -26,9 +26,9 @@
   </div>
 
   <main id="p-main" hidden>
-    <div class="p-tabs" role="tablist" aria-label="Purser views"><button type="button" role="tab" data-tab="scribe">Scribe<span class="p-tabn" id="p-tabn" hidden></span></button><button type="button" role="tab" data-tab="ledger">Ledger</button><button type="button" role="tab" data-tab="cover">Cover</button></div>
+    <div class="p-tabs" role="tablist" aria-label="Purser views"><button type="button" role="tab" data-tab="cover">Cover</button><button type="button" role="tab" data-tab="scribe">Scribe<span class="p-tabn" id="p-tabn" hidden></span></button><button type="button" role="tab" data-tab="ledger">Ledger</button></div>
 
-    <div class="p-pane" id="p-tab-scribe" role="tabpanel" aria-label="Scribe">
+    <div class="p-pane" id="p-tab-scribe" role="tabpanel" aria-label="Scribe" hidden>
     <div class="p-sub" id="p-sub" role="tablist" aria-label="Scribe"><button type="button" role="tab" data-sub="manual" aria-selected="true">Manual</button><button type="button" role="tab" data-sub="statement" aria-selected="false">Statement<span class="p-subn" id="p-subn"></span></button></div>
     <div id="p-manual">
     <section class="p-card" id="p-form" aria-label="Enter a purchase">
@@ -107,7 +107,7 @@
       <button type="button" class="l-more" id="l-more" hidden></button>
     </div>
 
-    <div class="p-pane" id="p-tab-cover" role="tabpanel" aria-label="Cover" hidden>
+    <div class="p-pane" id="p-tab-cover" role="tabpanel" aria-label="Cover">
       <div id="c-rings" class="c-recon"></div>
     </div>
   </main>

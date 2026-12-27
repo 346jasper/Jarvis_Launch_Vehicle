@@ -109,7 +109,7 @@ body { background: var(--p-bg); color: var(--p-ink); font-family: var(--p-font);
 .p-recent li.editing button { background: var(--p-surface-2); }
 .p-empty { color: var(--p-ink-2); font-size: 14px; padding: 6px 0; }
 
-/* ---------- Round 2 (Dec 2026): the Scribe / Ledger / Cover tabs and the Ledger list ---------- */
+/* ---------- Round 2 (Dec 2026): the Cover / Scribe / Ledger tabs and the Ledger list ---------- */
 .p-tabs { display: flex; gap: 6px; margin-bottom: var(--p-gap); }
 .p-tabs button { flex: 1; min-height: 44px; border-radius: 8px; border: 2px solid var(--p-line); background: var(--p-surface); color: var(--p-ink); font: 600 15px var(--p-font); }
 .p-tabs button[aria-selected="true"] { background: var(--p-pick); border-color: var(--p-pick); color: var(--p-pick-ink); }

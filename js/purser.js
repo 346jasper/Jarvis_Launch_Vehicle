@@ -1,4 +1,4 @@
-/* purser.js: The Purser page: the Scribe / Ledger / Cover tabs (Round 2, Dec 2026); Scribe is step 1 (quick entry). Signs in with the site's Google sign-in (google.js),
+/* purser.js: The Purser page: the Cover / Scribe / Ledger tabs (Round 2, Dec 2026; this order since Dec 27); Scribe is step 1 (quick entry). Signs in with the site's Google sign-in (google.js),
    reads Settings, Vendors, Categories, Accounts and the Ledger (sheetapi.js), and saves one entry at a time
    through its own save queue (same pattern as the Helm's writer: one save at a time, and a row is found again
    in a fresh read before it is changed or deleted). The rules are in purser-plan.js. */
@@ -323,8 +323,8 @@
   }
 
 
-  /* ---------- the tabs: Scribe (quick entry, opens first), Ledger, Cover ---------- */
-  var tab = "scribe";
+  /* ---------- the tabs: Cover (opens first: Jensen, Dec 27), Scribe (quick entry), Ledger ---------- */
+  var tab = "cover";
   function setTab(t) {
     tab = t;
     document.querySelectorAll(".p-tabs button").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-tab") === t ? "true" : "false"); });
@@ -540,7 +540,7 @@
   });
   $("l-q").addEventListener("input", function () { ledger.f.q = this.value; ledger.open = null; paintLedger(); });
   $("l-more").addEventListener("click", function () { ledger.f.level++; paintLedger(); });
-  setTab("scribe");
+  setTab("cover");
 
   /* ---------- wiring ---------- */
   $("p-amount").addEventListener("input", function () { f.amount = this.value; });
@@ -577,6 +577,9 @@
   // whatever is typed changes what Save would warn about, so an old warning is dropped
   ["p-amount", "p-vendor", "p-date", "p-note"].forEach(function (id) { $(id).addEventListener("input", function () { if (pendingWarn) hideWarns(); }); });
 
+  // set before the parts start: The Tally asks which tab is open
+  window.__purser = { model: function () { return model; }, form: function () { return f; }, ledger: function () { return ledger; }, tab: function () { return tab; } };   // for the tests and the browser console
+
   sheets.onWait(function (left) { waitLeft = left; paintBusy(); if (window.PurserCover && PurserCover.onWait) PurserCover.onWait(left); });
   if (window.PurserCover) PurserCover.init({ run: run, sheets: sheets, reload: load, person: function () { return person; }, busy: function () { return busy; } });
   if (window.PurserTallyView) PurserTallyView.init({ run: run, sheets: sheets, reload: load, person: function () { return person; }, busy: function () { return busy; } });
@@ -585,5 +588,4 @@
     if (Google.valid()) load();
     else { $("p-signin").hidden = false; $("p-signin").textContent = Google.email() ? "Reconnect to Google" : "Sign in with Google"; }
   });
-  window.__purser = { model: function () { return model; }, form: function () { return f; }, ledger: function () { return ledger; }, tab: function () { return tab; } };   // for the tests and the browser console
 })();

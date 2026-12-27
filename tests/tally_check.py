@@ -176,7 +176,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
     def wait(page, ms=500):
         for _ in range(max(1, ms // 100)): page.wait_for_timeout(40); page.clock.run_for(100)
-    def new_page(width=1225, height=589, theme=None, mode=None, ctx=None):
+    def new_page(width=1225, height=589, theme=None, mode=None, ctx=None, scribe=True):
         ctx = ctx or b.new_context(timezone_id="America/Los_Angeles", viewport={"width": width, "height": height}, device_scale_factor=1.5, color_scheme="dark" if theme == "dark" else "light")
         ctx.route("**/*", handle)
         init = "try { localStorage.setItem('lv-google', JSON.stringify({ t: 'tok', exp: 4102444800000, email: '%s' })); } catch (e) {}" % MAIL_J
@@ -186,6 +186,7 @@ with sync_playwright() as p:
         page.on("pageerror", lambda e: page._errs.append(str(e)))
         page.clock.install(time=NOW); page.goto(URL)
         for _ in range(12): page.wait_for_timeout(50); page.clock.run_for(150)
+        if scribe: page.locator(".p-tabs button[data-tab=scribe]").click(); wait(page, 200)   # Dec 27: the page opens on the Cover
         return page
     def ev(page, js, arg=None): return page.evaluate(js, arg)
     def txt(page, sel): return ev(page, "(s) => { var e = document.querySelector(s); return e ? e.innerText : ''; }", sel)
@@ -200,6 +201,12 @@ with sync_playwright() as p:
           for (var r = 6; start + r * per < rows.length; r++) { var c = rows[start + r * per + 1 + i]; if (c && c.textContent) out.nums.push([c.textContent, c.className]); }
           return out; }""", name)
     def pop(page): return txt(page, ".t-pop")
+
+    # ---- the page opens on the Cover: no Tally there, even when this device remembers Full (Dec 27) ----
+    page = new_page(mode="full", scribe=False)
+    check(page.locator("#c-rings").is_visible() and page.locator("#t-switch").is_hidden() and page.locator("#t-tally").is_hidden() and not ev(page, "() => document.body.className"), "opens on the Cover: no switch, no Tally, though Full is remembered")
+    page.locator(".p-tabs button[data-tab=scribe]").click(); wait(page, 200)
+    check(ev(page, "() => document.body.classList.contains('t-full')"), "tapping Scribe brings the remembered Full back")
 
     # ---- laptop, Off: the switch on Scribe, no Tally ----
     page = new_page()

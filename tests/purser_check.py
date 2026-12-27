@@ -2,7 +2,7 @@
 faked out and a stand-in sheet that takes writes like the Sheets API and works out the Ledger's formula
 columns (E, G to J) the way the real sheet does. Made-up vendors and amounts (this repo is public).
 
-Checks (Round 2 at the end): the Scribe / Ledger / Cover tabs and the Ledger list (order, colors, badges, refunds, filters,
+Checks (Round 2 at the end): the Cover / Scribe / Ledger tabs and the Ledger list (order, colors, badges, refunds, filters,
 Show all, details, edit and delete from the list, back to the same spot). Step 1 checks: sign-in and who it is; the account pre-picked; vendor suggestions and the pre-picked category;
 the saved row cell by cell (A to D, F, K, L, N only; never E, G to J or M); the month line after saving;
 Override; a new vendor (Always / Just this once); the double-entry and big-amount warnings; future dates;
@@ -165,7 +165,7 @@ def manual(): return [(i + 1, r) for i, r in enumerate(ledger()) if i > 0 and le
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    def new_page(width=390, theme=None, signed=True):
+    def new_page(width=390, theme=None, signed=True, scribe=True):
         ctx = b.new_context(timezone_id="America/Los_Angeles", viewport={"width": width, "height": 900}, device_scale_factor=2,
                             color_scheme="dark" if theme == "dark" else "light")
         ctx.route("**/*", handle)
@@ -176,6 +176,8 @@ with sync_playwright() as p:
         page.clock.install(time=NOW)
         page.goto(URL)
         for _ in range(8): page.wait_for_timeout(50); page.clock.run_for(150)
+        page._opened = page.evaluate("() => [...document.querySelectorAll('.p-tabs button[aria-selected=true]')].map(b => b.getAttribute('data-tab'))")
+        if scribe and page.locator("#p-main").is_visible(): page.locator(".p-tabs button[data-tab=scribe]").click(); page.clock.run_for(100)   # Dec 27: the page opens on the Cover
         return page
     def txt(page, sel):   # #c-recon also reads the bottom bar (Dec 24: save results moved there)
         t = page.evaluate("(s) => { var e = document.querySelector(s); return e && !e.closest('[hidden]') ? e.textContent : ''; }", sel)
@@ -442,8 +444,12 @@ with sync_playwright() as p:
     def tab_on(page): return page.evaluate("() => [...document.querySelectorAll('.p-tabs button')].filter(b => b.getAttribute('aria-selected') === 'true').map(b => b.childNodes[0].textContent)")   # the tab's own word (Dec 10: Scribe can carry the inbox count)
     def to_ledger(page): page.locator(".p-tabs button", has_text="Ledger").click(); wait(page, 100)
     def tap_row(page, row): page.click("#l-list .l-item[data-row='%d'] .l-row" % row); wait(page, 100)
-    page = new_page()
-    check(tab_on(page) == ["Scribe"] and visible(page, "#p-form") and not visible(page, "#l-list"), "the page opens on Scribe (quick entry first)")
+    page = new_page(scribe=False)
+    order = page.evaluate("() => [...document.querySelectorAll('.p-tabs button')].map(b => b.childNodes[0].textContent)")
+    check(order == ["Cover", "Scribe", "Ledger"], "tabs in the order Cover, Scribe, Ledger (%s)" % order)
+    check(tab_on(page) == ["Cover"] and page.locator("#c-rings .g-card").count() > 0 and visible(page, "#c-rings") and not visible(page, "#p-form") and not visible(page, "#l-list"), "the page opens on the Cover, already drawn (%s)" % tab_on(page))
+    page.locator(".p-tabs button[data-tab=scribe]").click(); wait(page, 100)
+    check(tab_on(page) == ["Scribe"] and visible(page, "#p-form") and not visible(page, "#c-rings") and not visible(page, "#l-list"), "Scribe is one tap away, on quick entry")
     page.fill("#p-amount", "7.25")   # typed on Scribe, must survive everything done on the Ledger tab
     to_ledger(page)
     check(tab_on(page) == ["Ledger"] and not visible(page, "#p-form") and visible(page, "#l-list"), "Ledger tab: the list shows, the Scribe form is hidden")

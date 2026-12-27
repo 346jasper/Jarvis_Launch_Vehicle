@@ -174,6 +174,7 @@ with sync_playwright() as p:
         page.on("pageerror", lambda e: page._errs.append(str(e)))
         page.clock.install(time=NOW); page.goto(URL)
         for _ in range(10): page.wait_for_timeout(50); page.clock.run_for(150)
+        page.locator(".p-tabs button[data-tab=scribe]").click(); wait(page, 100)   # Dec 27: the page opens on the Cover
         page.locator("#p-sub button[data-sub=statement]").click(); wait(page, 200)   # Dec 10: the inbox is on Scribe → Statement
         return page
     def wait(page, ms=500):

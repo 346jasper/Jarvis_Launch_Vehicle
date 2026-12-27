@@ -146,8 +146,7 @@ with sync_playwright() as p:
         page.on("pageerror", lambda e: page._errs.append(str(e)))
         page.clock.install(time=NOW); page.goto(URL)
         for _ in range(10): page.wait_for_timeout(50); page.clock.run_for(150)
-        page.locator(".p-tabs button", has_text="Cover").click(); wait(page, 200)
-        return page
+        return page   # Dec 27: the page opens on the Cover
     def txt(page, sel): return page.evaluate("(s) => { var e = document.querySelector(s); return e ? e.innerText : ''; }", sel)
     def rings(page): return page.evaluate("() => [...document.querySelectorAll('.g-ring')].map(r => [r.querySelector('.g-rlab').textContent, r.querySelector('.g-rpct').textContent, r.querySelector('.g-ramt').textContent, r.querySelectorAll('circle')[1] ? r.querySelectorAll('circle')[1].getAttribute('stroke') : ''])")
     def tap(loc, page, ms=300): loc.click(); wait(page, ms)
