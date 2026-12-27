@@ -449,7 +449,11 @@ with sync_playwright() as p:
     page.locator("#c-tray .c-tray-head").click(); page.wait_for_timeout(20)
     check(page.locator("#c-tray .c-tray-row").count() >= 2, "tapping the bar lists the line-up")
     page.locator("#c-tray").screenshot(path="%s/tray-list.png" % SHOTS)
+    # Dec 27 (Jensen): switching to Manual while saves are in line asks nothing; they go on in the background
+    page.locator("#p-sub button[data-sub=manual]").click(); page.wait_for_timeout(20)
+    check(page.locator("#p-manual").is_visible() and page.locator("#c-tray").is_hidden(), "Manual opens at once while saves are in line; the bar stays on Statement")
     for _ in range(20): page.wait_for_timeout(40); page.clock.run_for(500)
+    page.locator("#p-sub button[data-sub=statement]").click(); page.wait_for_timeout(150)
     bigs = [r for r in TABS["Ledger"] if r[1] == "Big Box"]
     check([r[2] for r in bigs] == [10, 20, 30], "all three saved, once each, in tap order (%s)" % [r[2] for r in bigs])
     check(fresh_cards().filter(has_text="Big Box").count() == 0, "none of them came back")
