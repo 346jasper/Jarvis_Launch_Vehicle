@@ -65,6 +65,8 @@ def base_tabs():
         "Budgets": [["Month", "Category", "Budget", "Notes"], [ks("2026-11-01"), "Restaurants", 250, "made up"]],
         "Monthly": None,
     }
+_base_tabs0 = base_tabs   # Dec 27: every sheet has the Surprises History tab (empty here), as the real one does
+def base_tabs(): t = _base_tabs0(); t.setdefault("Surprises History", [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]); return t
 TABS = base_tabs()
 SHEET_IDS = {"Settings": 1, "Vendors": 2, "Categories": 3, "Accounts": 4, "Groups": 5, "Ledger": 6, "Statements": 7, "Statement Inbox": 880013, "Budgets": 880014, "Monthly": 9}
 log = {"reads": [], "cells": [], "structural": [], "other": [], "appends": []}

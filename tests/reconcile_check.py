@@ -56,6 +56,8 @@ def base_tabs():
                             I("2026-12-06", "PAYMENT THANK YOU", "Card payment", -500), I("2026-12-06", "MYSTERY LLC 4471", "Mystery LLC", 77.77),
                             I("", "", "", -500, "Total in")]
     }
+_base_tabs0 = base_tabs   # Dec 27: every sheet has the Surprises History tab (empty here), as the real one does
+def base_tabs(): t = _base_tabs0(); t.setdefault("Surprises History", [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]); return t
 TABS = base_tabs()
 SHEET_IDS = {t: 100 + i for i, t in enumerate(TABS)}
 FORMULA = {"Ledger": {5, 7, 8, 9, 10}}   # 1-based: E, G, H, I, J

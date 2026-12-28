@@ -12,6 +12,11 @@
        long average would lag behind a raise). Earlier months keep their typed budgets. Habits stay typed.
      - Unassigned, Passive and Surprise income have no budget; Income's budget = the two checks' budgets minus Tithe's.
    Only the current month's budgets can be changed, and only the typed ones (Jensen, Dec 9). Amounts in cents.
+   Surprises History (Dec 27, Jensen): typed monthly totals for months before the Monthly tab starts (Dec 2025 to Mar 2026
+     so far). A month there counts in the Surprises averages like a Ledger month, inside the same 12-month window, so it
+     drops out as the window moves (all gone by April 2027); months with neither (Apr to Jul 2026) are skipped, not 0.
+     Budgets from December 2026 on use it (HISTORY_FROM); earlier months keep the budgets they had. Read it with
+     readHistory and set m.history before monthBudgets; a month the Monthly tab also has uses the Ledger.
    habitsPlan: the most Habits allowed = goal % (Settings B40) x the checks' budget (before tithe) - Reoccurring - Surprises,
    against the Habits budgets; for the Chartroom's Habits tab, which can call it with what READS lists. */
 (function (root) {
@@ -25,6 +30,8 @@
   var JOB_WINDOW = 3;                          // months in the checks' averages (Jensen, Dec 27)
   var RULES_FROM = "2027-01";                  // the first month whose Reoccurring and check budgets are averages (Jensen, Dec 27)
   var TAB = "Budgets";
+  var HISTORY_RANGE = "'Surprises History'!A1:F";
+  var HISTORY_FROM = "2026-12";   // the first month whose budgets use it (added Dec 27): earlier months keep the budgets they had   // A Month, B to E one column per Surprises category (header = its name), F Notes
 
   function lc(s) { return String(s == null ? "" : s).toLowerCase(); }
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -90,12 +97,19 @@
         (rows || []).forEach(function (x) { if (lc(x.cat) === lc(c.name) && x.ym <= ym && (!hit || x.ym > hit.ym || (x.ym === hit.ym && x.row > hit.row))) hit = x; });
         if (hit) { b.cents = hit.cents; b.since = hit.ym; b.note = hit.note; b.row = hit.row; } else { b.cents = startBudget(c); b.how = "start"; }
       } else if (how === "average") {
-        var months = [];
+        var months = [], hist = P.normGroup(c.group) === "Surprises" && m.history && ym >= HISTORY_FROM ? m.history.months : null, used = 0;
         var end = nowYm && nowYm < ym ? nowYm : ym, span = isJob(c.name) ? JOB_WINDOW : WINDOW;
-        for (var k = 1; k <= span; k++) { var y = addMonths(end, -k); if (firstYm && y < firstYm) break; months.push(y); }
+        for (var k = 1; k <= span; k++) {
+          var y = addMonths(end, -k);
+          if (firstYm && y < firstYm) { if (hist && hist[y]) { months.push(y); used++; } continue; }
+          months.push(y);
+        }
         if (months.length) {
-          var tot = months.reduce(function (t, y) { return t + (sums[lc(c.name) + "|" + y] || 0); }, 0);
+          var tot = months.reduce(function (t, y) {
+            return t + (firstYm && y < firstYm ? (hist[y][lc(c.name)] || 0) : (sums[lc(c.name) + "|" + y] || 0));
+          }, 0);
           b.cents = Math.round(tot / months.length); b.months = months.length; b.from = months[months.length - 1]; b.to = months[0];
+          if (used) b.history = used;
         } else { b.cents = startBudget(c); b.how = "start"; }
       } else if (how === "tithe") {
         if (typeof rate === "number" && isFinite(rate)) b.cents = Math.round(jobsIn(sums, ym) * rate);
@@ -116,9 +130,41 @@
   // can this category's budget be changed for this month? (current month, typed budgets only)
   function editable(m, cat, ym, todayK) { return ym === todayK.slice(0, 7) && howOf(m.cmap[lc(cat)], ym) === "typed"; }
 
+  /* ---------- Surprises History (Dec 27) ---------- */
+  // 'Surprises History'!A1:F as read (header row included) → { months: {"2025-12": {auto: cents, …}}, problems }.
+  // m (optional) checks each header names a Surprises category that is averaged. Blank cells are $0; a row needs a month.
+  function readHistory(values, m) {
+    var out = { months: {}, problems: [] };
+    if (!values || !values.length) return out;
+    var head = values[0] || [], cols = [];
+    for (var j = 1; j < 5; j++) {
+      var name = P.clean(head[j]); if (!name) continue;
+      var c = m ? m.cmap[lc(name)] : { name: name };
+      var used = values.slice(1).some(function (r) { return r && r[j] !== "" && r[j] != null && r[j] !== 0; });   // an empty column can't change anything
+      if (m && (!c || P.normGroup(c.group) !== "Surprises" || howOf(c) !== "average")) { if (used) out.problems.push("Surprises History column " + "ABCDEF".charAt(j) + " (" + name + ") isn't an averaged Surprises category, so it's left out."); continue; }
+      cols.push({ j: j, key: lc(c.name) });
+    }
+    values.slice(1).forEach(function (r, i) {
+      if (!r || !r.some(function (v) { return v !== "" && v != null; })) return;
+      var ym = typeof r[0] === "number" ? P.serialToKey(r[0]).slice(0, 7) : (/^\d{4}-\d{2}/.test(P.clean(r[0])) ? P.clean(r[0]).slice(0, 7) : null);
+      if (!ym) { out.problems.push("Surprises History row " + (i + 2) + " has no month, so it's left out."); return; }
+      if (out.months[ym]) { out.problems.push("Surprises History has two rows for " + ym + "; only the first counts."); return; }
+      var row = {}, bad = false;
+      cols.forEach(function (c) {
+        var v = r[c.j];
+        if (v === "" || v == null) row[c.key] = 0;
+        else if (typeof v === "number" && isFinite(v)) row[c.key] = Math.round(v * 100);
+        else bad = true;
+      });
+      if (bad) { out.problems.push("Surprises History row " + (i + 2) + " has an amount that isn't a number, so the month is left out."); return; }
+      out.months[ym] = row;
+    });
+    return out;
+  }
+
   /* ---------- the Habits plan (Dec 27, for the Chartroom's Habits tab) ---------- */
   // what a page reads for it, next to what PurserPlan.buildModel needs
-  var READS = { goal: "Settings!B40", rate: "Settings!B37", monthly: "Monthly!A2:V", budgets: "Budgets!A2:D" };
+  var READS = { goal: "Settings!B40", rate: "Settings!B37", monthly: "Monthly!A2:V", budgets: "Budgets!A2:D", history: HISTORY_RANGE };
   // the first month on the Monthly tab ("yyyy-mm"), or null
   function firstMonth(monthly) {
     var f = null;
@@ -135,14 +181,16 @@
   // allowed, left and meets are null without a goal or a check budget. Amounts in cents; a budget at or below 0 counts as 0, as in the rings.
   function habitsPlan(m, reads, ym, todayK) {
     var read = readRows(reads.budgets, m), rate = reads.rate; while (Array.isArray(rate)) rate = rate[0];
+    if (reads.history !== undefined) { var hr = readHistory(reads.history, m); m.history = hr; read.problems = read.problems.concat(hr.problems); }
     var goal = readGoal(reads.goal), bud = monthBudgets(m, read.rows, ym, typeof rate === "number" ? rate : null, firstMonth(reads.monthly), null, todayK ? todayK.slice(0, 7) : null);
     var inGroup = function (g) { return m.cats.filter(function (c) { return c.kind === "Expense" && P.normGroup(c.group) === g; }); };
     var sum = function (g) { return inGroup(g).reduce(function (t, c) { var x = bud.cat[lc(c.name)].cents; return t + (x > 0 ? x : 0); }, 0); };
     var out = { ym: ym, goal: goal, income: bud.jobs, aim: null, reoccurring: sum("Reoccurring"), surprises: sum("Surprises"), allowed: null,
-      habits: sum("Habits"), left: null, meets: null, share: null, months: 0, incomeMonths: 0, problems: read.problems,
+      habits: sum("Habits"), left: null, meets: null, share: null, months: 0, surpriseMonths: 0, historyMonths: 0, incomeMonths: 0, problems: read.problems,
       cats: inGroup("Habits").map(function (c) { var b = bud.cat[lc(c.name)]; return { name: c.name, cents: b.cents, how: b.how, since: b.since || null }; }) };
     JOBS.forEach(function (j) { var b = bud.cat[lc(j)]; if (b && b.months > out.incomeMonths) out.incomeMonths = b.months; });
-    inGroup("Reoccurring").concat(inGroup("Surprises")).forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.months) out.months = b.months; });
+    inGroup("Reoccurring").forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.months) out.months = b.months; });
+    inGroup("Surprises").forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.surpriseMonths) out.surpriseMonths = b.months; if (b.history > out.historyMonths) out.historyMonths = b.history; });
     if (out.income > 0) {
       out.share = (out.reoccurring + out.surprises + out.habits) / out.income;
       if (goal != null) {
@@ -174,7 +222,7 @@
     ] };
   }
 
-  var api = { JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, JOB_WINDOW: JOB_WINDOW, RULES_FROM: RULES_FROM, TAB: TAB, READS: READS, addMonths: addMonths, howOf: howOf, readRows: readRows,
+  var api = { HISTORY_RANGE: HISTORY_RANGE, HISTORY_FROM: HISTORY_FROM, readHistory: readHistory, JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, JOB_WINDOW: JOB_WINDOW, RULES_FROM: RULES_FROM, TAB: TAB, READS: READS, addMonths: addMonths, howOf: howOf, readRows: readRows,
     monthSums: monthSums, monthBudgets: monthBudgets, budgetFor: budgetFor, editable: editable, changeOps: changeOps,
     firstMonth: firstMonth, readGoal: readGoal, habitsPlan: habitsPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

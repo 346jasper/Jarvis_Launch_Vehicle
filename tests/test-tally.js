@@ -262,5 +262,38 @@ eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [450
   ok(!B.changeOps(mk(cats2), vals, "Productivity", "2027-01", 5000, "", "Haley", "2027-01-05").why, "Productivity's first budget can be typed");
 })();
 
+// ---------- Surprises History (Dec 27): typed totals for months before the Monthly tab, inside the same 12-month window ----------
+(function () {
+  var hv = [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"],
+    [S("2025-12-01"), 100, 50, "", "", "old sheet"], [S("2026-01-01"), 400, "", "", ""], ["2026-02-01", 0, 10, 5], [S("2026-03-01"), 0, 800]];
+  var h = B.readHistory(hv, m);
+  eq(Object.keys(h.months), ["2025-12", "2026-01", "2026-02", "2026-03"], "history: one month per row (a date or yyyy-mm text)");
+  eq(h.months["2025-12"], { auto: 10000, medical: 5000 }, "history: Travel and Misc aren't Surprises categories on this sheet's Categories, so only Auto and Medical are read");
+  ok(h.problems.length === 1 && /Travel/.test(h.problems[0]), "history: a column with amounts that isn't an averaged Surprises category is named as a problem; an empty one (Misc) isn't (" + JSON.stringify(h.problems) + ")");
+  var bad = B.readHistory([["Month", "Auto"], ["", 5], [S("2026-01-01"), "x"], [S("2026-02-01"), 1], [S("2026-02-01"), 2]], m);
+  eq(Object.keys(bad.months), ["2026-02"], "history: rows without a month, with a word for an amount, or a second row for a month are left out");
+  eq(bad.problems.length, 3, "history: each is named");
+  var sums = B.monthSums(m), led = function (ym) { return sums["auto|" + ym] || 0; };
+  var ledAugNov = led("2026-08") + led("2026-09") + led("2026-10") + led("2026-11");
+  var before = B.monthBudgets(m, rd.rows, "2026-12", 0.1, "2026-08");
+  m.history = h;
+  var dec = B.monthBudgets(m, rd.rows, "2026-12", 0.1, "2026-08");
+  eq(dec.cat.auto.months, 8, "Dec 2026 Auto: Aug to Nov on the Ledger + Dec 2025 to Mar 2026 from history = 8 months (Apr to Jul skipped, not 0)");
+  eq(dec.cat.auto.history, 4, "4 of them from history");
+  eq(dec.cat.auto.cents, Math.round((ledAugNov + 10000 + 40000 + 0 + 0) / 8), "Dec 2026 Auto = (Ledger + history) / 8");
+  var medLed = ["2026-08", "2026-09", "2026-10", "2026-11"].reduce(function (t, y) { return t + (sums["medical|" + y] || 0); }, 0);
+  eq(dec.cat.medical.cents, Math.round((medLed + 5000 + 0 + 1000 + 80000) / 8), "Medical the same way (a blank cell is $0)");
+  eq(dec.cat.rent.cents, before.cat.rent.cents, "Reoccurring isn't touched by the history");
+  eq(B.monthBudgets(m, rd.rows, "2026-11", 0.1, "2026-08").cat.auto.cents, b11.cat.auto.cents, "Nov 2026 and earlier keep the budgets they had (history counts from Dec 2026)");
+  var janPlan = B.monthBudgets(m, rd.rows, "2027-01", 0.1, "2026-08", null, "2026-12");
+  eq(janPlan.cat.auto.history, 4, "January planned in December uses December's window (Dec 2025 still in)");
+  var jan = B.monthBudgets(m, rd.rows, "2027-01", 0.1, "2026-08", null, "2027-01");
+  eq([jan.cat.auto.months, jan.cat.auto.history], [8, 3], "on Jan 1: Jan to Dec 2026, so Dec 2025 drops out (5 Ledger months + 3 from history)");
+  var apr = B.monthBudgets(m, rd.rows, "2027-04", 0.1, "2026-08", null, "2027-04");
+  eq([apr.cat.auto.months, apr.cat.auto.history || 0], [8, 0], "April 2027: Apr 2026 to Mar 2027, the history is all out (Aug 2026 to Mar 2027 on the Ledger)");
+  delete m.history;
+  eq(B.monthBudgets(m, rd.rows, "2026-12", 0.1, "2026-08").cat.auto.cents, before.cat.auto.cents, "without the history tab, nothing changes");
+})();
+
 console.log((fail ? "FAILED " : "ok ") + pass + " passed, " + fail + " failed (test-tally)");
 if (fail) process.exit(1);

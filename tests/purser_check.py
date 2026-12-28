@@ -48,6 +48,8 @@ def base_tabs():
         "Monthly": [["Month"]],                                      # read by the Cover's rings (Round 4); tests/rings_check.py checks them
         "Statement Inbox": [["Account", "From", "To", "Date", "Bank text", "Vendor", "Amount", "Kind", "Notes"]]
     }
+_base_tabs0 = base_tabs   # Dec 27: every sheet has the Surprises History tab (empty here), as the real one does
+def base_tabs(): t = _base_tabs0(); t.setdefault("Surprises History", [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]); return t
 TABS = base_tabs()
 SHEET_IDS = {t: 100 + i for i, t in enumerate(TABS)}
 FORMULA = {"Ledger": {5, 7, 8, 9, 10}}   # 1-based: E, G, H, I, J

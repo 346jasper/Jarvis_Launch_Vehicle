@@ -58,6 +58,8 @@ def base_tabs():
         "Budgets": [["Month", "Category", "Budget", "Notes"]],
         "Monthly": None,     # filled from the Ledger by monthly() below, like the sheet's SUMIFS
     }
+_base_tabs0 = base_tabs   # Dec 27: every sheet has the Surprises History tab (empty here), as the real one does
+def base_tabs(): t = _base_tabs0(); t.setdefault("Surprises History", [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]); return t
 TABS = base_tabs()
 reads, writes = [], []
 

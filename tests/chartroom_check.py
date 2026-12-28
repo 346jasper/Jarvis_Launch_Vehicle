@@ -51,7 +51,8 @@ def fresh_tabs(cards=None):
          "Categories": [["Category", "Group", "Kind", "Monthly budget"]] + copy.deepcopy(CATS), "Vendors": [["Vendor", "Default category", "Notes"]] + copy.deepcopy(VENDORS),
          "Accounts": [["Account", "Used by", "Type"], ["Chk", "J&H", "Checking"]], "Ledger": [["Date"]] + copy.deepcopy(LEDGER),
          "Groups": [["Group", "Color", "Order"]] + copy.deepcopy(GROUPS), "Monthly": [["Month"]] + copy.deepcopy(MONTHLY),
-         "Budgets": [["Month", "Category", "Budget", "Notes"]], "Crow's Nest": copy.deepcopy(NEST)}
+         "Budgets": [["Month", "Category", "Budget", "Notes"]], "Crow's Nest": copy.deepcopy(NEST),
+         "Surprises History": [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]}
     return t
 SHEET_IDS = {}
 TABS = fresh_tabs()
@@ -127,6 +128,7 @@ def handle(route, request):
                 SHEET_IDS.setdefault(name, 9000 + i)
             return ok({"sheets": [{"properties": {"sheetId": SHEET_IDS[n], "title": n, "gridProperties": {"rowCount": 1000}}} for n in TABS]})
         if path.endswith("/values:batchGet"):
+            if any(parse(r)[0] not in TABS for r in q["ranges"]): return route.fulfill(status=400, headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "Unable to parse range"}}))
             return ok({"valueRanges": [get_range(r) for r in q["ranges"]]})
         body = json.loads(request.post_data or "{}")
         if path.endswith("/values:batchUpdate"):
@@ -414,6 +416,18 @@ with sync_playwright() as p:
     n = len(log["updates"]); page.click("#h-plus"); wait(page, 600)
     check(len(log["updates"]) == n and "stays at 100%" in txt(page, "#c-msg"), "+ at 100% writes nothing")
     TABS["Settings"][39][1] = 0.5
+    # Surprises History (Dec 27): an older month counts in the Surprises average, inside the same 12-month window
+    TABS["Surprises History"].append([d(2025, 12, 1), 1200, "", "", "", "made up"])
+    page.reload(); wait(page, 900)
+    hd = page.evaluate("() => window.__chartroom.habits()")
+    check(hd["plan"]["surprises"] == 52500 and hd["plan"]["historyMonths"] == 1, "a Dec 2025 history month counts: Auto (1200 + 300 + 0 + 600) / 4 = $525 (%s)" % hd["plan"]["surprises"])
+    rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
+    check("Surprises · avg 4 mo (1 from history)" in rows and "Reoccurring · avg 3 mo" in rows, "the Surprises line says how many months came from history (%s)" % rows)
+    TABS["Surprises History"] = TABS["Surprises History"][:1]
+    del TABS["Surprises History"]
+    page.reload(); wait(page, 900)
+    check(page.evaluate("() => window.__chartroom.habits().plan.surprises") == 30000 and visible(page, "#h-body"), "with no Surprises History tab the tab still works, without history")
+    TABS["Surprises History"] = [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]
     page.reload(); wait(page, 900)
     # a budget changed before Jan 1 is saved for December, and January starts with it (Jensen, Dec 27)
     page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)

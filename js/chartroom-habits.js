@@ -37,12 +37,15 @@
   function load(force) {
     if (!ctx || loading || (!force && (ctx.busy() || (data && Date.now() - at < 59000)))) return Promise.resolve();
     loading = true;
-    return ctx.sheets.batchGet(RANGES).then(function (v) {
+    var hist = ctx.sheets.batchGet([B.HISTORY_RANGE]).then(function (h) { return h[0] || []; }, function () { return null; });   // Dec 27; missing = no history
+    return Promise.all([ctx.sheets.batchGet(RANGES), hist]).then(function (both) {
+      var v = both[0], hv = both[1];
       var st = v[0] || [];
       var m = P.buildModel({ settings: st.slice(0, 26), vendors: v[1], categories: v[2], accounts: v[3], ledger: v[4], groups: v[5] });
       var todayK = today(), ym = K.planMonth(todayK, B.RULES_FROM);
-      var plan = B.habitsPlan(m, { goal: st[39], rate: st[36], monthly: v[6], budgets: v[7] }, ym, todayK);
-      var curYm = todayK.slice(0, 7), now = ym === curYm ? plan : B.habitsPlan(m, { goal: st[39], rate: st[36], monthly: v[6], budgets: v[7] }, curYm, todayK);
+      var reads = { goal: st[39], rate: st[36], monthly: v[6], budgets: v[7], history: hv };
+      var plan = B.habitsPlan(m, reads, ym, todayK);
+      var curYm = todayK.slice(0, 7), now = ym === curYm ? plan : B.habitsPlan(m, reads, curYm, todayK);
       var d = { m: m, todayK: todayK, ym: ym, curYm: curYm, plan: plan, now: now, goal: B.readGoal(st[39]), sums: B.monthSums(m), budgets: v[7] || [], port: null, portErr: "" };
       try {
         var inp = H.inputs(v[8], st.slice(1, 4));
@@ -97,7 +100,7 @@
     var rows = $("h-rows"); rows.innerHTML = "";
     if (plan.aim != null) row(rows, "Goal", dollars(plan.aim));
     row(rows, "Reoccurring" + avg(plan.months), "−" + dollars(plan.reoccurring).replace("−", ""), cR);
-    row(rows, "Surprises" + avg(plan.months), "−" + dollars(plan.surprises).replace("−", ""), cS);
+    row(rows, "Surprises" + avg(plan.surpriseMonths) + (plan.historyMonths ? " (" + plan.historyMonths + " from history)" : ""), "−" + dollars(plan.surprises).replace("−", ""), cS);
     if (plan.allowed != null) row(rows, "Most Habits allowed", dollars(plan.allowed), null, "h-tot");
     row(rows, "Habits budgets", dollars(plan.habits), cH);
     var g = K.gap(plan), box = $("h-gap"); box.innerHTML = ""; box.className = "h-gap " + g.state;
