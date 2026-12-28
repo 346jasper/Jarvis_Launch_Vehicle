@@ -5,14 +5,19 @@
      December: a budget saved there applies from December on, so January starts with it (Jensen, Dec 27), unless
      January already has its own Budgets row for that category, which then wins for January.
    - Spending goal: Settings B40, 5% a tap, stepped from a fresh read of the cell and read back after.
-   - Room for Habits: PurserBudgets.habitsPlan (goal % x the paychecks' budget - Reoccurring - Surprises vs the Habits budgets).
+   - Room for Habits: PurserBudgets.habitsPlan (goal % x the paychecks' budget - Reoccurring - Surprises vs the Habits budgets),
+     in each group's Groups color; Simple / Detailed (each phone remembers it, "lv-chart-room-mode"): Detailed splits the bar and
+     the rows into each category, shaded from its group's color.
    - Habits: a ring per Habits category, drawn like the Cover's (the group's Groups color; a darker inner lap past 100%);
      tap one to change its budget: PurserBudgets.changeOps → PurserReconcile.toRequests → read back (as The Tally does).
+   - Our VTI shares (Dec 27, Jensen): whole shares on Webull (Settings B41) and Schwab (B42). Saving writes the cells that
+     changed and this month's Monthly F = B41 + B42, so the Crow's Nest's invested value (its B7 = the latest Monthly F)
+     and the porthole follow; past months' F stay as typed.
    - The porthole: LVHorizon with overhead = Reoccurring + Surprises + the Habits budgets, next to today's two horizons. */
 (function (root) {
   "use strict";
   var K = root.ChartroomCore, P = root.PurserPlan, B = root.PurserBudgets, R = root.PurserReconcile, H = root.LVHorizon;
-  var RANGES = ["Settings!B1:B40", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:F", "Ledger!A2:N", "Groups!A2:C",
+  var RANGES = ["Settings!B1:B42", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:F", "Ledger!A2:N", "Groups!A2:C",
     "Monthly!A2:V", "Budgets!A2:D", H.READS.nest];
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var ctx = null, data = null, at = 0, loading = false, err = "", edit = null;
@@ -53,6 +58,9 @@
         var over = (plan.reoccurring + plan.surprises + plan.habits) / 100;
         if (over > 0) d.port.plan = H.horizons(inp, over);
       } catch (e) { d.portErr = (e && e.message) || String(e); }
+      var whole = function (x) { return typeof x === "number" && isFinite(x) && x >= 0 && Math.round(x) === x ? x : null; };
+      d.shares = { webull: whole(st[40] && st[40][0]), schwab: whole(st[41] && st[41][0]), row: null, f: null };
+      (v[6] || []).forEach(function (r, i) { if (r && typeof r[0] === "number" && P.serialToKey(r[0]).slice(0, 7) === curYm) { d.shares.row = i + 2; d.shares.f = r[5]; } });
       data = d; at = Date.now(); err = "";
     }, function (e) {
       if (e && (e.code === 401 || /signed out/.test(e.message))) ctx.fail(e);
@@ -68,7 +76,7 @@
     var d = data, plan = d.plan, preview = d.ym > d.todayK.slice(0, 7);
     $("h-month").textContent = ymName(d.ym);
     $("h-monthnote").textContent = preview ? "The plan for next month" : "This month";
-    paintGoal(d, plan); paintRoom(d, plan); paintTiles(d, preview); paintPort(d);
+    paintGoal(d, plan); paintRoom(d, plan); paintTiles(d, preview); paintShares(d); paintPort(d);
     ctx.paintBusy();
   }
   function paintGoal(d, plan) {
@@ -85,24 +93,44 @@
     var l = el("span", cls || ""); if (color) { var i = el("i", "h-key"); i.style.background = color; l.appendChild(i); }
     l.appendChild(document.createTextNode(label)); box.appendChild(l); box.appendChild(el("span", "num h-r" + (cls ? " " + cls : ""), value));
   }
+  // each group's own color from the Groups tab, as the Cover uses (Dec 27: the Orbit's colors were tried and held off,
+  // since many categories may need a wider set of colors)
+  var FALLBACK = { Reoccurring: "#e6a700", Habits: "#ef7a12", Surprises: "#dd2b22" };
+  function groupColor(m, g) { return (m && P.groupColor(m, g)) || FALLBACK[g] || "#868e96"; }
+  var MODE_KEY = "lv-chart-room-mode", mode = (function () { try { return localStorage.getItem(MODE_KEY) === "detailed" ? "detailed" : "simple"; } catch (e) { return "simple"; } })();
+  // a category's shade inside its group: lighter step by step (darker on a dark page), so slivers next to each other differ
+  function shade(color, i, n, isDark) { return n <= 1 ? color : mix(color, isDark ? "#000000" : "#ffffff", Math.min(0.6, i * 0.55 / (n - 1))); }
   function paintRoom(d, plan) {
-    var cR = P.groupColor(d.m, "Reoccurring") || "#e6a700", cS = P.groupColor(d.m, "Surprises") || "#dd2b22", cH = P.groupColor(d.m, "Habits") || "#ef7a12";
+    var isDark = dark(), detailed = mode === "detailed";
+    document.querySelectorAll(".h-mode [data-mode]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-mode") === mode ? "true" : "false"); });
+    var groups = [
+      { g: "Reoccurring", total: plan.reoccurring, cats: (plan.groupCats && plan.groupCats.Reoccurring) || [] },
+      { g: "Surprises", total: plan.surprises, cats: (plan.groupCats && plan.groupCats.Surprises) || [] },
+      { g: "Habits", total: plan.habits, cats: (plan.cats || []).map(function (c) { return { name: c.name, cents: c.cents > 0 ? c.cents : 0 }; }) }
+    ];
+    groups.forEach(function (x) {
+      x.color = groupColor(d.m, x.g);
+      x.shown = x.cats.filter(function (c) { return c.cents > 0; });
+      x.shown.forEach(function (c, i) { c.color = shade(x.color, i, x.shown.length, isDark); });
+    });
     var bar = $("h-bar"); bar.innerHTML = "";
     if (plan.income > 0) {
       var total = Math.max(plan.income, plan.reoccurring + plan.surprises + plan.habits);
-      [[plan.reoccurring, cR], [plan.surprises, cS], [plan.habits, cH]].forEach(function (x) {
-        var s = el("div", "h-seg"); s.style.width = (x[0] / total * 100) + "%"; s.style.background = x[1]; bar.appendChild(s);
+      groups.forEach(function (x) {
+        if (!detailed || !x.shown.length) { var s = el("div", "h-seg"); s.style.width = (x.total / total * 100) + "%"; s.style.background = x.color; bar.appendChild(s); return; }
+        x.shown.forEach(function (c) { var s = el("div", "h-seg sub"); s.style.width = (c.cents / total * 100) + "%"; s.style.background = c.color; s.title = c.name + " " + dollars(c.cents); bar.appendChild(s); });
       });
       if (total > plan.income) { var cap = el("div", "h-cap"); cap.style.left = (plan.income / total * 100) + "%"; cap.appendChild(el("span", null, "Paychecks")); bar.appendChild(cap); }
       if (d.goal != null) { var mk = el("div", "h-mark"); mk.style.left = (plan.aim / total * 100) + "%"; mk.appendChild(el("span", null, "Goal " + pct(d.goal))); bar.appendChild(mk); }
     }
     var avg = function (n) { return n ? " · avg " + n + " mo" : ""; };
     var rows = $("h-rows"); rows.innerHTML = "";
+    var subs = function (x) { if (detailed) x.shown.forEach(function (c) { row(rows, c.name, dollars(c.cents), c.color, "h-sub"); }); };
     if (plan.aim != null) row(rows, "Goal", dollars(plan.aim));
-    row(rows, "Reoccurring" + avg(plan.months), "−" + dollars(plan.reoccurring).replace("−", ""), cR);
-    row(rows, "Surprises" + avg(plan.surpriseMonths) + (plan.historyMonths ? " (" + plan.historyMonths + " from history)" : ""), "−" + dollars(plan.surprises).replace("−", ""), cS);
+    row(rows, "Reoccurring" + avg(plan.months), "−" + dollars(plan.reoccurring).replace("−", ""), groups[0].color); subs(groups[0]);
+    row(rows, "Surprises" + avg(plan.surpriseMonths) + (plan.historyMonths ? " (" + plan.historyMonths + " from history)" : ""), "−" + dollars(plan.surprises).replace("−", ""), groups[1].color); subs(groups[1]);
     if (plan.allowed != null) row(rows, "Most Habits allowed", dollars(plan.allowed), null, "h-tot");
-    row(rows, "Habits budgets", dollars(plan.habits), cH);
+    row(rows, "Habits budgets", dollars(plan.habits), groups[2].color); subs(groups[2]);
     var g = K.gap(plan), box = $("h-gap"); box.innerHTML = ""; box.className = "h-gap " + g.state;
     if (g.state === "none") { box.appendChild(el("p", "c-mut", "Set a goal on Settings B40 to see the room for Habits.")); return; }
     var b = el("b"); b.appendChild(document.createTextNode(g.state === "over" ? "Over the goal by " : "Under the goal by ")); b.appendChild(num(dollars(g.cents))); b.appendChild(document.createTextNode(" a month"));
@@ -132,7 +160,7 @@
   // a category whose planned month (January) has its own Budgets row: changing this month's budget won't reach it
   function ownRow(d, name) { var c = (d.plan.cats || []).filter(function (x) { return x.name === name; })[0]; return d.ym !== d.curYm && c && c.since === d.ym ? c : null; }
   function paintTiles(d, preview) {
-    var color = P.groupColor(d.m, "Habits") || "#ef7a12", isDark = dark(), box = $("h-tiles"), list = K.tiles(d.now, d.sums, d.curYm);
+    var color = groupColor(d.m, "Habits"), isDark = dark(), box = $("h-tiles"), list = K.tiles(d.now, d.sums, d.curYm);
     $("h-catsh").textContent = "Habits · " + mon(d.curYm) + " so far";
     $("h-catsnote").textContent = preview ? mon(d.curYm) + "'s spending of each budget. Tap a ring to change its budget from " + mon(d.curYm) + " on; " + mon(d.ym) + " starts with it."
       : "Spent so far of each budget. Tap a ring to change its budget.";
@@ -175,6 +203,52 @@
     note.appendChild(document.createTextNode(" a month (Reoccurring + Surprises + these Habits budgets), against ")); note.appendChild(num(dollars(Math.round(now.overhead * 100))));
     note.appendChild(document.createTextNode(" now. Today: " + nowText(now.top) + " and " + nowText(now.bottom) + "."));
     if (d.port.check) { note.appendChild(el("br")); note.appendChild(el("span", "c-bad", d.port.check)); }
+  }
+
+  /* ---------- our VTI shares (Settings B41, B42; this month's Monthly F) ---------- */
+  var sharesDirty = false;
+  function paintShares(d) {
+    var s = d.shares, wb = $("h-webull"), sc = $("h-schwab");
+    if (!sharesDirty && document.activeElement !== wb && document.activeElement !== sc) {
+      wb.value = s.webull == null ? "" : String(s.webull); sc.value = s.schwab == null ? "" : String(s.schwab);
+    }
+    var n = $("h-sharesnote"); n.innerHTML = "";
+    var inv = d.port && d.port.inp ? d.port.inp.invested : null, total = (s.webull || 0) + (s.schwab || 0);
+    n.appendChild(document.createTextNode(total + " shares in all"));
+    if (inv != null) { n.appendChild(document.createTextNode(", invested ")); n.appendChild(num(dollars(Math.round(inv * 100)))); n.appendChild(document.createTextNode(" at the anchor price")); }
+    n.appendChild(document.createTextNode(". Saving writes Settings B41 and B42 and " + mon(d.curYm) + "'s Monthly F (the total), which the Crow's Nest and the porthole use."));
+    if (s.webull == null && s.schwab == null) n.appendChild(document.createTextNode(" Settings B41 and B42 are blank or not whole numbers yet."));
+  }
+  function readWhole(t, name) {
+    var x = String(t == null ? "" : t).replace(/[,\s]/g, "");
+    if (x === "") return { ok: true, n: 0 };
+    if (!/^\d+$/.test(x)) return { ok: false, why: name + ": whole shares only (like 231)." };
+    var n = +x; return n < 1000000 ? { ok: true, n: n } : { ok: false, why: name + " is too big." };
+  }
+  function saveShares() {
+    if (!data || ctx.busy()) return;
+    var e = $("h-shareserr"), a = readWhole($("h-webull").value, "Webull"), b = readWhole($("h-schwab").value, "Schwab");
+    var why = [a, b].filter(function (x) { return !x.ok; }).map(function (x) { return x.why; });
+    e.textContent = why.join(" "); e.hidden = !why.length; if (why.length) return;
+    run2(a.n, b.n);
+  }
+  function run2(wb, sc) {
+    ctx.run(function () {
+      return ctx.sheets.batchGet(["Settings!B41:B42", "Monthly!A2:F"]).then(function (v) {
+        var cur = v[0] || [], m = v[1] || [], ym = today().slice(0, 7), row = null, f = null, out = [];
+        m.forEach(function (r, i) { if (r && typeof r[0] === "number" && P.serialToKey(r[0]).slice(0, 7) === ym) { row = i + 2; f = r[5]; } });
+        if (!row) throw Object.assign(new Error("The Monthly tab has no row for " + ymName(ym) + ", so nothing was saved"), { mine: true });
+        if ((cur[0] || [])[0] !== wb) out.push({ range: "Settings!B41", values: [[wb]] });
+        if ((cur[1] || [])[0] !== sc) out.push({ range: "Settings!B42", values: [[sc]] });
+        if (f !== wb + sc) out.push({ range: "Monthly!F" + row, values: [[wb + sc]] });
+        if (!out.length) { sharesDirty = false; ctx.say("The shares were already " + wb + " and " + sc + ".", "ok"); return null; }
+        return ctx.sheets.batchUpdate(out).then(function () { return ctx.sheets.batchGet(["Settings!B41:B42", "Monthly!F" + row]); }).then(function (w) {
+          var ok = (w[0] && w[0][0] && w[0][0][0]) === wb && (w[0] && w[0][1] && w[0][1][0]) === sc && (w[1] && w[1][0] && w[1][0][0]) === wb + sc;
+          sharesDirty = false;
+          ctx.say(ok ? "Shares saved and read back: Webull " + wb + ", Schwab " + sc + ", " + (wb + sc) + " in all (" + ymName(ym) + "'s Monthly F)." : "The shares were written but don't read back as written. Tell Claude before going on.", ok ? "ok" : "bad");
+        });
+      }).then(function () { return load(true); });
+    }).catch(function (e) { if (e && e.mine) { var x = $("h-shareserr"); x.textContent = e.message + "."; x.hidden = false; } else ctx.fail(e); });
   }
 
   /* ---------- the goal (Settings B40) ---------- */
@@ -236,6 +310,11 @@
       $("h-plus").addEventListener("click", function () { step(1); });
       $("h-cancel").addEventListener("click", closeEdit);
       $("h-edit").addEventListener("submit", function (e) { e.preventDefault(); save(); });
+      $("h-shares").addEventListener("submit", function (e) { e.preventDefault(); saveShares(); });
+      ["h-webull", "h-schwab"].forEach(function (id) { $(id).addEventListener("input", function () { sharesDirty = true; }); });
+      document.querySelectorAll(".h-mode [data-mode]").forEach(function (b) {
+        b.addEventListener("click", function () { mode = b.getAttribute("data-mode"); try { localStorage.setItem(MODE_KEY, mode); } catch (e) {} if (data) paintRoom(data, data.plan); });
+      });
     },
     load: load, paint: paint, data: function () { return data; }
   };

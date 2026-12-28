@@ -76,7 +76,8 @@
           <p class="c-mut" id="h-goalnote"></p>
         </div>
         <div class="c-card">
-          <h2>Room for Habits</h2>
+          <div class="h-roomh"><h2>Room for Habits</h2>
+            <div class="h-mode" role="group" aria-label="How much detail"><button type="button" data-mode="simple" aria-pressed="true">Simple</button><button type="button" data-mode="detailed" aria-pressed="false">Detailed</button></div></div>
           <div class="h-bar" id="h-bar" aria-hidden="true"></div>
           <div class="h-rows" id="h-rows"></div>
           <div class="h-gap" id="h-gap"></div>
@@ -92,6 +93,16 @@
             <div class="c-row"><button type="button" class="c-btn" id="h-cancel">Cancel</button><button type="submit" class="c-btn c-primary" id="h-save" data-act="budget">Save</button></div>
           </form>
         </div>
+        <form class="c-card" id="h-shares" novalidate>
+          <h2>Our VTI shares</h2>
+          <div class="h-shareins">
+            <label class="c-lab" for="h-webull">Webull<input class="c-in num" id="h-webull" inputmode="numeric" autocomplete="off" enterkeyhint="next"></label>
+            <label class="c-lab" for="h-schwab">Schwab<input class="c-in num" id="h-schwab" inputmode="numeric" autocomplete="off" enterkeyhint="done"></label>
+          </div>
+          <p class="c-mut" id="h-sharesnote"></p>
+          <p class="c-err" id="h-shareserr" role="alert" hidden></p>
+          <button type="submit" class="c-btn c-primary" id="h-sharesave" data-act="shares">Save shares</button>
+        </form>
         <div class="c-card">
           <h2>If we keep to these budgets</h2>
           <div class="h-port" id="h-port"></div>
@@ -100,7 +111,7 @@
       </div>
     </section>
   </main>
-  <p class="c-foot">Launch Vehicle · The Chartroom. Bounty writes the Bounty tab (nothing is ever deleted); Habits writes the Budgets tab and Settings B40; the calendar is only read.</p>
+  <p class="c-foot">Launch Vehicle · The Chartroom. Bounty writes the Bounty tab (nothing is ever deleted); Habits writes the Budgets tab, Settings B40 to B42 and this month's Monthly F; the calendar is only read.</p>
 </div>
 <script src="js/nav.js"></script>
 <script src="js/google.js"></script>

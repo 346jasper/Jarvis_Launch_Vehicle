@@ -26,7 +26,7 @@ def check(ok, what):
 def serial(y, m, d, h=0, mi=0): return (datetime(y, m, d, h, mi) - datetime(1899, 12, 30)).total_seconds() / 86400
 
 SETTINGS = ["Value", 0.12, 0.04, 0.07, "", "", "Work", "Jensen", "Haley", "", "cal@example.com", 8, 9, 7, 6, 7, 6, 42, "", "", 30, 40, 96, 45,
-            "jensen.test@example.com", "haley.test@example.com", "", "", "", "", "", "", "", "", "", "", 0.10, 40, 5, 0.5]   # B37 tithe rate, B40 goal
+            "jensen.test@example.com", "haley.test@example.com", "", "", "", "", "", "", "", "", "", "", 0.10, 40, 5, 0.5, 20, 0]   # B37 tithe rate, B40 goal, B41 and B42 shares
 HEAD = ["Title", "Description", "Urgency", "Posted by", "Posted", "Collected", "Collected by"]
 # ---------- made-up money for the Habits tab (P7) ----------
 def d(y, m, dd=1): return int(serial(y, m, dd))
@@ -387,6 +387,23 @@ with sync_playwright() as p:
     rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
     check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the math rows (%s)" % rows)
     check("Under the goal by $800 a month" in txt(page, "#h-gap") and "under" in page.get_attribute("#h-gap", "class"), "under the goal: says so, by how much")
+    segs = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => getComputedStyle(s).backgroundColor)")
+    check(segs == ["rgb(230, 167, 0)", "rgb(221, 43, 34)", "rgb(239, 122, 18)"], "simple bar in each group's Groups color: Reoccurring, Surprises, Habits (%s)" % segs)
+    page.click(".h-mode [data-mode=detailed]"); wait(page, 100)
+    segs = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => [s.title, s.style.width])")
+    check([x[0] for x in segs] == ["Rent $2,000", "Utilities $100", "Auto $300", "Groceries $600", "Restaurants $200"], "detailed bar: one segment per category with a budget (%s)" % segs)
+    check(abs(float(segs[0][1].rstrip("%")) - 25.0) < 0.01, "a segment's width is its share of the paychecks (Rent $2,000 of $8,000 = 25%)")
+    cols = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => getComputedStyle(s).backgroundColor)")
+    check(cols[0] == "rgb(230, 167, 0)" and cols[1] != cols[0] and cols[3] == "rgb(239, 122, 18)" and cols[4] != cols[3], "categories are shades of their group's color (%s)" % cols)
+    rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
+    check(rows[2:8] == ["Reoccurring · avg 3 mo", "−$2,100", "Rent", "$2,000", "Utilities", "$100"] and "Groceries" in rows and "Restaurants" in rows, "detailed rows: each group opens into its categories (%s)" % rows)
+    page.screenshot(path=SHOTS + "/chartroom-habits-detailed-390-light.png", full_page=True)
+    page.reload(); wait(page, 900)
+    check(page.get_attribute(".h-mode [data-mode=detailed]", "aria-pressed") == "true" and len(page.query_selector_all("#h-bar .h-seg")) == 5, "the phone remembers Detailed")
+    page.click(".h-mode [data-mode=simple]"); wait(page, 100)
+    check(len(page.query_selector_all("#h-bar .h-seg")) == 3, "back to Simple: three segments")
+    ring = page.evaluate("() => { var c = document.querySelectorAll('#h-tiles .h-tile svg circle')[1]; return c ? c.getAttribute('stroke') : null; }")
+    check(ring in ("#ef7a12", "#EF7A12"), "the rings use the Habits group's color, as on the Cover (%s)" % ring)
     tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent])")
     check(tl == [["Groceries", "$500 of $600", "83%"], ["Restaurants", "$0 of $200", "0%"], ["Productivity", "$0 of —", "–"]] and txt(page, "#h-catsh") == "Habits · December so far",
           "before Jan 1 the rings show December: its spending of each budget (%s)" % tl)
@@ -416,6 +433,19 @@ with sync_playwright() as p:
     n = len(log["updates"]); page.click("#h-plus"); wait(page, 600)
     check(len(log["updates"]) == n and "stays at 100%" in txt(page, "#c-msg"), "+ at 100% writes nothing")
     TABS["Settings"][39][1] = 0.5
+    # our VTI shares (Dec 27): Webull B41, Schwab B42, whole shares; saving also writes this month's Monthly F
+    check(page.input_value("#h-webull") == "20" and page.input_value("#h-schwab") == "0" and "20 shares in all" in txt(page, "#h-sharesnote") and "$50,000" in txt(page, "#h-sharesnote"),
+          "shares card: Webull 20, Schwab 0, invested $50,000 from the Crow's Nest (%s)" % txt(page, "#h-sharesnote"))
+    n = len(log["updates"])
+    page.fill("#h-schwab", "12"); page.click("#h-sharesave"); wait(page, 900)
+    new = log["updates"][n:]
+    check(new == [("Settings!B42", [[12]]), ("Monthly!F5", [[32]])], "saving writes only what changed: Schwab (B42) and December's Monthly F = 32 (%s)" % new)
+    check("Shares saved and read back" in txt(page, "#c-msg") and page.input_value("#h-schwab") == "12", "says saved and read back; the field keeps 12")
+    n = len(log["updates"]); page.click("#h-sharesave"); wait(page, 600)
+    check(len(log["updates"]) == n and "already" in txt(page, "#c-msg"), "saving again with nothing changed writes nothing")
+    page.fill("#h-webull", "20.5"); page.click("#h-sharesave"); wait(page, 300)
+    check("whole shares only" in txt(page, "#h-shareserr") and len(log["updates"]) == n, "a fraction is refused, nothing written")
+    page.fill("#h-webull", "20"); TABS["Settings"][41][1] = 0; TABS["Monthly"][4] = TABS["Monthly"][4][:1]
     # Surprises History (Dec 27): an older month counts in the Surprises average, inside the same 12-month window
     TABS["Surprises History"].append([d(2025, 12, 1), 1200, "", "", "", "made up"])
     page.reload(); wait(page, 900)
@@ -509,8 +539,8 @@ with sync_playwright() as p:
 
     hosts = sorted(h for h in log["hosts"] if h)
     check(set(hosts) <= {"127.0.0.1", "accounts.google.com", "sheets.googleapis.com", "www.googleapis.com"}, "only Google and this site contacted (%s)" % hosts)
-    check(all(r[0].startswith("'Bounty'!") or r[0] == "Settings!B40" for r in log["updates"]) and all(a[0] == "Bounty" for a in log["appends"]) and all(x[0] == "Budgets" for x in log["structural"]),
-          "every write is on the Bounty tab, Settings B40 or the Budgets tab")
+    check(all(r[0].startswith("'Bounty'!") or r[0] in ("Settings!B40", "Settings!B41", "Settings!B42") or re.match(r"^Monthly!F\d+$", r[0]) for r in log["updates"]) and all(a[0] == "Bounty" for a in log["appends"]) and all(x[0] == "Budgets" for x in log["structural"]),
+          "every write is on the Bounty tab, Settings B40 to B42, a Monthly F cell or the Budgets tab (%s)" % sorted(set(r[0] for r in log["updates"] if not r[0].startswith("'Bounty'"))))
     check(not log["other"], "no other calls (no deletes, nothing structural) (%s)" % log["other"])
     check(all(m == "GET" for m, u in log["cal"]), "the calendar is only read, never written")
     b.close()

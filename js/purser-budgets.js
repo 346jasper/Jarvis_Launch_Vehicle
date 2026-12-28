@@ -189,6 +189,9 @@
       habits: sum("Habits"), left: null, meets: null, share: null, months: 0, surpriseMonths: 0, historyMonths: 0, incomeMonths: 0, problems: read.problems,
       cats: inGroup("Habits").map(function (c) { var b = bud.cat[lc(c.name)]; return { name: c.name, cents: b.cents, how: b.how, since: b.since || null }; }) };
     JOBS.forEach(function (j) { var b = bud.cat[lc(j)]; if (b && b.months > out.incomeMonths) out.incomeMonths = b.months; });
+    // each Reoccurring and Surprises category's budget too (Dec 27: the Chartroom's detailed bar)
+    out.groupCats = {};
+    ["Reoccurring", "Surprises"].forEach(function (g) { out.groupCats[g] = inGroup(g).map(function (c) { var x = bud.cat[lc(c.name)].cents; return { name: c.name, cents: x > 0 ? x : 0 }; }); });
     inGroup("Reoccurring").forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.months) out.months = b.months; });
     inGroup("Surprises").forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.surpriseMonths) out.surpriseMonths = b.months; if (b.history > out.historyMonths) out.historyMonths = b.history; });
     if (out.income > 0) {
