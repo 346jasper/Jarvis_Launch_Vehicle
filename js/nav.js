@@ -9,7 +9,7 @@
       svg: '<circle cx="12" cy="12" r="9" ' + S + '/><path d="M3 13h18M8 13a4 4 0 0 1 8 0" ' + S + '/>' },
     { id: "helm", label: "Helm", href: "./",
       svg: '<circle cx="12" cy="12" r="6.5" ' + S + '/><circle cx="12" cy="12" r="2" ' + S + '/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M4.9 4.9l2.8 2.8M16.3 16.3l2.8 2.8M4.9 19.1l2.8-2.8M16.3 7.7l2.8-2.8" ' + S + '/>' },
-    { id: "chart", label: "Chartroom", href: null,
+    { id: "chart", label: "Chartroom", href: "chartroom.html",
       svg: '<path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14M15 6v14" ' + S + '/>' },
     { id: "purser", label: "Purser", href: "purser.html",
       svg: '<ellipse cx="12" cy="6" rx="7" ry="2.5" ' + S + '/><path d="M5 6v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V6M5 10v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4M5 14v4c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-4" ' + S + '/>' },

@@ -1,0 +1,132 @@
+// test-chartroom.js: the Chartroom's Bounty rules (js/chartroom-core.js), in Node. Made-up cards only (this repo is public).
+// Run: TZ=America/Los_Angeles node tests/test-chartroom.js
+"use strict";
+var K = require("../js/chartroom-core.js");
+var fails = 0;
+function check(ok, what) { console.log((ok ? "ok   " : "FAIL ") + what); if (!ok) fails++; }
+function eq(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+var NOW = new Date(2026, 11, 27, 16, 30).getTime();
+var s = function (y, m, d, h, mi) { return K.msToSerial(new Date(y, m - 1, d, h || 0, mi || 0).getTime()); };
+
+check(K.TAB === "Bounty" && K.RANGE === "'Bounty'!A2:G", "reads Bounty!A2:G");
+check(eq(K.URGENCY, ["High Noon", "Infamous", "Wanted", "Drifter", "Tumbleweed"]), "five urgency levels, most urgent first");
+check(K.DEFAULT_URGENCY === "Wanted", "a new card starts at Wanted, the middle level");
+
+// serials round-trip in the sheet's time zone, and match the Helm's rule
+var T = require("../js/translate.js");
+var ms = new Date(2026, 11, 27, 16, 30).getTime();
+check(Math.abs(K.msToSerial(ms) - T.msToSerial(ms)) < 1e-9 && K.serialToMs(K.msToSerial(ms)) === ms, "date-time serials match the Helm's and round-trip");
+check(Math.abs(s(2026, 12, 27) - 46383) < 1e-9, "2026-12-27 is serial 46383 (as Google Sheets counts)");
+
+var values = [
+  ["Wash the car", "", "Drifter", "Jensen", s(2026, 12, 20, 9)],
+  [],                                                                         // a blank row is skipped
+  ["Call the landlord", "About the heater", "High Noon", "Haley", s(2026, 12, 26, 8)],
+  ["Return the box", "Whole Foods counter", "Wanted", "Jensen", s(2026, 12, 22, 12), s(2026, 12, 27, 10), "Haley"],
+  ["Book the dentist", "", "High Noon", "Jensen", s(2026, 12, 24, 18)],
+  ["Hand-typed one", "", "ASAP", "Jensen", s(2026, 12, 1)],
+  ["Sort the mail", "", "Wanted", "Haley", s(2026, 12, 25, 7)],
+  ["Old win", "", "Tumbleweed", "Haley", s(2026, 12, 2), s(2026, 12, 3), "Jensen"]
+];
+var cards = K.parse(values);
+check(cards.length === 7 && cards[0].row === 2 && cards[1].row === 4 && cards[6].row === 9, "parse: blank rows skipped, sheet row numbers kept (header is row 1)");
+check(cards[2].collected != null && cards[2].collectedBy === "Haley" && !K.isOpen(cards[2]), "a card with Collected filled is collected");
+check(cards[4].known === false && cards[0].known === true, "an urgency that isn't one of the five is marked");
+
+var open = K.openCards(cards).map(function (c) { return c.title; });
+check(eq(open, ["Book the dentist", "Call the landlord", "Sort the mail", "Wash the car", "Hand-typed one"]),
+  "open cards: High Noon first, oldest posted first within a level, an unknown urgency last (" + open.join(", ") + ")");
+check(eq(K.collectedCards(cards).map(function (c) { return c.title; }), ["Return the box", "Old win"]), "collected cards: newest collected first");
+var g = K.groups(cards);
+check(eq(g.map(function (x) { return [x.urgency, x.cards.length]; }), [["High Noon", 2], ["Wanted", 1], ["Drifter", 1], ["", 1]]),
+  "groups: one per level that has cards, empty levels left out, unknown last");
+
+// the form
+check(eq(K.validate({ title: "  ", desc: "", urgency: "Wanted" }), ["Give the bounty a title."]), "a title is required");
+check(K.validate({ title: "x", desc: "", urgency: "Soon" }).length === 1, "the urgency must be one of the five");
+check(K.validate({ title: new Array(82).join("a"), desc: "", urgency: "Wanted" }).length === 1, "titles over 80 characters are refused");
+check(K.validate({ title: "ok", desc: new Array(302).join("b"), urgency: "Wanted" }).length === 1, "descriptions over 300 characters are refused");
+check(eq(K.validate({ title: "Buy stamps", desc: "", urgency: "Tumbleweed" }), []), "a good card passes");
+
+var row = K.newRow({ title: " Buy stamps ", desc: " at the post office ", urgency: "Tumbleweed" }, "Haley", NOW);
+check(eq(row.slice(0, 4), ["Buy stamps", "at the post office", "Tumbleweed", "Haley"]) && Math.abs(row[4] - s(2026, 12, 27, 16, 30)) < 1e-9 && row[5] === "" && row[6] === "",
+  "a new row: A to D trimmed, E now, F and G blank");
+
+var c = cards[1];   // Call the landlord, row 4
+check(eq(K.editCells(c, { title: "Call the landlord", desc: "About the heater", urgency: "High Noon" }), []), "an edit that changes nothing writes nothing");
+check(eq(K.editCells(c, { title: "Call the landlord", desc: "About the heater", urgency: "Infamous" }), [{ range: "'Bounty'!C4", values: [["Infamous"]] }]),
+  "an edit writes only the cell that changed");
+check(eq(K.editCells(c, { title: "Call Sam", desc: "", urgency: "High Noon" }).map(function (d) { return d.range; }), ["'Bounty'!A4", "'Bounty'!B4"]),
+  "title and description changes are one cell each; D to G are never touched by an edit");
+var col = K.collectCells(c, "Jensen", NOW);
+check(col.length === 1 && col[0].range === "'Bounty'!F4:G4" && Math.abs(col[0].values[0][0] - s(2026, 12, 27, 16, 30)) < 1e-9 && col[0].values[0][1] === "Jensen",
+  "collecting writes F (now) and G (who) on the card's row only");
+check(eq(K.uncollectCells(cards[2]), [{ range: "'Bounty'!F5:G5", values: [["", ""]] }]), "putting a card back clears F and G");
+check(K.rowRange(7) === "'Bounty'!A7:G7", "a card's row range");
+
+// the check before a write
+check(K.same(c, [values[2].slice()]), "the same row read again matches");
+check(K.same(cards[0], [["Wash the car", "", "Drifter", "Jensen", values[0][4]]]), "trailing blanks left off by the API still match");
+check(!K.same(c, [["Call the landlord", "About the heater", "Infamous", "Haley", values[2][4]]]), "a changed urgency is caught");
+check(!K.same(c, [[]]), "a row emptied by hand is caught");
+check(!K.same(c, [values[2].concat([s(2026, 12, 27), "Haley"])]), "a card collected on the other phone is caught");
+
+// dates
+check(K.ageText(s(2026, 12, 27, 1), NOW) === "today" && K.ageText(s(2026, 12, 26, 23), NOW) === "yesterday" && K.ageText(s(2026, 12, 20, 9), NOW) === "7 days ago",
+  "age by calendar day: today, yesterday, n days ago");
+check(K.shortDate(s(2026, 12, 3), NOW) === "Dec 3" && K.shortDate(s(2025, 11, 2), NOW) === "Nov 2, 2025", "short dates carry the year only when it isn't this year");
+
+// Settings
+var st = []; for (var i = 0; i < 26; i++) st.push([""]);
+st[7] = ["Jensen"]; st[8] = ["Haley"]; st[10] = ["cal@example.com"]; st[24] = ["Jensen.Test@Example.com"]; st[25] = ["haley.test@example.com"];
+var pp = K.people(st);
+check(pp.j === "Jensen" && pp.h === "Haley" && pp.emails.j === "jensen.test@example.com" && pp.calendar === "cal@example.com", "names B8/B9, emails B25/B26 (any case), calendar B11");
+
+// ---------- Calendar tab (P5) ----------
+var win = K.calWindow(NOW);
+check(K.dayKey(win.from) === "2026-12-27" && K.dayKey(win.to) === "2027-02-28" && new Date(win.from).getHours() === 0,
+  "window: today 00:00 through Feb 27 (2 months on), the end exclusive at Feb 28 00:00");
+var w31 = K.calWindow(new Date(2026, 11, 31, 9).getTime());
+check(K.dayKey(w31.to) === "2027-03-04", "Dec 31 + 2 months rolls over to Mar 3 (window ends Mar 4 00:00)");
+var url = K.eventsUrl("cal@example.com", win, "tok2");
+check(url.indexOf("https://www.googleapis.com/calendar/v3/calendars/cal%40example.com/events?") === 0 && /singleEvents=true/.test(url) && /orderBy=startTime/.test(url) &&
+  url.indexOf("timeMin=" + encodeURIComponent(new Date(win.from).toISOString())) > 0 && /pageToken=tok2/.test(url), "events URL: the B11 calendar, single events by start time, the window, the page token");
+var iso = function (y, m, d, h, mi) { return new Date(y, m - 1, d, h, mi || 0).toISOString(); };
+var raw = [
+  { id: "a", summary: "Dentist", start: { dateTime: iso(2026, 12, 28, 9) }, end: { dateTime: iso(2026, 12, 28, 10, 30) }, htmlLink: "https://www.google.com/calendar/event?eid=a" },
+  { id: "b", summary: "Trip to Tahoe", start: { date: "2026-12-30" }, end: { date: "2027-01-02" }, location: "Tahoe" },
+  { id: "c", summary: "Haley: Night", start: { dateTime: iso(2026, 12, 29, 19) }, end: { dateTime: iso(2026, 12, 30, 7, 30) }, extendedProperties: { "private": { lvShift: "1" } } },
+  { id: "d", summary: "Gone", status: "cancelled", start: { dateTime: iso(2026, 12, 28, 12) } },
+  { id: "e", start: { date: "2026-12-28" }, end: { date: "2026-12-29" } },
+  { id: "f", summary: "Late dinner", start: { dateTime: iso(2026, 12, 28, 19) }, end: { dateTime: iso(2026, 12, 29, 0) } },
+  { id: "g", summary: "Old trip", start: { date: "2026-12-20" }, end: { date: "2026-12-28" } }
+];
+var evs = raw.map(K.calEvent).filter(Boolean);
+check(evs.length === 6, "a cancelled event is dropped");
+var tahoe = evs.filter(function (e) { return e.id === "b"; })[0], shift = evs.filter(function (e) { return e.id === "c"; })[0];
+check(tahoe.allDay && tahoe.firstKey === "2026-12-30" && tahoe.lastKey === "2027-01-01" && tahoe.location === "Tahoe", "all-day: the end date is the day after the last day");
+check(shift.shift && shift.firstKey === "2026-12-29" && shift.lastKey === "2026-12-30", "a Helm shift event is marked and spans the night");
+check(evs.filter(function (e) { return e.id === "e"; })[0].title === "(no title)", "an event with no title says so");
+check(evs.filter(function (e) { return e.id === "f"; })[0].lastKey === "2026-12-28", "ending at midnight stays on its day");
+var weeks = K.agenda(evs, win);
+check(weeks[0].monday === "2026-12-21" && weeks.length === 10, "weeks run Monday to Sunday, from the week holding today (" + weeks.length + " weeks)");
+var w0 = weeks[0].days.map(function (d) { return d.key; }), w1 = weeks[1].days.map(function (d) { return d.key; });
+check(eq(w0, ["2026-12-27"]) && eq(w1, ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"]),
+  "days before today are left out; an event spanning days shows on each (" + w0 + " / " + w1 + ")");
+check(weeks[0].days[0].items[0].ev.id === "g" && weeks[0].days[0].items[0].last, "an all-day event that began before today shows on today as its last day");
+var d28 = weeks[1].days[0].items.map(function (i) { return i.ev.id; });
+check(eq(d28, ["e", "a", "f"]), "within a day: all-day first, then by start time (" + d28 + ")");
+check(weeks[3].days.length === 0, "an empty week is kept, with no days");
+var lab = function (id, key) { var day = [].concat.apply([], weeks.map(function (w) { return w.days; })).filter(function (d) { return d.key === key; })[0];
+  return K.timeLabel(day.items.filter(function (i) { return i.ev.id === id; })[0]); };
+check(lab("a", "2026-12-28") === "9 am – 10:30 am" && lab("e", "2026-12-28") === "All day", "times: 9 am – 10:30 am, All day");
+check(lab("c", "2026-12-29") === "from 7 pm" && lab("c", "2026-12-30") === "until 7:30 am", "overnight: from 7 pm, then until 7:30 am");
+check(lab("b", "2026-12-30") === "All day · until Jan 1" && lab("b", "2026-12-31") === "All day · continues" && lab("b", "2027-01-01") === "All day · last day",
+  "multi-day all-day: until Jan 1, continues, last day");
+check(K.dayLabel("2026-12-27", NOW) === "Today · Sun, Dec 27" && K.dayLabel("2026-12-28", NOW) === "Tomorrow · Mon, Dec 28" && K.dayLabel("2027-01-01", NOW) === "Fri, Jan 1",
+  "day labels: Today, Tomorrow, then the date");
+check(K.weekLabel("2026-12-28") === "Week of Dec 28", "week label");
+
+console.log(fails ? fails + " FAILED" : "all Chartroom rule checks passed");
+process.exit(fails ? 1 : 0);

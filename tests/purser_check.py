@@ -199,10 +199,8 @@ with sync_playwright() as p:
     page = new_page()
     check(visible(page, "#p-main") and not visible(page, "#p-signin"), "signed in: the form shows, no sign-in button")
     navs = page.evaluate("() => [...document.querySelectorAll('nav.lv-parts .lv-part')].map(e => [e.tagName, e.textContent, e.classList.contains('here'), e.getAttribute('href')])")
-    check(navs == [["A", "Crow's Nest", False, "crows-nest.html"], ["A", "Helm", False, "./"], ["BUTTON", "Chartroom", False, None], ["BUTTON", "Purser", True, None], ["A", "Galley", False, "galley.html"]],
-          "icon bar: five parts, Purser marked here, Crow's Nest, Helm and Galley links, Chartroom saved for later (%s)" % navs)
-    page.locator(".lv-part", has_text="Chartroom").click(force=True); wait(page, 50)
-    check("Chartroom isn't built yet" in txt(page, ".lv-parts-tip"), "tapping a part not built yet says so")
+    check(navs == [["A", "Crow's Nest", False, "crows-nest.html"], ["A", "Helm", False, "./"], ["A", "Chartroom", False, "chartroom.html"], ["BUTTON", "Purser", True, None], ["A", "Galley", False, "galley.html"]],
+          "icon bar: five parts, Purser marked here, the other four are links (Chartroom since Dec 27) (%s)" % navs)
     check(page.evaluate("() => document.querySelectorAll('#p-groups button').length") == 6 and not visible(page, "#p-catlist"),
           "category: six groups shown, no long list until one is tapped")
     check("Jensen" in txt(page, "#p-status"), "status names Jensen")

@@ -72,7 +72,7 @@ with sync_playwright() as pw:
             r = page.request.get(BASE + "galley/meal-plan.pdf")
             check(r.ok and r.headers.get("content-type", "").startswith("application/pdf"), "the PDF is served")
             navs = page.evaluate("() => [...document.querySelectorAll('nav.lv-parts .lv-part')].map(e => [e.textContent, e.classList.contains('here'), e.getAttribute('href')])")
-            check(navs == [["Crow's Nest", False, "crows-nest.html"], ["Helm", False, "./"], ["Chartroom", False, None], ["Purser", False, "purser.html"], ["Galley", True, None]],
+            check(navs == [["Crow's Nest", False, "crows-nest.html"], ["Helm", False, "./"], ["Chartroom", False, "chartroom.html"], ["Purser", False, "purser.html"], ["Galley", True, None]],
                   "icon bar: Galley marked here (%s)" % navs)
             check(len(page.evaluate("() => [...document.querySelectorAll('#notes li')]")) == len(PLAN["notes"]), "notes listed")
             ctx.close()

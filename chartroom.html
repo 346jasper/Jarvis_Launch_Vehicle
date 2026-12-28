@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Chartroom · Launch Vehicle</title>
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/chartroom.css">
+<link rel="stylesheet" href="css/nav.css">
+<script>try { var t = localStorage.getItem("jv-theme"); if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t); } catch (e) {}</script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+<nav class="lv-parts" data-here="chart" aria-label="Launch Vehicle parts"></nav>
+<div class="c-wrap">
+  <header class="c-head">
+    <h1>The Chartroom</h1>
+    <button type="button" class="c-status" id="c-status" aria-label="Who is signed in, and when the board was read"></button>
+  </header>
+  <div class="c-msg" id="c-msg" role="status" hidden><span id="c-msgtext"></span><button type="button" class="c-link" id="c-undo" hidden>Undo</button></div>
+  <button type="button" class="c-signin" id="c-signin" hidden>Sign in with Google</button>
+
+  <main id="c-main" hidden>
+    <div class="c-tabs" role="tablist" aria-label="Chartroom views">
+      <button type="button" role="tab" data-tab="calendar" aria-selected="false">Calendar</button>
+      <button type="button" role="tab" data-tab="bounty" aria-selected="true">Bounty<span class="c-tabn" id="c-tabn" hidden></span></button>
+      <button type="button" role="tab" data-tab="habits" aria-selected="false">Habits</button>
+    </div>
+
+    <section class="c-pane" id="c-tab-calendar" role="tabpanel" aria-label="Calendar" hidden>
+      <a class="c-btn c-primary" id="c-gcal" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener">Open Google Calendar</a>
+      <p class="c-count" id="c-calnote">Our next two months. Add or change events in Google Calendar; tap one to open it there.</p>
+      <p class="c-calerr" id="c-calerr" role="alert" hidden></p>
+      <div id="c-agenda"><p class="c-empty">Loading the calendar…</p></div>
+    </section>
+
+    <section class="c-pane" id="c-tab-bounty" role="tabpanel" aria-label="Bounty">
+      <button type="button" class="c-btn c-primary" id="c-new">Post a bounty</button>
+
+      <form class="c-card c-form" id="c-form" hidden novalidate>
+        <h2 id="c-formh">New bounty</h2>
+        <label class="c-lab" for="c-title">Title</label>
+        <input class="c-in" id="c-title" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="Return the Amazon box">
+        <label class="c-lab" for="c-desc">Description <span class="c-opt">(optional)</span></label>
+        <textarea class="c-in c-area" id="c-desc" maxlength="300" rows="3" placeholder="Where, when, anything the other one should know"></textarea>
+        <span class="c-lab" id="c-ulab">How urgent?</span>
+        <div class="c-urg" id="c-urg" role="radiogroup" aria-labelledby="c-ulab"></div>
+        <p class="c-err" id="c-err" role="alert" hidden></p>
+        <div class="c-row">
+          <button type="button" class="c-btn" id="c-cancel">Cancel</button>
+          <button type="submit" class="c-btn c-primary" id="c-save">Post</button>
+        </div>
+      </form>
+
+      <p class="c-count" id="c-count"></p>
+      <div id="c-board"></div>
+
+      <button type="button" class="c-btn c-ghost" id="c-showdone" aria-expanded="false" hidden>Collected</button>
+      <div id="c-done" hidden></div>
+    </section>
+
+    <section class="c-pane" id="c-tab-habits" role="tabpanel" aria-label="Habits" hidden>
+      <div class="c-card c-soon">
+        <h2>Habits</h2>
+        <p>Coming soon: a budget for each Habits category with its ring, the goal % of our income, and a small porthole showing where those budgets would take us.</p>
+      </div>
+    </section>
+  </main>
+  <p class="c-foot">Launch Vehicle · The Chartroom. Bounty reads and writes the sheet's Bounty tab (nothing is ever deleted); the calendar is only read.</p>
+</div>
+<script src="js/nav.js"></script>
+<script src="js/google.js"></script>
+<script src="js/sheetapi.js"></script>
+<script src="js/chartroom-core.js"></script>
+<script src="js/chartroom.js"></script>
+</body>
+</html>
