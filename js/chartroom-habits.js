@@ -1,7 +1,9 @@
 /* chartroom-habits.js: the Chartroom's Habits tab (P7, Dec 27 2026). Read when the tab opens (and each minute while
    it's open); writes only through the page's one save queue.
-   - The month: this month, or January 2027 until then (ChartroomCore.planMonth). Budgets change only for the current
-     month (PurserBudgets.editable), so before Jan 1 the tab is a preview: the goal works, the budgets open on Jan 1.
+   - The month planned: this month, or January 2027 until then (ChartroomCore.planMonth). The rings always show the
+     current month, and budgets change only for the current month (PurserBudgets.editable). Before Jan 1 that is
+     December: a budget saved there applies from December on, so January starts with it (Jensen, Dec 27), unless
+     January already has its own Budgets row for that category, which then wins for January.
    - Spending goal: Settings B40, 5% a tap, stepped from a fresh read of the cell and read back after.
    - Room for Habits: PurserBudgets.habitsPlan (goal % x the paychecks' budget - Reoccurring - Surprises vs the Habits budgets).
    - Habits: a ring per Habits category, drawn like the Cover's (the group's Groups color; a darker inner lap past 100%);
@@ -40,7 +42,8 @@
       var m = P.buildModel({ settings: st.slice(0, 26), vendors: v[1], categories: v[2], accounts: v[3], ledger: v[4], groups: v[5] });
       var todayK = today(), ym = K.planMonth(todayK, B.RULES_FROM);
       var plan = B.habitsPlan(m, { goal: st[39], rate: st[36], monthly: v[6], budgets: v[7] }, ym, todayK);
-      var d = { m: m, todayK: todayK, ym: ym, plan: plan, goal: B.readGoal(st[39]), sums: B.monthSums(m), budgets: v[7] || [], port: null, portErr: "" };
+      var curYm = todayK.slice(0, 7), now = ym === curYm ? plan : B.habitsPlan(m, { goal: st[39], rate: st[36], monthly: v[6], budgets: v[7] }, curYm, todayK);
+      var d = { m: m, todayK: todayK, ym: ym, curYm: curYm, plan: plan, now: now, goal: B.readGoal(st[39]), sums: B.monthSums(m), budgets: v[7] || [], port: null, portErr: "" };
       try {
         var inp = H.inputs(v[8], st.slice(1, 4));
         d.port = { inp: inp, check: H.check(inp), now: H.horizons(inp, inp.overhead), plan: null };
@@ -61,7 +64,7 @@
     if (!data) { $("h-month").textContent = "Habits"; $("h-monthnote").textContent = err ? "" : "Loading…"; return; }
     var d = data, plan = d.plan, preview = d.ym > d.todayK.slice(0, 7);
     $("h-month").textContent = ymName(d.ym);
-    $("h-monthnote").textContent = preview ? "Plan · budgets open " + MONTHS[+d.ym.slice(5, 7) - 1].slice(0, 3) + " 1" : "This month";
+    $("h-monthnote").textContent = preview ? "The plan for next month" : "This month";
     paintGoal(d, plan); paintRoom(d, plan); paintTiles(d, preview); paintPort(d);
     ctx.paintBusy();
   }
@@ -122,10 +125,14 @@
     tx.textContent = txt; s.appendChild(tx);
     return s;
   }
+  function mon(ym) { return MONTHS[+ym.slice(5, 7) - 1]; }
+  // a category whose planned month (January) has its own Budgets row: changing this month's budget won't reach it
+  function ownRow(d, name) { var c = (d.plan.cats || []).filter(function (x) { return x.name === name; })[0]; return d.ym !== d.curYm && c && c.since === d.ym ? c : null; }
   function paintTiles(d, preview) {
-    var color = P.groupColor(d.m, "Habits") || "#ef7a12", isDark = dark(), box = $("h-tiles"), list = K.tiles(d.plan, d.sums, d.ym);
-    $("h-catsh").textContent = "Habits · " + MONTHS[+d.ym.slice(5, 7) - 1];
-    $("h-catsnote").textContent = preview ? "Spent so far of each budget. Budgets can be changed from " + MONTHS[+d.ym.slice(5, 7) - 1].slice(0, 3) + " 1." : "Spent so far of each budget. Tap a ring to change its budget.";
+    var color = P.groupColor(d.m, "Habits") || "#ef7a12", isDark = dark(), box = $("h-tiles"), list = K.tiles(d.now, d.sums, d.curYm);
+    $("h-catsh").textContent = "Habits · " + mon(d.curYm) + " so far";
+    $("h-catsnote").textContent = preview ? mon(d.curYm) + "'s spending of each budget. Tap a ring to change its budget from " + mon(d.curYm) + " on; " + mon(d.ym) + " starts with it."
+      : "Spent so far of each budget. Tap a ring to change its budget.";
     box.innerHTML = "";
     list.forEach(function (t) {
       var b = el("button", "h-tile" + (edit && edit.cat === t.name ? " on" : "")); b.type = "button"; b.setAttribute("data-act", "tile");
@@ -136,7 +143,9 @@
       box.appendChild(b);
     });
     var f = $("h-edit"); f.hidden = !edit;
-    if (edit) { $("h-editlab").textContent = edit.cat + " budget for " + ymName(d.ym); var er = $("h-editerr"); er.textContent = edit.err || ""; er.hidden = !edit.err; }
+    if (edit) {
+      var own = ownRow(d, edit.cat);
+      $("h-editlab").textContent = edit.cat + " budget from " + ymName(d.curYm) + (d.ym === d.curYm ? "" : own ? " (" + mon(d.ym) + " has its own budget of " + dollars(own.cents) + " and keeps it)" : " (" + mon(d.ym) + " starts with it)"); var er = $("h-editerr"); er.textContent = edit.err || ""; er.hidden = !edit.err; }
   }
   function halfText(box, h, kind, up) {
     var wrap = el("div", "h-half " + (up ? "up" : "down"));
@@ -186,10 +195,7 @@
   /* ---------- a budget (the Budgets tab, as The Tally writes it) ---------- */
   function openEdit(t) {
     if (!data || ctx.busy()) return;
-    if (!B.editable(data.m, t.name, data.ym, data.todayK)) {
-      ctx.say(data.ym > data.todayK.slice(0, 7) ? t.name + "'s " + MONTHS[+data.ym.slice(5, 7) - 1] + " budget can be changed from " + MONTHS[+data.ym.slice(5, 7) - 1].slice(0, 3) + " 1." : t.name + "'s budget can't be changed for this month.", "ok");
-      return;
-    }
+    if (!B.editable(data.m, t.name, data.curYm, data.todayK)) { ctx.say(t.name + "'s budget is worked out, not typed, so it can't be changed here.", "ok"); return; }
     edit = { cat: t.name, err: "" }; paint();
     var inp = $("h-amt"); inp.value = t.budget ? (t.budget / 100).toFixed(2) : ""; inp.focus(); inp.select();
     $("h-edit").scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -199,7 +205,8 @@
     if (!edit || !data || ctx.busy()) return;
     var a = P.parseAmount($("h-amt").value);
     if (!a.ok) { edit.err = a.why; paint(); return; }
-    var cat = edit.cat, ym = data.ym, todayK = today(), cents = a.cents;
+    var cat = edit.cat, ym = data.curYm, todayK = today(), cents = a.cents;
+    if (todayK.slice(0, 7) !== ym) { edit.err = "The month has changed since this page was read; it's reading again."; load(true); return; }
     ctx.run(function () {
       return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:D"]).then(function (v) {
         var m = P.buildModel({ categories: v[1] });
@@ -210,7 +217,7 @@
           .then(function (w) {
             var bad = R.verify(res.ops, { Budgets: w[0] || [] });
             if (bad.length) ctx.say(cat + "'s budget was written, but these cells don't read back as written: " + bad.join(", ") + ". Tell Claude before going on.", "bad");
-            else ctx.say(cat + " budget for " + ymName(ym) + ": " + P.money(cents) + ". Saved and read back.", "ok");
+            else ctx.say(cat + " budget from " + ymName(ym) + " on: " + P.money(cents) + ". Saved and read back.", "ok");
             edit = null;
           });
       }).then(function () { return load(true); });

@@ -380,15 +380,14 @@ with sync_playwright() as p:
     check(pl["income"] == 800000 and pl["incomeMonths"] == 3, "paychecks: the 3-month average, $8,000 (%s over %s)" % (pl["income"], pl["incomeMonths"]))
     check(pl["reoccurring"] == 210000 and pl["surprises"] == 30000 and pl["months"] == 3, "Reoccurring $2,100 and Surprises $300: averages of the 3 finished months (%s, %s, %s)" % (pl["reoccurring"], pl["surprises"], pl["months"]))
     check(pl["habits"] == 80000 and pl["allowed"] == 160000 and pl["left"] == 80000 and pl["meets"], "goal 50%: $4,000 − $2,400 = $1,600 allowed, $800 budgeted, $800 to spare")
-    check(txt(page, "#h-month") == "January 2027" and "budgets open Jan 1" in txt(page, "#h-monthnote"), "header: January 2027, budgets open Jan 1")
+    check(txt(page, "#h-month") == "January 2027" and txt(page, "#h-monthnote") == "The plan for next month", "header: January 2027, the plan for next month")
     check(txt(page, "#h-goal") == "50%" and "$8,000" in txt(page, "#h-goalnote") and "$4,000" in txt(page, "#h-goalnote"), "goal card: 50% of $8,000 = $4,000")
     rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
     check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the math rows (%s)" % rows)
     check("Under the goal by $800 a month" in txt(page, "#h-gap") and "under" in page.get_attribute("#h-gap", "class"), "under the goal: says so, by how much")
     tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent])")
-    check(tl == [["Groceries", "$150 of $600", "25%"], ["Restaurants", "$300 of $200", "150%"], ["Productivity", "$0 of —", "–"]], "a tile per Habits category: January's spending (already on the Ledger) of each budget (%s)" % tl)
-    page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)
-    check(not visible(page, "#h-edit") and "can be changed from Jan 1" in txt(page, "#c-msg"), "before Jan 1 a tap explains the budgets open Jan 1; no editor")
+    check(tl == [["Groceries", "$500 of $600", "83%"], ["Restaurants", "$0 of $200", "0%"], ["Productivity", "$0 of —", "–"]] and txt(page, "#h-catsh") == "Habits · December so far",
+          "before Jan 1 the rings show December: its spending of each budget (%s)" % tl)
     port = page.evaluate("() => [...document.querySelectorAll('#h-port .h-half')].map(h => h.textContent)")
     check(len(port) == 2 and "years" in port[0] and "12% growth covers overhead" in port[0] and "4% rule covers overhead" in port[1], "porthole: both horizons (%s)" % port)
     check("$3,200" in txt(page, "#h-portnote") and "$4,000" in txt(page, "#h-portnote") and "Horizon check" not in txt(page, "#h-portnote"), "porthole overhead $3,200 (Reoccurring + Surprises + Habits) against $4,000 now; the sheet agrees")
@@ -415,8 +414,25 @@ with sync_playwright() as p:
     n = len(log["updates"]); page.click("#h-plus"); wait(page, 600)
     check(len(log["updates"]) == n and "stays at 100%" in txt(page, "#c-msg"), "+ at 100% writes nothing")
     TABS["Settings"][39][1] = 0.5
+    page.reload(); wait(page, 900)
+    # a budget changed before Jan 1 is saved for December, and January starts with it (Jensen, Dec 27)
+    page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)
+    check(visible(page, "#h-edit") and txt(page, "#h-editlab") == "Groceries budget from December 2026 (January starts with it)" and page.input_value("#h-amt") == "600.00",
+          "tapping a ring opens its budget from December on (%s)" % txt(page, "#h-editlab"))
+    page.fill("#h-amt", "650"); page.click("#h-save"); wait(page, 900)
+    check(TABS["Budgets"][1] == [d(2026, 12, 1), "Groceries", 650, "Changed on The Chartroom by Jensen, 2026-12-27."], "saved as a December Budgets row (%s)" % TABS["Budgets"][1])
+    hd = page.evaluate("() => window.__chartroom.habits()")
+    check(hd["plan"]["habits"] == 85000 and hd["now"]["habits"] == 85000 and "$500 of $650" in txt(page, "#h-tiles"), "January's plan and December's ring both use $650 now")
+    TABS["Budgets"].append([d(2027, 1, 1), "Productivity", 200, "Starting budget."])   # January's own row (as on the real sheet)
+    page.reload(); wait(page, 900)
+    page.locator("#h-tiles .h-tile").nth(2).click(); wait(page, 200)
+    check("January has its own budget of $200 and keeps it" in txt(page, "#h-editlab"), "a category with its own January row says January keeps it (%s)" % txt(page, "#h-editlab"))
+    page.fill("#h-amt", "50"); page.click("#h-save"); wait(page, 900)
+    hd = page.evaluate("() => window.__chartroom.habits()")
+    check(hd["now"]["habits"] == 90000 and hd["plan"]["habits"] == 85000 + 20000, "December's Productivity is $50, January keeps its $200")
     check(not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
+    TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
 
     # ---------- 10c. Habits in January: budgets can be changed ----------
     page = new_page(tab="habits", now=datetime(2027, 1, 15, 12, 0, tzinfo=LA))
@@ -425,7 +441,7 @@ with sync_playwright() as p:
     tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent, t.querySelectorAll('circle').length])")
     check(tl[0] == ["Groceries", "$150 of $600", "25%", 2] and tl[1] == ["Restaurants", "$300 of $200", "150%", 3], "rings: spent this month; over 100%% gets the inner lap (%s)" % tl)
     page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)
-    check(visible(page, "#h-edit") and txt(page, "#h-editlab") == "Groceries budget for January 2027" and page.input_value("#h-amt") == "600.00", "tapping a ring opens its budget, filled in")
+    check(visible(page, "#h-edit") and txt(page, "#h-editlab") == "Groceries budget from January 2027" and page.input_value("#h-amt") == "600.00", "tapping a ring opens its budget, filled in")
     page.fill("#h-amt", "650"); page.click("#h-save"); wait(page, 900)
     b2 = TABS["Budgets"][1] if len(TABS["Budgets"]) > 1 else None
     check(b2 and b2[0] == d(2027, 1, 1) and b2[1] == "Groceries" and b2[2] == 650 and b2[3] == "Changed on The Chartroom by Jensen, 2027-01-15.",
