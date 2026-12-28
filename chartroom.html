@@ -63,18 +63,54 @@
     </section>
 
     <section class="c-pane" id="c-tab-habits" role="tabpanel" aria-label="Habits" hidden>
-      <div class="c-card c-soon">
-        <h2>Habits</h2>
-        <p>Coming soon: a budget for each Habits category with its ring, the goal % of our income, and a small porthole showing where those budgets would take us.</p>
+      <div class="c-card h-month"><b id="h-month">Habits</b><span id="h-monthnote"></span></div>
+      <p class="c-calerr" id="h-err" role="alert" hidden></p>
+      <div id="h-body" hidden>
+        <div class="c-card">
+          <h2>Spending goal</h2>
+          <div class="h-goal">
+            <button type="button" class="c-btn h-step" id="h-minus" data-act="goal" aria-label="Lower the goal by 5%">−</button>
+            <div><div class="h-big num" id="h-goal">–</div><div class="c-mut">of our paychecks</div></div>
+            <button type="button" class="c-btn h-step" id="h-plus" data-act="goal" aria-label="Raise the goal by 5%">+</button>
+          </div>
+          <p class="c-mut" id="h-goalnote"></p>
+        </div>
+        <div class="c-card">
+          <h2>Room for Habits</h2>
+          <div class="h-bar" id="h-bar" aria-hidden="true"></div>
+          <div class="h-rows" id="h-rows"></div>
+          <div class="h-gap" id="h-gap"></div>
+        </div>
+        <div class="c-card">
+          <h2 id="h-catsh">Habits</h2>
+          <p class="c-mut" id="h-catsnote"></p>
+          <div class="h-tiles" id="h-tiles"></div>
+          <form class="h-edit" id="h-edit" hidden novalidate>
+            <label class="c-lab" for="h-amt" id="h-editlab">Budget</label>
+            <input class="c-in num" id="h-amt" inputmode="decimal" autocomplete="off" enterkeyhint="done">
+            <p class="c-err" id="h-editerr" role="alert" hidden></p>
+            <div class="c-row"><button type="button" class="c-btn" id="h-cancel">Cancel</button><button type="submit" class="c-btn c-primary" id="h-save" data-act="budget">Save</button></div>
+          </form>
+        </div>
+        <div class="c-card">
+          <h2>If we keep to these budgets</h2>
+          <div class="h-port" id="h-port"></div>
+          <p class="c-mut" id="h-portnote"></p>
+        </div>
       </div>
     </section>
   </main>
-  <p class="c-foot">Launch Vehicle · The Chartroom. Bounty reads and writes the sheet's Bounty tab (nothing is ever deleted); the calendar is only read.</p>
+  <p class="c-foot">Launch Vehicle · The Chartroom. Bounty writes the Bounty tab (nothing is ever deleted); Habits writes the Budgets tab and Settings B40; the calendar is only read.</p>
 </div>
 <script src="js/nav.js"></script>
 <script src="js/google.js"></script>
 <script src="js/sheetapi.js"></script>
+<script src="js/purser-plan.js"></script>
+<script src="js/purser-budgets.js"></script>
+<script src="js/purser-reconcile.js"></script>
+<script src="js/horizon.js"></script>
 <script src="js/chartroom-core.js"></script>
+<script src="js/chartroom-habits.js"></script>
 <script src="js/chartroom.js"></script>
 </body>
 </html>

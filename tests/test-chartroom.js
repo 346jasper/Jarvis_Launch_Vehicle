@@ -128,5 +128,17 @@ check(K.dayLabel("2026-12-27", NOW) === "Today · Sun, Dec 27" && K.dayLabel("20
   "day labels: Today, Tomorrow, then the date");
 check(K.weekLabel("2026-12-28") === "Week of Dec 28", "week label");
 
+// ---------- Habits tab (P7) ----------
+check(K.planMonth("2026-12-27") === "2027-01" && K.planMonth("2027-01-01") === "2027-01" && K.planMonth("2027-03-09") === "2027-03", "Habits plans January until it's January, then the current month");
+check(K.goalStep(0.5, 1) === 0.55 && K.goalStep(0.5, -1) === 0.45 && K.goalStep(0.53, 1) === 0.55 && K.goalStep(0.53, -1) === 0.5, "goal: 5% a tap, a typed 53% snaps to the next step");
+check(K.goalStep(1, 1) === 1 && K.goalStep(0.05, -1) === 0.05 && K.goalStep(0.15, -1) === 0.1, "goal stays between 5% and 100%");
+var gp = K.gap({ allowed: -40000, income: 800000, left: -120000, meets: false, reoccurring: 210000, surprises: 30000, share: 0.4 });
+check(gp.state === "over" && gp.cents === 120000 && gp.floorPct === 30 && gp.meetPct === 40, "gap: over by $1,200; Reoccurring + Surprises take 30%; these budgets meet 40%");
+check(K.gap({ allowed: 160000, income: 800000, left: 80000, meets: true, reoccurring: 210000, surprises: 30000, share: 0.4 }).state === "under", "gap: under");
+check(K.gap({ allowed: null, income: 800000 }).state === "none" && K.gap(null).state === "none", "gap: none without a goal");
+check(K.gap({ allowed: 0, income: 1000, left: -1, meets: false, reoccurring: 0, surprises: 0, share: 0.7201 }).meetPct === 73, "the goal met rounds up to a whole %");
+var tl = K.tiles({ cats: [{ name: "Groceries", cents: 60000, how: "typed" }, { name: "Productivity", cents: null, how: "start" }, { name: "Cafe", cents: 10000 }] }, { "groceries|2027-01": 15000, "cafe|2027-01": -500 }, "2027-01");
+check(tl[0].pct === 25 && tl[1].pct === null && tl[1].budget === 0 && tl[2].pct === 0, "tiles: spent of budget; no budget has no %; a refund-only month rings at 0");
+
 console.log(fails ? fails + " FAILED" : "all Chartroom rule checks passed");
 process.exit(fails ? 1 : 0);

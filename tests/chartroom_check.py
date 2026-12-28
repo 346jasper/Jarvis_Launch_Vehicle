@@ -26,12 +26,41 @@ def check(ok, what):
 def serial(y, m, d, h=0, mi=0): return (datetime(y, m, d, h, mi) - datetime(1899, 12, 30)).total_seconds() / 86400
 
 SETTINGS = ["Value", 0.12, 0.04, 0.07, "", "", "Work", "Jensen", "Haley", "", "cal@example.com", 8, 9, 7, 6, 7, 6, 42, "", "", 30, 40, 96, 45,
-            "jensen.test@example.com", "haley.test@example.com"]
+            "jensen.test@example.com", "haley.test@example.com", "", "", "", "", "", "", "", "", "", "", 0.10, 40, 5, 0.5]   # B37 tithe rate, B40 goal
 HEAD = ["Title", "Description", "Urgency", "Posted by", "Posted", "Collected", "Collected by"]
+# ---------- made-up money for the Habits tab (P7) ----------
+def d(y, m, dd=1): return int(serial(y, m, dd))
+CATS = [["WET Design", "Income", "Income", 5000], ["Haley's Job", "Income", "Income", 3000], ["Tithe", "Tithe", "Expense", 800],
+        ["Rent", "Reoccurring", "Expense", 2000], ["Utilities", "Reoccurring", "Expense", 100], ["Groceries", "Habits", "Expense", 600],
+        ["Restaurants", "Habits", "Expense", 200], ["Productivity", "Habits", "Expense", "-"], ["Auto", "Surprises", "Expense", 300],
+        ["Unassigned", "Attention needed", "Expense", 0]]
+VENDORS = [["Market", "Groceries"], ["Cafe", "Restaurants"], ["Landlord", "Rent"], ["Power Co", "Utilities"], ["Garage", "Auto"],
+           ["Employer A", "WET Design"], ["Employer B", "Haley's Job"]]
+GROUPS = [["Income", "#22A04B", 1], ["Reoccurring", "#E6A700", 2], ["Habits", "#EF7A12", 3], ["Surprises", "#DD2B22", 4]]
+def lrow(dt, vendor, amt): return [dt, vendor, amt, "Chk", "", "", "", "", "", "", "", "Jensen", "", ""]
+LEDGER = []
+for (y, m), auto in zip([(2026, 9), (2026, 10), (2026, 11), (2026, 12)], [300, 0, 600, 300]):
+    LEDGER += [lrow(d(y, m, 1), "Employer A", 5000), lrow(d(y, m, 2), "Employer B", 3000), lrow(d(y, m, 3), "Landlord", 2000), lrow(d(y, m, 4), "Power Co", 100)]
+    if auto: LEDGER.append(lrow(d(y, m, 9), "Garage", auto))
+    LEDGER.append(lrow(d(y, m, 10), "Market", 500))
+LEDGER += [lrow(d(2027, 1, 5), "Market", 150), lrow(d(2027, 1, 6), "Cafe", 300)]   # January's spending so far (shows once it's January)
+MONTHLY = [[d(2026, m, 1)] for m in (9, 10, 11, 12)]
+NEST = [["Output", "Value"], ["This month", d(2026, 12, 1)], ["Average monthly expenses", 4000], ["Average monthly net", 2000], ["Invested value", 50000]]
 def fresh_tabs(cards=None):
-    return {"Settings": [["Setting %d" % (i + 1), v] for i, v in enumerate(SETTINGS)], "Bounty": [HEAD] + copy.deepcopy(cards or [])}
+    t = {"Settings": [["Setting %d" % (i + 1), v] for i, v in enumerate(SETTINGS)], "Bounty": [HEAD] + copy.deepcopy(cards or []),
+         "Categories": [["Category", "Group", "Kind", "Monthly budget"]] + copy.deepcopy(CATS), "Vendors": [["Vendor", "Default category", "Notes"]] + copy.deepcopy(VENDORS),
+         "Accounts": [["Account", "Used by", "Type"], ["Chk", "J&H", "Checking"]], "Ledger": [["Date"]] + copy.deepcopy(LEDGER),
+         "Groups": [["Group", "Color", "Order"]] + copy.deepcopy(GROUPS), "Monthly": [["Month"]] + copy.deepcopy(MONTHLY),
+         "Budgets": [["Month", "Category", "Budget", "Notes"]], "Crow's Nest": copy.deepcopy(NEST)}
+    return t
+SHEET_IDS = {}
 TABS = fresh_tabs()
-log = {"updates": [], "appends": [], "other": [], "hosts": set(), "cal": []}
+# the sheet's own years for the horizon check: worked out by js/horizon.js at the sheet's overhead
+import subprocess
+_y = json.loads(subprocess.check_output(["node", "-e", "var H=require('%s/js/horizon.js');var i=H.inputs(%s,[[0.12],[0.04],[0.07]]);var h=H.horizons(i,i.overhead);console.log(JSON.stringify([h.top.years,h.bottom.years]))" % (SITE, json.dumps(NEST))]))
+NEST += [["Years to aggressive target", _y[0]], ["Years to conservative target", _y[1]]]
+TABS["Crow's Nest"] = copy.deepcopy(NEST)
+log = {"updates": [], "appends": [], "other": [], "hosts": set(), "cal": [], "structural": []}
 def iso(y, m, d, h=0, mi=0): return datetime(y, m, d, h, mi, tzinfo=LA).isoformat()
 CAL = [
     {"id": "e1", "summary": "Dentist", "start": {"dateTime": iso(2026, 12, 28, 9)}, "end": {"dateTime": iso(2026, 12, 28, 10, 30)}, "htmlLink": "https://www.google.com/calendar/event?eid=e1", "location": "Main St"},
@@ -93,6 +122,10 @@ def handle(route, request):
     if "sheets.googleapis.com" in u:
         if state["expire"]: return route.fulfill(status=401, headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "Request had invalid authentication credentials."}}))
         path = urllib.parse.urlparse(u).path; q = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
+        if request.method == "GET" and re.search(r"/spreadsheets/[^/]+$", path):   # sheetGrid: tab ids and heights
+            for i, name in enumerate(TABS):
+                SHEET_IDS.setdefault(name, 9000 + i)
+            return ok({"sheets": [{"properties": {"sheetId": SHEET_IDS[n], "title": n, "gridProperties": {"rowCount": 1000}}} for n in TABS]})
         if path.endswith("/values:batchGet"):
             return ok({"valueRanges": [get_range(r) for r in q["ranges"]]})
         body = json.loads(request.post_data or "{}")
@@ -105,6 +138,15 @@ def handle(route, request):
                         if v is not None: setcell(tab, r1 + i, c1 + j, v)
                 log["updates"].append((d["range"], d["values"]))
             return ok({})
+        if re.search(r"/spreadsheets/[^/]+:batchUpdate$", path):   # structural (the Budgets save, as The Tally's)
+            names = {v: k for k, v in SHEET_IDS.items()}
+            for rq in body["requests"]:
+                if "updateCells" not in rq: log["other"].append("structural " + json.dumps(rq)[:80]); continue
+                st = rq["updateCells"]["start"]; tab = names[st["sheetId"]]
+                for j, c in enumerate(rq["updateCells"]["rows"][0]["values"]):
+                    uv = c["userEnteredValue"]; setcell(tab, st["rowIndex"] + 1, st["columnIndex"] + 1 + j, uv.get("numberValue", uv.get("stringValue")))
+                log["structural"].append((tab, st["rowIndex"] + 1, st["columnIndex"], rq["updateCells"]["rows"][0]["values"][0]["userEnteredValue"]))
+            return ok({"replies": []})
         if ":append" in path:
             rng = urllib.parse.unquote(path.split("/values/")[1].split(":append")[0])
             assert q.get("insertDataOption") == ["OVERWRITE"] and q.get("valueInputOption") == ["RAW"], q
@@ -128,7 +170,7 @@ URL = "http://127.0.0.1:%d/chartroom.html" % PORT
 
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-    def new_page(width=390, theme=None, signed=True, stored=None, tab="bounty"):
+    def new_page(width=390, theme=None, signed=True, stored=None, tab="bounty", now=None):
         ctx = b.new_context(timezone_id="America/Los_Angeles", viewport={"width": width, "height": 900}, device_scale_factor=2,
                             color_scheme="dark" if theme == "dark" else "light")
         ctx.route("**/*", handle)
@@ -140,7 +182,7 @@ with sync_playwright() as p:
             ctx.add_init_script("try { localStorage.setItem('jv-theme', '%s'); } catch (e) {}" % stored)
         page = ctx.new_page(); page._errs = []
         page.on("pageerror", lambda e: page._errs.append(str(e)))
-        page.clock.install(time=NOW)
+        page.clock.install(time=now or NOW)
         page.goto(URL)
         wait(page, 800)
         return page
@@ -218,8 +260,8 @@ with sync_playwright() as p:
     page.click(".c-tabs [data-tab=calendar]"); wait(page, 200)
     gcal = page.evaluate("() => { var a = document.getElementById('c-gcal'); return [a.textContent, a.getAttribute('href'), a.getAttribute('target')]; }")
     check(visible(page, "#c-gcal") and gcal == ["Open Google Calendar", "https://calendar.google.com/calendar/r", "_blank"], "Calendar tab: Open Google Calendar, in a new tab (%s)" % gcal)
-    page.click(".c-tabs [data-tab=habits]")
-    check("Coming soon" in txt(page, "#c-tab-habits") and not visible(page, "#c-tab-bounty"), "Habits tab says it's coming")
+    page.click(".c-tabs [data-tab=habits]"); wait(page, 300)
+    check(visible(page, "#h-month") and not visible(page, "#c-tab-bounty"), "the Habits tab opens")
     page.click(".c-tabs [data-tab=bounty]")
 
     # ---------- 3. posting ----------
@@ -329,6 +371,82 @@ with sync_playwright() as p:
     check(board(page)[-1] == ["ASAP (not one of the five)", "Hand-typed"], "an urgency typed by hand that isn't one of the five shows last, marked")
     page.context.close()
 
+    # ---------- 10b. Habits (P7) before January: a preview of January ----------
+    TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
+    page = new_page(tab="habits")
+    hd = page.evaluate("() => window.__chartroom.habits()")
+    check(hd and hd["ym"] == "2027-01", "Habits plans January 2027 before Jan 1 (%s)" % (hd and hd["ym"]))
+    pl = hd["plan"]
+    check(pl["income"] == 800000 and pl["incomeMonths"] == 3, "paychecks: the 3-month average, $8,000 (%s over %s)" % (pl["income"], pl["incomeMonths"]))
+    check(pl["reoccurring"] == 210000 and pl["surprises"] == 30000 and pl["months"] == 3, "Reoccurring $2,100 and Surprises $300: averages of the 3 finished months (%s, %s, %s)" % (pl["reoccurring"], pl["surprises"], pl["months"]))
+    check(pl["habits"] == 80000 and pl["allowed"] == 160000 and pl["left"] == 80000 and pl["meets"], "goal 50%: $4,000 − $2,400 = $1,600 allowed, $800 budgeted, $800 to spare")
+    check(txt(page, "#h-month") == "January 2027" and "budgets open Jan 1" in txt(page, "#h-monthnote"), "header: January 2027, budgets open Jan 1")
+    check(txt(page, "#h-goal") == "50%" and "$8,000" in txt(page, "#h-goalnote") and "$4,000" in txt(page, "#h-goalnote"), "goal card: 50% of $8,000 = $4,000")
+    rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
+    check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the math rows (%s)" % rows)
+    check("Under the goal by $800 a month" in txt(page, "#h-gap") and "under" in page.get_attribute("#h-gap", "class"), "under the goal: says so, by how much")
+    tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent])")
+    check(tl == [["Groceries", "$150 of $600", "25%"], ["Restaurants", "$300 of $200", "150%"], ["Productivity", "$0 of —", "–"]], "a tile per Habits category: January's spending (already on the Ledger) of each budget (%s)" % tl)
+    page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)
+    check(not visible(page, "#h-edit") and "can be changed from Jan 1" in txt(page, "#c-msg"), "before Jan 1 a tap explains the budgets open Jan 1; no editor")
+    port = page.evaluate("() => [...document.querySelectorAll('#h-port .h-half')].map(h => h.textContent)")
+    check(len(port) == 2 and "years" in port[0] and "12% growth covers overhead" in port[0] and "4% rule covers overhead" in port[1], "porthole: both horizons (%s)" % port)
+    check("$3,200" in txt(page, "#h-portnote") and "$4,000" in txt(page, "#h-portnote") and "Horizon check" not in txt(page, "#h-portnote"), "porthole overhead $3,200 (Reoccurring + Surprises + Habits) against $4,000 now; the sheet agrees")
+    exp = json.loads(subprocess.check_output(["node", "-e", "var H=require('%s/js/horizon.js');var i=H.inputs(%s,[[0.12],[0.04],[0.07]]);var h=H.horizons(i,3200);console.log(JSON.stringify([h.top.label,h.bottom.label]))" % (SITE, json.dumps(NEST))]))
+    check(exp[0] in port[0] and exp[1] in port[1], "porthole dates match LVHorizon at $3,200 (%s)" % exp)
+    page.screenshot(path=SHOTS + "/chartroom-habits-390-light.png", full_page=True)
+    # the goal: 5% a tap, stepped from a fresh read
+    n = len(log["updates"])
+    page.click("#h-minus"); wait(page, 600)
+    check(log["updates"][n:] == [("Settings!B40", [[0.45]])] and txt(page, "#h-goal") == "45%", "− writes Settings B40 = 45%, read back")
+    TABS["Settings"][39][1] = 0.40   # the other phone moved it meanwhile
+    page.click("#h-minus"); wait(page, 600)
+    check(log["updates"][-1] == ("Settings!B40", [[0.35]]), "the step starts from the cell as it is now (40% on the sheet → 35%)")
+    page.click("#h-minus"); wait(page, 600)
+    check(txt(page, "#h-goal") == "30%" and "Over the goal by $800 a month" in txt(page, "#h-gap") and "alone use" not in txt(page, "#h-gap"), "goal 30%: over by $800, room for Habits exactly $0")
+    page.click("#h-minus"); wait(page, 600)
+    check(txt(page, "#h-goal") == "25%", "goal now 25%")
+    check("Over the goal by $1,200 a month" in txt(page, "#h-gap") and "Reoccurring and Surprises alone use 30%" in txt(page, "#h-gap") and "we'd meet a 40% goal" in txt(page, "#h-gap"),
+          "over the goal: by $1,200, what Reoccurring + Surprises alone take, and the goal these budgets meet (%s)" % txt(page, "#h-gap"))
+    check("over" in page.get_attribute("#h-gap", "class") and "scold" not in txt(page, "#h-gap").lower(), "over: an orange edge, plain words")
+    page.screenshot(path=SHOTS + "/chartroom-habits-over-390-light.png", full_page=True)
+    TABS["Settings"][39][1] = 1.0
+    page.reload(); wait(page, 900)
+    n = len(log["updates"]); page.click("#h-plus"); wait(page, 600)
+    check(len(log["updates"]) == n and "stays at 100%" in txt(page, "#c-msg"), "+ at 100% writes nothing")
+    TABS["Settings"][39][1] = 0.5
+    check(not page._errs, "no page errors (%s)" % page._errs)
+    page.context.close()
+
+    # ---------- 10c. Habits in January: budgets can be changed ----------
+    page = new_page(tab="habits", now=datetime(2027, 1, 15, 12, 0, tzinfo=LA))
+    hd = page.evaluate("() => window.__chartroom.habits()")
+    check(hd["ym"] == "2027-01" and txt(page, "#h-monthnote") == "This month", "on Jan 15 the tab is this month's")
+    tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent, t.querySelectorAll('circle').length])")
+    check(tl[0] == ["Groceries", "$150 of $600", "25%", 2] and tl[1] == ["Restaurants", "$300 of $200", "150%", 3], "rings: spent this month; over 100%% gets the inner lap (%s)" % tl)
+    page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)
+    check(visible(page, "#h-edit") and txt(page, "#h-editlab") == "Groceries budget for January 2027" and page.input_value("#h-amt") == "600.00", "tapping a ring opens its budget, filled in")
+    page.fill("#h-amt", "650"); page.click("#h-save"); wait(page, 900)
+    b2 = TABS["Budgets"][1] if len(TABS["Budgets"]) > 1 else None
+    check(b2 and b2[0] == d(2027, 1, 1) and b2[1] == "Groceries" and b2[2] == 650 and b2[3] == "Changed on The Chartroom by Jensen, 2027-01-15.",
+          "the Budgets tab gets one row, as The Tally writes it: month, category, budget, note (%s)" % (b2,))
+    check(all(x[0] == "Budgets" for x in log["structural"]) and "Saved and read back" in txt(page, "#c-msg") and not visible(page, "#h-edit"), "only the Budgets tab is written; read back; the editor closes")
+    check(page.evaluate("() => window.__chartroom.habits().plan.habits") == 85000, "Habits budgets now $850")
+    page.locator("#h-tiles .h-tile").first.click(); page.fill("#h-amt", "700"); page.click("#h-save"); wait(page, 900)
+    check(len(TABS["Budgets"]) == 2 and TABS["Budgets"][1][2] == 700, "changing it again updates the same row, no second row")
+    page.locator("#h-tiles .h-tile").first.click(); page.fill("#h-amt", "abc"); page.click("#h-save"); wait(page, 300)
+    check("should look like 12.34" in txt(page, "#h-editerr"), "a bad amount says so, nothing written")
+    page.click("#h-cancel")
+    check(not page._errs, "no page errors (%s)" % page._errs)
+    page.context.close()
+    state["email"] = "haley.test@example.com"
+    page = new_page(tab="habits", now=datetime(2027, 1, 15, 12, 0, tzinfo=LA))
+    page.locator("#h-tiles .h-tile").nth(2).click(); page.fill("#h-amt", "200"); page.click("#h-save"); wait(page, 900)
+    check(TABS["Budgets"][2][1] == "Productivity" and TABS["Budgets"][2][2] == 200 and "by Haley" in TABS["Budgets"][2][3], "Haley can set a budget too (Productivity $200)")
+    page.context.close()
+    state["email"] = "jensen.test@example.com"
+    TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
+
     # ---------- 11. layout ----------
     for width in (360, 390):
         for theme in ("light", "dark"):
@@ -347,16 +465,22 @@ with sync_playwright() as p:
             small = page.evaluate("() => [...document.querySelectorAll('#c-tab-calendar a, #c-main .c-tabs button')].filter(b => !b.closest('[hidden]')).map(b => b.getBoundingClientRect().height).filter(h => h > 0 && h < 44).length")
             check(over <= 0 and small == 0, "%d px %s, Calendar: no sideways scroll, every tap target 44 px or more" % (width, theme))
             page.screenshot(path=SHOTS + "/chartroom-calendar-%d-%s.png" % (width, theme), full_page=True)
+            page.click(".c-tabs [data-tab=habits]"); wait(page, 600)
+            over = page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            small = page.evaluate("() => [...document.querySelectorAll('#c-tab-habits button')].filter(b => !b.closest('[hidden]')).map(b => b.getBoundingClientRect().height).filter(h => h > 0 && h < 44).length")
+            check(over <= 0 and small == 0, "%d px %s, Habits: no sideways scroll, every button 44 px or more" % (width, theme))
+            page.screenshot(path=SHOTS + "/chartroom-habits-%d-%s.png" % (width, theme), full_page=True)
             page.click(".c-tabs [data-tab=bounty]")
             page.context.close()
     page = new_page(theme="light", stored="dark")
     bg = page.evaluate("() => getComputedStyle(document.body).backgroundColor")
-    check(bg == "rgb(21, 18, 14)", "the Helm's saved dark switch (jv-theme) wins over the phone's light setting (%s)" % bg)
+    check(bg == "rgb(16, 19, 23)", "the Helm's saved dark switch (jv-theme) wins over the phone's light setting (%s)" % bg)
     page.context.close()
 
     hosts = sorted(h for h in log["hosts"] if h)
     check(set(hosts) <= {"127.0.0.1", "accounts.google.com", "sheets.googleapis.com", "www.googleapis.com"}, "only Google and this site contacted (%s)" % hosts)
-    check(all(r[0].startswith("'Bounty'!") for r in log["updates"]) and all(a[0] == "Bounty" for a in log["appends"]), "every write is on the Bounty tab")
+    check(all(r[0].startswith("'Bounty'!") or r[0] == "Settings!B40" for r in log["updates"]) and all(a[0] == "Bounty" for a in log["appends"]) and all(x[0] == "Budgets" for x in log["structural"]),
+          "every write is on the Bounty tab, Settings B40 or the Budgets tab")
     check(not log["other"], "no other calls (no deletes, nothing structural) (%s)" % log["other"])
     check(all(m == "GET" for m, u in log["cal"]), "the calendar is only read, never written")
     b.close()

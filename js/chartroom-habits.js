@@ -1,0 +1,232 @@
+/* chartroom-habits.js: the Chartroom's Habits tab (P7, Dec 27 2026). Read when the tab opens (and each minute while
+   it's open); writes only through the page's one save queue.
+   - The month: this month, or January 2027 until then (ChartroomCore.planMonth). Budgets change only for the current
+     month (PurserBudgets.editable), so before Jan 1 the tab is a preview: the goal works, the budgets open on Jan 1.
+   - Spending goal: Settings B40, 5% a tap, stepped from a fresh read of the cell and read back after.
+   - Room for Habits: PurserBudgets.habitsPlan (goal % x the paychecks' budget - Reoccurring - Surprises vs the Habits budgets).
+   - Habits: a ring per Habits category, drawn like the Cover's (the group's Groups color; a darker inner lap past 100%);
+     tap one to change its budget: PurserBudgets.changeOps → PurserReconcile.toRequests → read back (as The Tally does).
+   - The porthole: LVHorizon with overhead = Reoccurring + Surprises + the Habits budgets, next to today's two horizons. */
+(function (root) {
+  "use strict";
+  var K = root.ChartroomCore, P = root.PurserPlan, B = root.PurserBudgets, R = root.PurserReconcile, H = root.LVHorizon;
+  var RANGES = ["Settings!B1:B40", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:F", "Ledger!A2:N", "Groups!A2:C",
+    "Monthly!A2:V", "Budgets!A2:D", H.READS.nest];
+  var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+  var ctx = null, data = null, at = 0, loading = false, err = "", edit = null;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function svgEl(tag, attrs) { var e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (var k in attrs) e.setAttribute(k, attrs[k]); return e; }
+  function num(text) { return el("span", "num", text); }
+  function today() { return P.dateKey(new Date()); }
+  function dollars(c) { var s = P.money(Math.round(Math.abs(c) / 100) * 100).replace(/\.00$/, ""); return (c < 0 ? "−" : "") + s; }
+  function ymName(ym) { return MONTHS[+ym.slice(5, 7) - 1] + " " + ym.slice(0, 4); }
+  function pct(x) { return Math.round(x * 100) + "%"; }
+  function cssVar(n) { return getComputedStyle(document.documentElement).getPropertyValue(n).trim(); }
+  function mix(hex, toward, a) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex)) return hex;
+    var c = [1, 3, 5].map(function (i) { return parseInt(hex.substr(i, 2), 16); }), t = [1, 3, 5].map(function (i) { return parseInt(toward.substr(i, 2), 16); });
+    return "#" + c.map(function (v, i) { var x = Math.round(v + (t[i] - v) * a).toString(16); return x.length < 2 ? "0" + x : x; }).join("");
+  }
+  function dark() { var h = cssVar("--c-surface"); return /^#[0-9a-f]{6}$/i.test(h) && parseInt(h.substr(1, 2), 16) + parseInt(h.substr(3, 2), 16) + parseInt(h.substr(5, 2), 16) < 384; }
+
+  /* ---------- reading ---------- */
+  function load(force) {
+    if (!ctx || loading || (!force && (ctx.busy() || (data && Date.now() - at < 59000)))) return Promise.resolve();
+    loading = true;
+    return ctx.sheets.batchGet(RANGES).then(function (v) {
+      var st = v[0] || [];
+      var m = P.buildModel({ settings: st.slice(0, 26), vendors: v[1], categories: v[2], accounts: v[3], ledger: v[4], groups: v[5] });
+      var todayK = today(), ym = K.planMonth(todayK, B.RULES_FROM);
+      var plan = B.habitsPlan(m, { goal: st[39], rate: st[36], monthly: v[6], budgets: v[7] }, ym, todayK);
+      var d = { m: m, todayK: todayK, ym: ym, plan: plan, goal: B.readGoal(st[39]), sums: B.monthSums(m), budgets: v[7] || [], port: null, portErr: "" };
+      try {
+        var inp = H.inputs(v[8], st.slice(1, 4));
+        d.port = { inp: inp, check: H.check(inp), now: H.horizons(inp, inp.overhead), plan: null };
+        var over = (plan.reoccurring + plan.surprises + plan.habits) / 100;
+        if (over > 0) d.port.plan = H.horizons(inp, over);
+      } catch (e) { d.portErr = (e && e.message) || String(e); }
+      data = d; at = Date.now(); err = "";
+    }, function (e) {
+      if (e && (e.code === 401 || /signed out/.test(e.message))) ctx.fail(e);
+      err = "Couldn't read the budgets: " + ((e && e.message) || e) + ". Try again in a minute.";
+    }).then(function () { loading = false; paint(); });
+  }
+
+  /* ---------- painting ---------- */
+  function paint() {
+    var e = $("h-err"); e.textContent = err; e.hidden = !err;
+    $("h-body").hidden = !data;
+    if (!data) { $("h-month").textContent = "Habits"; $("h-monthnote").textContent = err ? "" : "Loading…"; return; }
+    var d = data, plan = d.plan, preview = d.ym > d.todayK.slice(0, 7);
+    $("h-month").textContent = ymName(d.ym);
+    $("h-monthnote").textContent = preview ? "Plan · budgets open " + MONTHS[+d.ym.slice(5, 7) - 1].slice(0, 3) + " 1" : "This month";
+    paintGoal(d, plan); paintRoom(d, plan); paintTiles(d, preview); paintPort(d);
+    ctx.paintBusy();
+  }
+  function paintGoal(d, plan) {
+    $("h-goal").textContent = d.goal == null ? "–" : pct(d.goal);
+    var n = $("h-goalnote"); n.innerHTML = "";
+    if (d.goal == null) { n.appendChild(document.createTextNode("Settings B40 isn't a percent between 0 and 100, so there's no goal. Type one there, then come back.")); return; }
+    if (plan.income > 0) {
+      n.appendChild(document.createTextNode("Paychecks " + (plan.incomeMonths ? "average " : "budgeted at ")));
+      n.appendChild(num(dollars(plan.income))); n.appendChild(document.createTextNode(" a month" + (plan.incomeMonths ? " (last " + plan.incomeMonths + ")" : "") + ", so the goal is "));
+      n.appendChild(num(dollars(plan.aim))); n.appendChild(document.createTextNode(". The Orbit's high-water mark follows it."));
+    } else n.appendChild(document.createTextNode("No paycheck budget for " + ymName(d.ym) + ", so the goal can't be worked out."));
+  }
+  function row(box, label, value, color, cls) {
+    var l = el("span", cls || ""); if (color) { var i = el("i", "h-key"); i.style.background = color; l.appendChild(i); }
+    l.appendChild(document.createTextNode(label)); box.appendChild(l); box.appendChild(el("span", "num h-r" + (cls ? " " + cls : ""), value));
+  }
+  function paintRoom(d, plan) {
+    var cR = P.groupColor(d.m, "Reoccurring") || "#e6a700", cS = P.groupColor(d.m, "Surprises") || "#dd2b22", cH = P.groupColor(d.m, "Habits") || "#ef7a12";
+    var bar = $("h-bar"); bar.innerHTML = "";
+    if (plan.income > 0) {
+      var total = Math.max(plan.income, plan.reoccurring + plan.surprises + plan.habits);
+      [[plan.reoccurring, cR], [plan.surprises, cS], [plan.habits, cH]].forEach(function (x) {
+        var s = el("div", "h-seg"); s.style.width = (x[0] / total * 100) + "%"; s.style.background = x[1]; bar.appendChild(s);
+      });
+      if (total > plan.income) { var cap = el("div", "h-cap"); cap.style.left = (plan.income / total * 100) + "%"; cap.appendChild(el("span", null, "Paychecks")); bar.appendChild(cap); }
+      if (d.goal != null) { var mk = el("div", "h-mark"); mk.style.left = (plan.aim / total * 100) + "%"; mk.appendChild(el("span", null, "Goal " + pct(d.goal))); bar.appendChild(mk); }
+    }
+    var avg = function (n) { return n ? " · avg " + n + " mo" : ""; };
+    var rows = $("h-rows"); rows.innerHTML = "";
+    if (plan.aim != null) row(rows, "Goal", dollars(plan.aim));
+    row(rows, "Reoccurring" + avg(plan.months), "−" + dollars(plan.reoccurring).replace("−", ""), cR);
+    row(rows, "Surprises" + avg(plan.months), "−" + dollars(plan.surprises).replace("−", ""), cS);
+    if (plan.allowed != null) row(rows, "Most Habits allowed", dollars(plan.allowed), null, "h-tot");
+    row(rows, "Habits budgets", dollars(plan.habits), cH);
+    var g = K.gap(plan), box = $("h-gap"); box.innerHTML = ""; box.className = "h-gap " + g.state;
+    if (g.state === "none") { box.appendChild(el("p", "c-mut", "Set a goal on Settings B40 to see the room for Habits.")); return; }
+    var b = el("b"); b.appendChild(document.createTextNode(g.state === "over" ? "Over the goal by " : "Under the goal by ")); b.appendChild(num(dollars(g.cents))); b.appendChild(document.createTextNode(" a month"));
+    box.appendChild(b);
+    box.appendChild(el("p", "c-mut", g.state === "over"
+      ? (plan.allowed < 0 ? "Reoccurring and Surprises alone use " + g.floorPct + "% of the paychecks. " : "") + "With these budgets we'd meet a " + g.meetPct + "% goal."
+      : "These budgets fit the " + pct(d.goal) + " goal, with room to spare."));
+  }
+  function ringSvg(t, color, isDark) {
+    var S = 84, cx = 42, Rr = 32, W = 10, Ci = 2 * Math.PI * Rr, p = t.pct;
+    var s = svgEl("svg", { width: S, height: S, viewBox: "0 0 84 84", "aria-hidden": "true" });
+    s.appendChild(svgEl("circle", { cx: cx, cy: cx, r: Rr, fill: "none", stroke: cssVar("--c-track") || "#e2e5ea", "stroke-width": W }));
+    if (p != null && p > 0) {
+      s.appendChild(svgEl("circle", { cx: cx, cy: cx, r: Rr, fill: "none", stroke: color, "stroke-width": W, "stroke-linecap": p >= 100 ? "butt" : "round",
+        "stroke-dasharray": (Ci * Math.min(p, 100) / 100) + " " + Ci, transform: "rotate(-90 42 42)" }));
+      if (p > 100) {
+        var r2 = 24, C2 = 2 * Math.PI * r2;
+        s.appendChild(svgEl("circle", { cx: cx, cy: cx, r: r2, fill: "none", stroke: mix(color, isDark ? "#ffffff" : "#000000", 0.35), "stroke-width": 3,
+          "stroke-linecap": "round", "stroke-dasharray": (C2 * Math.min(p - 100, 100) / 100) + " " + C2, transform: "rotate(-90 42 42)" }));
+      }
+    }
+    var txt = p == null ? "–" : Math.round(p) + "%", tx = svgEl("text", { x: cx, y: 47, "text-anchor": "middle", class: "h-rpct" + (txt.length > 4 ? " long" : "") });
+    tx.textContent = txt; s.appendChild(tx);
+    return s;
+  }
+  function paintTiles(d, preview) {
+    var color = P.groupColor(d.m, "Habits") || "#ef7a12", isDark = dark(), box = $("h-tiles"), list = K.tiles(d.plan, d.sums, d.ym);
+    $("h-catsh").textContent = "Habits · " + MONTHS[+d.ym.slice(5, 7) - 1];
+    $("h-catsnote").textContent = preview ? "Spent so far of each budget. Budgets can be changed from " + MONTHS[+d.ym.slice(5, 7) - 1].slice(0, 3) + " 1." : "Spent so far of each budget. Tap a ring to change its budget.";
+    box.innerHTML = "";
+    list.forEach(function (t) {
+      var b = el("button", "h-tile" + (edit && edit.cat === t.name ? " on" : "")); b.type = "button"; b.setAttribute("data-act", "tile");
+      b.setAttribute("aria-label", t.name + ": " + dollars(Math.max(0, t.spent)) + " spent of " + (t.budget ? dollars(t.budget) : "no budget"));
+      b.appendChild(ringSvg(t, color, isDark)); b.appendChild(el("span", "h-tn", t.name));
+      b.appendChild(el("span", "num h-tm", dollars(Math.max(0, t.spent)) + " of " + (t.budget ? dollars(t.budget) : "—")));
+      b.addEventListener("click", function () { openEdit(t); });
+      box.appendChild(b);
+    });
+    var f = $("h-edit"); f.hidden = !edit;
+    if (edit) { $("h-editlab").textContent = edit.cat + " budget for " + ymName(d.ym); var er = $("h-editerr"); er.textContent = edit.err || ""; er.hidden = !edit.err; }
+  }
+  function halfText(box, h, kind, up) {
+    var wrap = el("div", "h-half " + (up ? "up" : "down"));
+    if (!up) wrap.appendChild(el("div", "h-k", kind));
+    if (h.state === "years") { var y = el("div", "h-y num", h.years.toFixed(1)); y.appendChild(el("small", null, " years")); wrap.appendChild(y); wrap.appendChild(el("div", "h-w", h.label)); }
+    else wrap.appendChild(el("div", "h-y", h.state === "covered" ? "Covered now" : "Not reached at this pace"));
+    if (up) wrap.appendChild(el("div", "h-k", kind));
+    box.appendChild(wrap);
+  }
+  function paintPort(d) {
+    var box = $("h-port"), note = $("h-portnote"); box.innerHTML = ""; note.innerHTML = "";
+    if (!d.port || !d.port.plan) { note.textContent = d.portErr ? "Can't draw the porthole: " + d.portErr : "No overhead to work from yet."; return; }
+    var pl = d.port.plan, now = d.port.now;
+    var svg = svgEl("svg", { viewBox: "0 0 240 240", "aria-hidden": "true" });
+    svg.appendChild(svgEl("path", { d: "M6 116 A114 114 0 0 1 234 116 Z", fill: "var(--c-port-top)" }));
+    svg.appendChild(svgEl("path", { d: "M6 124 A114 114 0 0 0 234 124 Z", fill: "var(--c-port-bottom)" }));
+    box.appendChild(svg);
+    var glass = el("div", "h-glass");
+    halfText(glass, pl.top, Math.round(pl.top.rate * 1000) / 10 + "% growth covers overhead", true);
+    halfText(glass, pl.bottom, Math.round(pl.bottom.rate * 1000) / 10 + "% rule covers overhead", false);
+    box.appendChild(glass);
+    var nowText = function (h) { return h.state === "years" ? h.label : h.state === "covered" ? "covered" : "not reached"; };
+    note.appendChild(document.createTextNode("Overhead ")); note.appendChild(num(dollars(Math.round(pl.overhead * 100))));
+    note.appendChild(document.createTextNode(" a month (Reoccurring + Surprises + these Habits budgets), against ")); note.appendChild(num(dollars(Math.round(now.overhead * 100))));
+    note.appendChild(document.createTextNode(" now. Today: " + nowText(now.top) + " and " + nowText(now.bottom) + "."));
+    if (d.port.check) { note.appendChild(el("br")); note.appendChild(el("span", "c-bad", d.port.check)); }
+  }
+
+  /* ---------- the goal (Settings B40) ---------- */
+  function step(dir) {
+    if (!data || ctx.busy()) return;
+    ctx.run(function () {
+      return ctx.sheets.batchGet(["Settings!B40"]).then(function (v) {
+        var now = B.readGoal(v[0]);
+        if (now == null) throw new Error("Settings B40 isn't a percent, so it wasn't changed. Fix it on the sheet first");
+        var next = K.goalStep(now, dir);
+        if (next === now) return ctx.say("The goal stays at " + pct(now) + " (5% to 100%).", "ok");
+        return ctx.sheets.batchUpdate([{ range: "Settings!B40", values: [[next]] }]).then(function () { return ctx.sheets.batchGet(["Settings!B40"]); }).then(function (w) {
+          var got = B.readGoal(w[0]);
+          if (got == null || Math.abs(got - next) > 1e-9) ctx.say("Settings B40 was written but reads back as " + JSON.stringify(w[0]) + ". Tell Claude before going on.", "bad");
+          else ctx.say("Goal set to " + pct(next) + ". The Orbit's high-water mark follows it.", "ok");
+        });
+      }).then(function () { return load(true); });
+    }).catch(function (e) { ctx.fail(e); });
+  }
+
+  /* ---------- a budget (the Budgets tab, as The Tally writes it) ---------- */
+  function openEdit(t) {
+    if (!data || ctx.busy()) return;
+    if (!B.editable(data.m, t.name, data.ym, data.todayK)) {
+      ctx.say(data.ym > data.todayK.slice(0, 7) ? t.name + "'s " + MONTHS[+data.ym.slice(5, 7) - 1] + " budget can be changed from " + MONTHS[+data.ym.slice(5, 7) - 1].slice(0, 3) + " 1." : t.name + "'s budget can't be changed for this month.", "ok");
+      return;
+    }
+    edit = { cat: t.name, err: "" }; paint();
+    var inp = $("h-amt"); inp.value = t.budget ? (t.budget / 100).toFixed(2) : ""; inp.focus(); inp.select();
+    $("h-edit").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+  function closeEdit() { edit = null; paint(); }
+  function save() {
+    if (!edit || !data || ctx.busy()) return;
+    var a = P.parseAmount($("h-amt").value);
+    if (!a.ok) { edit.err = a.why; paint(); return; }
+    var cat = edit.cat, ym = data.ym, todayK = today(), cents = a.cents;
+    ctx.run(function () {
+      return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:D"]).then(function (v) {
+        var m = P.buildModel({ categories: v[1] });
+        var res = B.changeOps(m, v[0] || [], cat, ym, cents, "", ctx.person(), todayK, "The Chartroom");
+        if (res.why) throw Object.assign(new Error(res.why), { mine: true });
+        return ctx.sheets.sheetGrid().then(function (g) { return ctx.sheets.structural(R.toRequests(res.ops, g.ids, g.rows)); })
+          .then(function () { return ctx.sheets.batchGet(["Budgets!A2:D"]); })
+          .then(function (w) {
+            var bad = R.verify(res.ops, { Budgets: w[0] || [] });
+            if (bad.length) ctx.say(cat + "'s budget was written, but these cells don't read back as written: " + bad.join(", ") + ". Tell Claude before going on.", "bad");
+            else ctx.say(cat + " budget for " + ymName(ym) + ": " + P.money(cents) + ". Saved and read back.", "ok");
+            edit = null;
+          });
+      }).then(function () { return load(true); });
+    }).catch(function (e) {
+      if (e && e.mine && edit) { edit.err = e.message; paint(); } else { if (edit) edit.err = "Not saved. Nothing was half-written; try again."; ctx.fail(e); paint(); }
+    });
+  }
+
+  root.ChartroomHabits = {
+    init: function (c) {
+      ctx = c;
+      $("h-minus").addEventListener("click", function () { step(-1); });
+      $("h-plus").addEventListener("click", function () { step(1); });
+      $("h-cancel").addEventListener("click", closeEdit);
+      $("h-edit").addEventListener("submit", function (e) { e.preventDefault(); save(); });
+    },
+    load: load, paint: paint, data: function () { return data; }
+  };
+})(this);

@@ -213,7 +213,35 @@
   function shortKey(k) { var d = new Date(keyMs(k)); return MON[d.getMonth()] + " " + d.getDate(); }
   function weekLabel(monday) { return "Week of " + shortKey(monday); }
 
+  /* ---------- Habits tab (P7): the money math is PurserBudgets.habitsPlan and LVHorizon; these are the tab's own rules ---------- */
+  var GOAL_STEP = 0.05, GOAL_MIN = 0.05, GOAL_MAX = 1;   // 5% a tap (Jensen, Dec 27), Settings B40
+  var HABITS_FROM = "2027-01";                            // the first month the new averages run (PurserBudgets.RULES_FROM)
+  // the month the tab plans: this month, or January 2027 until then (Jensen, Dec 27: open on January now)
+  function planMonth(todayK, from) { var ym = String(todayK).slice(0, 7), f = from || HABITS_FROM; return ym < f ? f : ym; }
+  // one tap of − (dir -1) or + (dir +1) from the goal as read now: to the next 5% step, kept between 5% and 100%
+  function goalStep(goal, dir) {
+    var g = typeof goal === "number" && isFinite(goal) ? goal : 0.5;
+    var steps = g / GOAL_STEP, next = dir > 0 ? Math.floor(steps + 1e-9) + 1 : Math.ceil(steps - 1e-9) - 1;
+    return Math.round(Math.min(GOAL_MAX, Math.max(GOAL_MIN, next * GOAL_STEP)) * 100) / 100;
+  }
+  // habitsPlan → what the gap line says. state "over" / "under" / "none" (no goal or no paycheck budget);
+  // floor = the share Reoccurring + Surprises alone take; meetPct = the smallest whole goal % these budgets meet
+  function gap(plan) {
+    if (!plan || plan.allowed == null || !(plan.income > 0)) return { state: "none" };
+    return { state: plan.meets ? "under" : "over", cents: Math.abs(plan.left),
+      floorPct: Math.round((plan.reoccurring + plan.surprises) / plan.income * 100),
+      meetPct: Math.ceil(plan.share * 100 - 1e-9) };
+  }
+  // each Habits category's tile: budget and spent this month (cents; refunds can make spent < 0, the ring starts at 0)
+  function tiles(plan, sums, ym) {
+    return (plan && plan.cats || []).map(function (c) {
+      var spent = (sums && sums[String(c.name).toLowerCase() + "|" + ym]) || 0, b = c.cents > 0 ? c.cents : 0;
+      return { name: c.name, budget: b, spent: spent, pct: b > 0 ? Math.max(0, spent) / b * 100 : null, how: c.how, since: c.since };
+    });
+  }
+
   var api = {
+    GOAL_STEP: GOAL_STEP, HABITS_FROM: HABITS_FROM, planMonth: planMonth, goalStep: goalStep, gap: gap, tiles: tiles,
     MONTHS_AHEAD: MONTHS_AHEAD, calWindow: calWindow, eventsUrl: eventsUrl, calEvent: calEvent, agenda: agenda,
     dayLabel: dayLabel, timeLabel: timeLabel, weekLabel: weekLabel, dayKey: dayKey,
     TAB: TAB, LAST: LAST, URGENCY: URGENCY, DEFAULT_URGENCY: DEFAULT_URGENCY, MAX_TITLE: MAX_TITLE, MAX_DESC: MAX_DESC, COL: COL,
