@@ -89,7 +89,6 @@ details[open]>summary::after{transform:translateY(2px) rotate(-135deg)}
 .fig{position:relative;height:240px}
 .fig>svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 svg text{font-family:var(--f-body);font-size:13px;fill:var(--muted)}
-svg text.mark{fill:var(--o-mark);font-size:12px;font-weight:600;paint-order:stroke;stroke:var(--hull);stroke-width:4px}
 svg text.end{font-family:var(--f-display);font-size:14px;font-weight:600;paint-order:stroke;stroke:var(--hull);stroke-width:4px}
 .empty{color:var(--muted);font-size:var(--fs-s);text-align:center;padding:var(--s4) 0}
 .legend{display:flex;gap:var(--s3);flex-wrap:wrap;font-size:var(--fs-s);color:var(--muted)}
@@ -113,6 +112,8 @@ svg text.end{font-family:var(--f-display);font-size:14px;font-weight:600;paint-o
 .chipbtn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:54px;padding:6px 0;border-radius:14px;line-height:1.15;text-align:center;letter-spacing:-.01em;font-size:clamp(11px,3.1vw,13px)!important;hyphens:manual;border:1px solid var(--rule);background:var(--space-2);font-size:var(--fs-s);color:var(--ink)}
 .chipbtn i{width:12px;height:12px;border-radius:3px}
 .chipbtn.ln i{height:3px;width:16px;border-radius:2px}
+.chipbtn.dot{gap:3px}
+.chipbtn small{font-size:inherit;color:var(--muted)}
 .chipbtn.dot i{height:0;width:18px;border-radius:0;background:none!important;border-top:3px dotted var(--o-mark)}
 .chipbtn[aria-pressed=false]{opacity:.4;text-decoration:line-through}
 .oread{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fs-s);color:var(--muted);min-height:1.5em}

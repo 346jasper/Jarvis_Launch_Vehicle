@@ -187,8 +187,8 @@ with sync_playwright() as p:
         return page.evaluate("""() => { const l = document.getElementById('o-mark'); if (!l) return null;
           const t = [...document.querySelectorAll('#o-svg text[text-anchor=end]')].map(e => [e.textContent, +e.getAttribute('y') - 4]);
           const v = s => s === '0' ? 0 : parseFloat(s) * 1000, a = t[0], b = t[t.length - 1], y = +l.getAttribute('y1');
-          return {dollars: v(a[0]) + (y - a[1]) / (b[1] - a[1]) * (v(b[0]) - v(a[0])), text: document.querySelector('#o-svg text.mark').textContent}; }""")
-    mk = mark(); check(mk and abs(mk["dollars"] - 2750) < 15 and mk["text"] == "50% mark · $2,750", "Orbit: high-water mark drawn at $2,750 (%s)" % mk)
+          return {dollars: v(a[0]) + (y - a[1]) / (b[1] - a[1]) * (v(b[0]) - v(a[0])), text: document.querySelector('#o-chips [data-k=mark] small').textContent, onChart: /mark/.test(document.getElementById('o-svg').textContent)}; }""")
+    mk = mark(); check(mk and abs(mk["dollars"] - 2750) < 15 and mk["text"] == "50% · $2,750" and not mk["onChart"], "Orbit: high-water mark drawn at $2,750, its numbers on the chip and not on the chart (%s)" % mk)
     check("50% of our average paychecks" in txt(page, "#notes"), "Notes explain the mark")
     check(not page.query_selector("#o-chips [data-k=W]"), "Simple view: no Unassigned chip")
     page.click(".seg [data-m=d]"); wait(page, 200)

@@ -119,7 +119,7 @@ try { const o = JSON.parse(localStorage.getItem('lv-orbit-view') || 'null'); if 
 const saveO = () => { try { localStorage.setItem('lv-orbit-view', JSON.stringify({mode: oMode, hidden: [...oHidden]})); } catch(e){} };
 function orbitChips(){
   $('o-chips').innerHTML = Object.entries(OSER).filter(([k,v]) => (v.line || v.mode === oMode) && (!v.ifAny || (orbit && orbit.months.some(m => m[k] > 0))) && (k !== 'mark' || mark)).map(([k,v]) =>
-    `<button type="button" class="chipbtn${v.line ? ' ln' : ''}${v.dot ? ' dot' : ''}${['T','N','nap'].includes(k) && oMode === 'd' ? ' row' : ''}" data-k="${k}" aria-pressed="${!oHidden.has(k)}"><i style="background:${v.color}"></i>${esc(v.name)}</button>`).join('');
+    `<button type="button" class="chipbtn${v.line ? ' ln' : ''}${v.dot ? ' dot' : ''}${['T','N','nap'].includes(k) && oMode === 'd' ? ' row' : ''}" data-k="${k}" aria-pressed="${!oHidden.has(k)}"><i style="background:${v.color}"></i>${esc(v.name)}${k === 'mark' ? `<small>${mark.pct} · ${money0(mark.v)}</small>` : ''}</button>`).join('');
   $('o-chips').classList.toggle('det', oMode === 'd'); $('o-chips').classList.toggle('una', !!$('o-chips').querySelector('[data-k=W]'));
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === oMode)));
 }
@@ -155,8 +155,7 @@ function drawOrbit(){
   let hw = '';
   if (mark && on('mark')){
     const y = Y(mark.v).toFixed(1);
-    hw = `<line id="o-mark" x1="${pl}" x2="${Wd-pr}" y1="${y}" y2="${y}" stroke="var(--o-mark)" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 7"/>` +
-      `<text class="mark" x="${pl+6}" y="${(+y-8).toFixed(1)}">${mark.pct} mark · ${money0(mark.v)}</text>`;
+    hw = `<line id="o-mark" x1="${pl}" x2="${Wd-pr}" y1="${y}" y2="${y}" stroke="var(--o-mark)" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 7"/>`;
   }
   const ip = ms[ms.length-1].inProgress ? ms[ms.length-1] : null;
   if (ip) a += `<rect x="${X(new Date(ip.key + '-01T00:00:00').getTime())}" y="${pt}" width="${X(end) - X(new Date(ip.key + '-01T00:00:00').getTime())}" height="${Ht-pt-pb}" fill="var(--hull)" opacity=".45"/><text x="${(X(new Date(ip.key + '-01T00:00:00').getTime()) + X(end))/2}" y="${pt+12}" text-anchor="middle">so far</text>`;
