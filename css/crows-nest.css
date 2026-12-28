@@ -95,7 +95,7 @@ svg text.end{font-family:var(--f-display);font-size:14px;font-weight:600;paint-o
 .legend i{display:inline-block;width:18px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px}
 
 /* orbit */
-:root{--o-inc:#3fbf7f;--o-exp:#e5484d;--o-t:#1f9d63;--o-u:#3fbf7f;--o-r:#8ee0b0;--o-q:#c8f5dc;--o-n:#b4232a;--o-o:#e5484d;--o-p:#ff8a65;--o-w:#2fb5a8;--o-mark:#f4f7ff;--o-nap:#d58bff;--o-work:#7fd6ff;--o-ex:#ffd166}
+:root{--o-inc:#3fbf7f;--o-exp:#e5484d;--o-t:#1f9d63;--o-u:#3fbf7f;--o-r:#8ee0b0;--o-q:#c8f5dc;--o-n:#b4232a;--o-o:#e5484d;--o-p:#ff8a65;--o-w:#ffc299;--o-mark:#f4f7ff;--o-nap:#d58bff;--o-work:#7fd6ff;--o-ex:#ffd166}
 .ofig{height:320px}
 .omonths{position:absolute;left:0;right:0;bottom:0;height:40px}
 .omonths button{position:absolute;bottom:2px;transform:translateX(-50%);min-height:34px;min-width:34px;padding:0 10px;border:1px solid var(--muted);border-radius:999px;background:var(--space-2);font-size:13px;color:var(--ink);white-space:nowrap}
