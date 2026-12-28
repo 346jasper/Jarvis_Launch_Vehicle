@@ -3,7 +3,8 @@
    the data module S = {getRange, writeRange, appendRows} (js/crows-nest.js builds it on sheetapi.js).
    Changes from the artifact (site move, Nov 30): the sample data module is gone; the exercise minimums come from
    Settings B38:B39 (was the EXERCISE_MIN constant); before appending to VTI History the dates are re-read and any
-   already there are skipped; each Monthly G cell is re-read and written only if still blank. Everything else,
+   already there are skipped; each Monthly G cell is re-read and written only if still blank. Dec 27: Monthly W
+   (Unassigned) counts in the Orbit's overhead, and Settings B4 (growth) is read with B2 and B3. Everything else,
    including the anchor code and the Orbit math, is unchanged. Works in the browser and in node (tests). */
 // ---------- Anchor (V1 on VTI): same code as the Squigs 7 Tracker, plus the slope c1 ----------
 const W = Math.round(8.74*252), TRIM = 0.006, SYM = 0.481, IT = 2, CHART_DAYS = 252, GROWTH_MONTHS = 60;
@@ -118,9 +119,9 @@ async function refresh(S, now = new Date()){
   const series = []; for (let i = Math.max(W, L - CHART_DAYS + 1); i <= L; i++) series.push([hist[i].date, hist[i].close, anchorFit(lp, i).a]);
   // (4) only then read the Crow's Nest tab, by label
   const cn = {}; for (const r of await S.getRange("Crow's Nest!A1:B60")) if (r[0]) cn[String(r[0]).trim()] = r[1] === undefined ? '' : r[1];
-  const rates = await S.getRange('Settings!B2:B3');
+  const rates = await S.getRange('Settings!B2:B4');
   const orbit = await readOrbit(S, now);
-  return {cn, orbit, rates: [rates[0] && rates[0][0], rates[1] && rates[1][0]], series, writes, notes, anchor: today.a, growth, close: hist[L], through: hist[ti-1].date, when: now.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})};
+  return {cn, orbit, rates: [0,1,2].map(i => rates[i] && rates[i][0]), series, writes, notes, anchor: today.a, growth, close: hist[L], through: hist[ti-1].date, when: now.toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})};
 }
 
 // ---------- Orbit tracker math (Spec: Orbit tracker rows) ----------
@@ -132,12 +133,12 @@ function minutesOf(r){                                // Time Log row -> minutes
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoOf(d); };
 function orbitMonths(monthly, now){
   const cur = isoOf(now).slice(0,7), out = [];
-  const v = (r,c) => { const x = num(r['ABCDEFGHIJKLMNOPQRSTUV'.indexOf(c)]); return isFinite(x) ? x : 0; };
+  const v = (r,c) => { const x = num(r['ABCDEFGHIJKLMNOPQRSTUVW'.indexOf(c)]); return isFinite(x) ? x : 0; };
   for (const r of monthly){
     const key = monthKey(r[0]); if (!key || key > cur) continue;
-    const m = {key, T: v(r,'T'), U: v(r,'U'), R: v(r,'R'), Q: v(r,'Q'), N: v(r,'N'), O: v(r,'O'), P: v(r,'P'), inProgress: key === cur};
-    if (m.T + m.U + m.R + m.Q + m.N + m.O + m.P <= 0) continue;
-    m.pay = m.T + m.U; m.gross = m.T + m.U + m.R; m.income = m.gross - m.Q; m.overhead = m.N + m.O + m.P;   // income after tithe; Surprise income (S) never drawn
+    const m = {key, T: v(r,'T'), U: v(r,'U'), R: v(r,'R'), Q: v(r,'Q'), N: v(r,'N'), O: v(r,'O'), P: v(r,'P'), W: v(r,'W'), inProgress: key === cur};
+    if (m.T + m.U + m.R + m.Q + m.N + m.O + m.P + m.W <= 0) continue;
+    m.pay = m.T + m.U; m.gross = m.T + m.U + m.R; m.income = m.gross - m.Q; m.overhead = m.N + m.O + m.P + m.W;   // income after tithe; Surprise income (S) never drawn
     out.push(m);
   }
   return out.sort((a,b) => a.key < b.key ? -1 : 1);
@@ -165,7 +166,7 @@ function orbitWeeks(timeLog, napkinLog, s, now){
     ex: w.exYes / (2 * w.days)}));
 }
 async function readOrbit(S, now = new Date()){
-  const [monthly, set, tl, nl, tg, em] = await Promise.all([S.getRange('Monthly!A2:V'), S.getRange('Settings!B7:B9'), S.getRange('Time Log!A2:F'), S.getRange('Napkin Log!A2:Q'), S.getRange('Settings!B27:B29'), S.getRange('Settings!B38:B39')]);
+  const [monthly, set, tl, nl, tg, em] = await Promise.all([S.getRange('Monthly!A2:W'), S.getRange('Settings!B7:B9'), S.getRange('Time Log!A2:F'), S.getRange('Napkin Log!A2:Q'), S.getRange('Settings!B27:B29'), S.getRange('Settings!B38:B39')]);
   const cell = (g, i) => g[i] && g[i][0] !== undefined ? g[i][0] : '';
   const s = {workName: String(cell(set,0)).trim(), p1: String(cell(set,1)).trim(), p2: String(cell(set,2)).trim(), start: cell(tg,0), target: (num(cell(tg,1)) || 0) + (num(cell(tg,2)) || 0)};
   // daily exercise minimums: Settings B38 (person 1, Jensen) and B39 (person 2, Haley). A blank or non-number cell means that person's days never count.

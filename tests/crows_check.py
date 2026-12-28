@@ -5,7 +5,7 @@ reads, USER_ENTERED writes, appends with OVERWRITE.
 Checks: the icon bar; nothing shows and nothing is read until Refresh; Refresh signs in from the tap; exactly which
 cells the first Refresh writes, how (USER_ENTERED, one appended row) and in what order (the Crow's Nest tab read
 last); the porthole, notes, napkin, tithe, Orbit and VTI chart drawn from it; no sample "would write" list; the last
-result kept on the phone (lv-crows-nest-v2) and shown on reopen without reading the sheet; a second Refresh writes
+result kept on the phone (lv-crows-nest-v3) and shown on reopen without reading the sheet; a second Refresh writes
 only B5, B6 and B31; a double tap runs one Refresh; an expired sign-in says so and the next tap reconnects; layout at
 360 and 390 px with nothing wider than the screen. Screenshots go to /tmp/lv-shots.
 
@@ -169,7 +169,7 @@ with sync_playwright() as p:
     check(txt(page, "#p-ay") == "8.0years" and txt(page, "#p-ad") == "Oct 2034", "top: 8.0 years, Oct 2034 (%s / %s)" % (txt(page, "#p-ay"), txt(page, "#p-ad")))
     check(txt(page, "#p-cy") == "12.0years" and txt(page, "#p-cd") == "Oct 2038", "bottom: 12.0 years, Oct 2038")
     check(txt(page, "#p-rate") == "90.8%", "rate needed now 90.8%")
-    check(txt(page, "#p-ar") == "11.1%" and txt(page, "#p-cr") == "6.7%", "rate labels from Settings B2:B3: %s / %s" % (txt(page, "#p-ar"), txt(page, "#p-cr")))
+    check(txt(page, "#p-ar") == "11.1%" and txt(page, "#p-cr") == "4%", "rate labels from Settings B2:B3: %s / %s" % (txt(page, "#p-ar"), txt(page, "#p-cr")))
     check(txt(page, "#last").startswith("Refreshed Nov 30"), "header: %s" % txt(page, "#last"))
     check(txt(page, "#nap-num") == "4", "napkin today 4 (Crow's Nest tab)")
     check("$150" in txt(page, "#tithe") and "to deposit" in txt(page, "#tithe"), "tithe: $150 to deposit")
@@ -180,9 +180,27 @@ with sync_playwright() as p:
     check("was already" not in txt(page, "#status") and not visible(page, "#status"), "no status line after a clean Refresh")
     page.click(".notes > summary"); wait(page, 200)
     check("$25,200" in txt(page, "#notes") and "through 2026-11-27" in txt(page, "#notes"), "Notes filled with this Refresh's values (overhead, anchor fitted through Nov 27)")
+    check(txt(page, ".hz.down") == "4%rule covers overhead" and "4% rule for retirement" in txt(page, "#notes"), "bottom label and Notes name the 4%% rule: %s" % txt(page, ".hz.down"))
+    check("growing 6.7% a year" in txt(page, "#notes"), "Notes: the growth is Settings B4 (6.7%), not B3's 4%")
+    # the high-water mark: 50% x $5,500 = $2,750, at the right height, in both views, with a chip that hides it
+    def mark():
+        return page.evaluate("""() => { const l = document.getElementById('o-mark'); if (!l) return null;
+          const t = [...document.querySelectorAll('#o-svg text[text-anchor=end]')].map(e => [e.textContent, +e.getAttribute('y') - 4]);
+          const v = s => s === '0' ? 0 : parseFloat(s) * 1000, a = t[0], b = t[t.length - 1], y = +l.getAttribute('y1');
+          return {dollars: v(a[0]) + (y - a[1]) / (b[1] - a[1]) * (v(b[0]) - v(a[0])), text: document.querySelector('#o-svg text.mark').textContent}; }""")
+    mk = mark(); check(mk and abs(mk["dollars"] - 2750) < 15 and mk["text"] == "50% mark · $2,750", "Orbit: high-water mark drawn at $2,750 (%s)" % mk)
+    check("50% of our average paychecks" in txt(page, "#notes"), "Notes explain the mark")
+    check(not page.query_selector("#o-chips [data-k=W]"), "Simple view: no Unassigned chip")
+    page.click(".seg [data-m=d]"); wait(page, 200)
+    check(mark() is not None and page.query_selector("#o-chips [data-k=W]") is not None, "Detailed view: the mark, and an Unassigned chip because Sep has some")
+    page.screenshot(path=SHOTS + "/crows-390-detailed.png", full_page=True)
+    page.click("#o-chips [data-k=mark]"); wait(page, 200); check(mark() is None, "its chip hides the mark")
+    page.click("#o-chips [data-k=mark]"); page.click(".seg [data-m=s]"); wait(page, 200)
+    page.click("#o-months [data-i='1']"); wait(page, 200)
+    check("Overhead $2,190" in txt(page, "#o-read"), "Sep's overhead counts its $90 Unassigned: %s" % txt(page, "#o-read"))
     page.screenshot(path=SHOTS + "/crows-390-refreshed.png", full_page=True)
-    stored = page.evaluate("() => JSON.parse(localStorage.getItem('lv-crows-nest-v2') || 'null')")
-    check(stored and stored["cn"]["Years to aggressive target"] == "8.0", "last result kept on the phone (lv-crows-nest-v2)")
+    stored = page.evaluate("() => JSON.parse(localStorage.getItem('lv-crows-nest-v3') || 'null')")
+    check(stored and stored["cn"]["Years to aggressive target"] == "8.0", "last result kept on the phone (lv-crows-nest-v3)")
 
     # ---------- 3. reopen: the last result shows without reading the sheet ----------
     n_reads = len(log["reads"])

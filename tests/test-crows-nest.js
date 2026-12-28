@@ -70,6 +70,7 @@ const cellsWritten = sh => writesOf(sh).map(e => e[0] === "append" ? e[1] + " ro
   check(cnRead > lastWrite, "the Crow's Nest tab is read only after every write");
   check(!sh.log.some(e => e[0] !== "read" && /Crow's Nest/.test(e[1])), "the Crow's Nest tab is never written");
   check(res.cn["Years to aggressive target"] === "8.0" && res.rates[0] === "11.1%", "the page gets the Crow's Nest outputs by label and the rates from Settings B2:B3");
+  check(JSON.stringify(res.rates) === JSON.stringify(["11.1%", "4.0%", "6.7%"]), "rates: B2 top, B3 the 4% rule, B4 growth, each its own cell");
   check(res.through === "2026-11-27", "today's anchor is fitted on closes through Nov 27 (before today), even with today's close saved");
 
   // ---------- 2. a second Refresh the same evening ----------
@@ -139,6 +140,8 @@ const cellsWritten = sh => writesOf(sh).map(e => e[0] === "append" ? e[1] + " ro
   sh9.tabs.Settings[38][1] = "";
   check(near((await C.readOrbit(sh9, NOW)).weeks[0].ex, 0, 1e-9), "B39 blank: Haley's days never count (no made-up default)");
   check(o9.months.length === 4 && o9.months[3].inProgress && o9.months[2].R === 500, "monthly mountains: Aug to Nov, Nov in progress, Oct's Passive as it happened");
+
+  check(o9.months[1].W === 90 && near(o9.months[1].overhead, 1000 + 800 + 300 + 90, 1e-9) && o9.months[0].overhead === 2100, "Orbit overhead = Reoccurring + Habits + Surprises + Unassigned (Monthly W, Sep's $90)");
 
   console.log("\n" + pass + " checks, " + fail + " failed");
   process.exit(fail ? 1 : 0);

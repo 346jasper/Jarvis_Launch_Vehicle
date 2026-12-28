@@ -5,7 +5,7 @@
 {
 
 // ---------- UI ----------
-const $ = id => document.getElementById(id), STORE = 'lv-crows-nest-v2';
+const $ = id => document.getElementById(id), STORE = 'lv-crows-nest-v3'   /* v3 (Dec 27): a result kept from before the 4% rule must not show under its label */;
 
 // ---------- Data module: the handoff's three calls on the site's Sheets layer (sheetapi.js + google.js sign-in) ----------
 // getRange reads FORMATTED_VALUE strings; writeRange and appendRows write USER_ENTERED. Every write goes through one
@@ -51,7 +51,7 @@ function render(res){
   showYears('p-cy', 'p-cd', cn['Years to conservative target'], cn['Date, conservative']);
   $('p-rate').textContent = cn['Rate needed now'] || '—';
   const pr = v => { const x = num(v); return isFinite(x) ? (Math.abs(x) > 1 ? x : x*100).toFixed(1) + '%' : ''; };
-  $('p-ar').textContent = pr(res.rates && res.rates[0]); $('p-cr').textContent = pr(res.rates && res.rates[1]);
+  $('p-ar').textContent = pr(res.rates && res.rates[0]); $('p-cr').textContent = pr(res.rates && res.rates[1]).replace('.0%', '%');
   $('last').textContent = 'Refreshed ' + res.when;
   // tithe
   const q = num(cn['Tithe quota, last 3 months']), dep = num(cn['Tithe deposited, last 3 months']), owe = num(cn['Tithe still to deposit']);
@@ -70,19 +70,23 @@ function render(res){
   $('pips').innerHTML = Array.from({length:15}, (_,k) => `<i class="${k < nap ? 'on' : ''}" style="--c:hsl(${hue(k)} 85% 65%)"></i>`).join('');
   // writes
   const N = k => esc(cn[k] ?? '—'), pc = v => { const x = num(v); return isFinite(x) ? ((Math.abs(x) > 1 ? x : x*100).toFixed(1) + '%') : '—'; };
-  const rt = res.rates || [], ga = res.growth, b4 = num(rt[1]);
+  const rt = res.rates || [], b4 = num(rt[2]);
   $('notes').innerHTML = `
-    <dt>Overhead</dt><dd>Reoccurring + Habits averaged over the last ${N('Complete months averaged')} full months, plus Surprises averaged over the last ${N('Surprise months averaged')} (${N('Average monthly surprises')}/mo): <b>${N('Average monthly expenses')}/mo</b>, <b>${N('12-month overhead')}/yr</b>.</dd>
-    <dt>Savings pace</dt><dd>J's + H's checks + Passive − tithe, averaged over the same months, minus overhead: <b>${N('Average monthly net')}/mo</b>. Surprise income is left out.</dd>
+    <dt>Overhead</dt><dd>Habits and Unassigned averaged over the last ${N('Complete months averaged')} full months, plus Reoccurring and Surprises over the last ${N('Surprise months averaged')} (up to 12): <b>${N('Average monthly expenses')}/mo</b>, <b>${N('12-month overhead')}/yr</b>.</dd>
+    <dt>Savings pace</dt><dd>J's + H's checks + Passive − tithe, averaged over the last ${N('Complete months averaged')} full months, minus overhead: <b>${N('Average monthly net')}/mo</b>. Surprise income is left out.</dd>
     <dt>Invested</dt><dd>${N('VTI shares')} VTI shares × today's anchor ${N('VTI anchor price')} = <b>${N('Invested value')}</b>. The anchor is VTI's 8.74-year trimmed trend, fitted on closes through ${esc(res.through || '—')}.</dd>
     <dt>Top: ${pc(rt[0])}</dt><dd>VTI anchor growth, averaged over the last 60 month ends. Target = overhead ÷ ${pc(rt[0])} = <b>${N('Target, aggressive rate')}</b>: the year's growth on what we hold matches a year of overhead.</dd>
-    <dt>Bottom: ${pc(rt[1])}</dt><dd>That growth after 5-year average inflation. Target = overhead ÷ ${pc(rt[1])} = <b>${N('Target, conservative rate')}</b>: the growth covers overhead and still keeps pace with prices.</dd>
+    <dt>Bottom: ${pc(rt[1])}</dt><dd>The 4% rule for retirement: a year of overhead is 4% of what we hold. Target = overhead ÷ ${pc(rt[1])} = <b>${N('Target, conservative rate')}</b>. The rule comes from mixed stock and bond savings lasting about 30 years; a longer retirement needs a little more.</dd>
     <dt>Years and date</dt><dd>Saving the pace each year, with what we hold growing ${pc(b4)} a year after inflation, until it reaches each target; counted from the start of this month, in today's dollars.</dd>
-    <dt>Rate needed now</dt><dd>Overhead ÷ invested = <b>${N('Rate needed now')}</b>: the return that would cover us today.</dd>`;
+    <dt>Rate needed now</dt><dd>Overhead ÷ invested = <b>${N('Rate needed now')}</b>: the return that would cover us today.</dd>` + (markOf(cn) ? `
+    <dt>High-water mark</dt><dd>${goalPct(cn)} of our average paychecks over the last ${N('Complete months averaged')} full months (${N('Average monthly paychecks')}/mo) = <b>${N('High-water mark')}/mo</b>: the overhead we aim to stay under.</dd>` : '');
   series = res.series; drawVti();
-  orbit = res.orbit || null; oPick = null; drawOrbit();
+  orbit = res.orbit || null; mark = markOf(cn) ? {v: markOf(cn), pct: goalPct(cn)} : null; oPick = null; orbitChips(); drawOrbit();
 }
-let series = null;
+// the high-water mark (Dec 27): goal % (Settings B40) x average paychecks, worked out on the Crow's Nest tab
+const markOf = cn => { const x = num(cn['High-water mark']); return isFinite(x) && x > 0 ? x : 0; };
+const goalPct = cn => { const p = num(cn['Average monthly paychecks']); return p > 0 ? Math.round(markOf(cn) / p * 100) + '%' : ''; };
+let mark = null, series = null;
 function drawVti(){
   const s = $('vti-svg'); $('vti-empty').hidden = !!(series && series.length); if (!series || !series.length){ s.innerHTML = ''; return; }
   const Wd = s.clientWidth || 340, Ht = s.clientHeight || 240, pl = 40, pr = Wd < 420 ? 52 : 60, pt = 12, pb = 24;
@@ -107,15 +111,16 @@ const OSER = {
   inc: {name: 'Paychecks', color: 'var(--o-inc)', mode: 's'}, exp: {name: 'Overhead', color: 'var(--o-exp)', mode: 's'},
   T: {name: "J's checks", color: 'var(--o-t)', mode: 'd'}, U: {name: "H's checks", color: 'var(--o-u)', mode: 'd'}, R: {name: 'Passive', color: 'var(--o-r)', mode: 'd'},
 N: {name: 'Reoccurring', color: 'var(--o-n)', mode: 'd'}, O: {name: 'Habits', color: 'var(--o-o)', mode: 'd'}, P: {name: 'Surprises', color: 'var(--o-p)', mode: 'd'},
+  W: {name: 'Unassigned', color: 'var(--o-w)', mode: 'd', ifAny: 1}, mark: {name: 'High-water mark', color: 'var(--o-mark)', line: 1, dot: 1},
   nap: {name: 'Napkin', color: 'var(--o-nap)', line: 1}, work: {name: 'Work hours', color: 'var(--o-work)', line: 1}, ex: {name: 'Exercise', color: 'var(--o-ex)', line: 1}
 };
 let orbit = null, oMode = 's', oHidden = new Set(), oPick = null;
 try { const o = JSON.parse(localStorage.getItem('lv-orbit-view') || 'null'); if (o){ oMode = o.mode === 'd' ? 'd' : 's'; oHidden = new Set(o.hidden || []); } } catch(e){}
 const saveO = () => { try { localStorage.setItem('lv-orbit-view', JSON.stringify({mode: oMode, hidden: [...oHidden]})); } catch(e){} };
 function orbitChips(){
-  $('o-chips').innerHTML = Object.entries(OSER).filter(([,v]) => v.line || v.mode === oMode).map(([k,v]) =>
-    `<button type="button" class="chipbtn${v.line ? ' ln' : ''}${['T','N','nap'].includes(k) && oMode === 'd' ? ' row' : ''}" data-k="${k}" aria-pressed="${!oHidden.has(k)}"><i style="background:${v.color}"></i>${esc(v.name)}</button>`).join('');
-  $('o-chips').classList.toggle('det', oMode === 'd');
+  $('o-chips').innerHTML = Object.entries(OSER).filter(([k,v]) => (v.line || v.mode === oMode) && (!v.ifAny || (orbit && orbit.months.some(m => m[k] > 0))) && (k !== 'mark' || mark)).map(([k,v]) =>
+    `<button type="button" class="chipbtn${v.line ? ' ln' : ''}${v.dot ? ' dot' : ''}${['T','N','nap'].includes(k) && oMode === 'd' ? ' row' : ''}" data-k="${k}" aria-pressed="${!oHidden.has(k)}"><i style="background:${v.color}"></i>${esc(v.name)}</button>`).join('');
+  $('o-chips').classList.toggle('det', oMode === 'd'); $('o-chips').classList.toggle('una', !!$('o-chips').querySelector('[data-k=W]'));
   document.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === oMode)));
 }
 const money0 = v => (v < 0 ? '-$' : '$') + Math.round(Math.abs(v)).toLocaleString('en-US');
@@ -127,6 +132,7 @@ function drawOrbit(){
   const X = t => pl + (Wd-pl-pr) * (t - t0) / (end - t0), mid = m => new Date(m.key + '-15T12:00:00').getTime();
   const on = k => !oHidden.has(k);
   let top = 0; for (const m of ms) top = Math.max(top, oMode === 's' ? Math.max(on('inc') ? m.pay : 0, on('exp') ? m.overhead : 0) : Math.max(m.gross, m.overhead));
+  if (mark && on('mark')) top = Math.max(top, mark.v);
   const step = top > 16000 ? 5000 : top > 8000 ? 2000 : 1000, yMax = Math.max(step, Math.ceil(top*1.05/step)*step);
   const Y = v => pt + (Ht-pt-pb) * (1 - v/yMax), Y2 = p => pt + (Ht-pt-pb) * (1 - Math.min(p, 1.5)/1.5);
   const xs = [X(t0), ...ms.map(m => X(mid(m))), X(end)];
@@ -144,7 +150,13 @@ function drawOrbit(){
     let cum = zero.slice();
     for (const k of ['T','U','R']){ const nxt = cum.map((c,i) => c + ms[i][k]); if (on(k)) a += band(cum, nxt, OSER[k].color, .92); cum = nxt; }   // J's, H's, then Passive as it happened; no tithe slice
     cum = zero.slice();
-    for (const k of ['N','O','P']){ const nxt = cum.map((c,i) => c + ms[i][k]); if (on(k)) a += band(cum, nxt, OSER[k].color, .9); cum = nxt; }
+    for (const k of ['N','O','P','W']){ const nxt = cum.map((c,i) => c + ms[i][k]); if (on(k)) a += band(cum, nxt, OSER[k].color, .9); cum = nxt; }
+  }
+  let hw = '';
+  if (mark && on('mark')){
+    const y = Y(mark.v).toFixed(1);
+    hw = `<line id="o-mark" x1="${pl}" x2="${Wd-pr}" y1="${y}" y2="${y}" stroke="var(--o-mark)" stroke-width="3" stroke-linecap="round" stroke-dasharray="0.1 7"/>` +
+      `<text class="mark" x="${pl+6}" y="${(+y-8).toFixed(1)}">${mark.pct} mark · ${money0(mark.v)}</text>`;
   }
   const ip = ms[ms.length-1].inProgress ? ms[ms.length-1] : null;
   if (ip) a += `<rect x="${X(new Date(ip.key + '-01T00:00:00').getTime())}" y="${pt}" width="${X(end) - X(new Date(ip.key + '-01T00:00:00').getTime())}" height="${Ht-pt-pb}" fill="var(--hull)" opacity=".45"/><text x="${(X(new Date(ip.key + '-01T00:00:00').getTime()) + X(end))/2}" y="${pt+12}" text-anchor="middle">so far</text>`;
@@ -159,7 +171,7 @@ function drawOrbit(){
   $('o-months').innerHTML = ms.map((m,i) => `<button type="button" data-i="${i}" aria-pressed="${i === sel}" style="left:${X(mid(m)).toFixed(1)}px">${gapPx < 44 ? MON[+m.key.slice(5)-1][0] : MON[+m.key.slice(5)-1]}${!narrow && gapPx > 90 ? ' ' + m.key.slice(0,4) : ''}</button>`).join('');
   const mt = '';
   let pick = ''; if (ms[sel]) pick = `<line x1="${X(mid(ms[sel]))}" x2="${X(mid(ms[sel]))}" y1="${pt}" y2="${Ht-pb}" stroke="var(--ink)" stroke-width="1" opacity=".5"/>`;
-  s.innerHTML = g + a + l + mt + pick;
+  s.innerHTML = g + a + l + hw + mt + pick;
   readout();
 }
 function readout(){

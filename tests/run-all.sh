@@ -28,6 +28,7 @@ python3 tests/rings_check.py
 python3 tests/queue_check.py
 python3 tests/tally_check.py
 node tests/test-crows-nest.js
+node tests/test-horizon.js
 python3 tests/crows_check.py
 python3 tests/galley_check.py
 node tests/test-chartroom.js
