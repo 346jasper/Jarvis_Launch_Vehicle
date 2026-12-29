@@ -131,6 +131,14 @@ check(K.weekLabel("2026-12-28") === "Week of Dec 28", "week label");
 // ---------- Habits tab (P7) ----------
 check(K.planMonth("2026-12-27") === "2027-01" && K.planMonth("2027-01-01") === "2027-01" && K.planMonth("2027-03-09") === "2027-03", "Habits plans January until it's January, then the current month");
 check(K.goalStep(0.5, 1) === 0.55 && K.goalStep(0.5, -1) === 0.45 && K.goalStep(0.53, 1) === 0.55 && K.goalStep(0.53, -1) === 0.5, "goal: 5% a tap, a typed 53% snaps to the next step");
+var tmA = K.treemap([{ v: 6 }, { v: 0 }, { v: 3 }, { v: 1 }, { v: -2 }], 0, 0, 10, 10);
+check(tmA.length === 3 && Math.abs(tmA.reduce(function (s, r) { return s + r.w * r.h; }, 0) - 100) < 1e-9 && tmA[0].item.v === 6 && Math.abs(tmA[0].w * tmA[0].h - 60) < 1e-9,
+  "treemap: biggest first, area by value, empty and negative items left out, fills the box");
+check(tmA.every(function (r) { return r.x >= -1e-9 && r.y >= -1e-9 && r.x + r.w <= 10 + 1e-9 && r.y + r.h <= 10 + 1e-9; }), "treemap: every block inside the box");
+check(K.treemap([], 0, 0, 10, 10).length === 0 && K.treemap([{ v: 1 }], 0, 0, 0, 10).length === 0, "treemap: nothing to draw, nothing drawn");
+var tmG = K.groupedTreemap([{ v: 10, cats: [{ v: 6 }, { v: 3 }] }, { v: 5, cats: [] }, { v: 5, room: true }], 20, 10);
+check(tmG.length === 5 && tmG.filter(function (r) { return r.item.rest; }).length === 1 && Math.abs(tmG.reduce(function (s, r) { return s + r.w * r.h; }, 0) - 200) < 1e-9,
+  "groupedTreemap: categories inside their group, the group's unnamed rest its own block, groups with no categories one block");
 check(K.goalStep(1, 1) === 1 && K.goalStep(0.05, -1) === 0.05 && K.goalStep(0.15, -1) === 0.1, "goal stays between 5% and 100%");
 var gp = K.gap({ allowed: -40000, income: 800000, left: -120000, meets: false, reoccurring: 210000, surprises: 30000, share: 0.4 });
 check(gp.state === "over" && gp.cents === 120000 && gp.floorPct === 30 && gp.meetPct === 40, "gap: over by $1,200; Reoccurring + Surprises take 30%; these budgets meet 40%");

@@ -6,8 +6,11 @@
      January already has its own Budgets row for that category, which then wins for January.
    - Spending goal: Settings B40, 5% a tap, stepped from a fresh read of the cell and read back after.
    - Room for Habits: PurserBudgets.habitsPlan (goal % x the paychecks' budget - Reoccurring - Surprises vs the Habits budgets),
-     in each group's Groups color; Simple / Detailed (each phone remembers it, "lv-chart-room-mode"): Detailed splits the bar and
-     the rows into each category, shaded from its group's color.
+     in each group's Groups color; Simple / Detailed (each phone remembers it, "lv-chart-room-mode"). Detailed (Jensen, Dec 28) swaps
+     the bar for a block chart (ChartroomCore.groupedTreemap): a block per category sized by its monthly budget, each group's
+     blocks together in shades of its color, no headers (the legend carries the group totals), and a striped "Room left" strip
+     down the right for the paychecks not budgeted, so the chart adds up to the paychecks; the dashed goal line crosses it at
+     goal / paychecks. Tap a block for its name and amount. The rows stay.
    - Habits: a ring per Habits category, drawn like the Cover's (the group's Groups color; a darker inner lap past 100%);
      tap one to change its budget: PurserBudgets.changeOps → PurserReconcile.toRequests → read back (as The Tally does).
    - Our VTI shares (Dec 27, Jensen): whole shares on Webull (Settings B41) and Schwab (B42). Saving writes the cells that
@@ -98,10 +101,8 @@
   var FALLBACK = { Reoccurring: "#e6a700", Habits: "#ef7a12", Surprises: "#dd2b22" };
   function groupColor(m, g) { return (m && P.groupColor(m, g)) || FALLBACK[g] || "#868e96"; }
   var MODE_KEY = "lv-chart-room-mode", mode = (function () { try { return localStorage.getItem(MODE_KEY) === "detailed" ? "detailed" : "simple"; } catch (e) { return "simple"; } })();
-  // a category's shade inside its group: lighter step by step (darker on a dark page), so slivers next to each other differ
-  function shade(color, i, n, isDark) { return n <= 1 ? color : mix(color, isDark ? "#000000" : "#ffffff", Math.min(0.6, i * 0.55 / (n - 1))); }
   function paintRoom(d, plan) {
-    var isDark = dark(), detailed = mode === "detailed";
+    var detailed = mode === "detailed";
     document.querySelectorAll(".h-mode [data-mode]").forEach(function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-mode") === mode ? "true" : "false"); });
     var groups = [
       { g: "Reoccurring", total: plan.reoccurring, cats: (plan.groupCats && plan.groupCats.Reoccurring) || [] },
@@ -111,26 +112,24 @@
     groups.forEach(function (x) {
       x.color = groupColor(d.m, x.g);
       x.shown = x.cats.filter(function (c) { return c.cents > 0; });
-      x.shown.forEach(function (c, i) { c.color = shade(x.color, i, x.shown.length, isDark); });
     });
-    var bar = $("h-bar"); bar.innerHTML = "";
+    paintBlocks(d, plan, groups, detailed);
+    var bar = $("h-bar"); bar.innerHTML = ""; bar.hidden = detailed && plan.income > 0;
     if (plan.income > 0) {
       var total = Math.max(plan.income, plan.reoccurring + plan.surprises + plan.habits);
       groups.forEach(function (x) {
-        if (!detailed || !x.shown.length) { var s = el("div", "h-seg"); s.style.width = (x.total / total * 100) + "%"; s.style.background = x.color; bar.appendChild(s); return; }
-        x.shown.forEach(function (c) { var s = el("div", "h-seg sub"); s.style.width = (c.cents / total * 100) + "%"; s.style.background = c.color; s.title = c.name + " " + dollars(c.cents); bar.appendChild(s); });
+        var s = el("div", "h-seg"); s.style.width = (x.total / total * 100) + "%"; s.style.background = x.color; bar.appendChild(s);
       });
       if (total > plan.income) { var cap = el("div", "h-cap"); cap.style.left = (plan.income / total * 100) + "%"; cap.appendChild(el("span", null, "Paychecks")); bar.appendChild(cap); }
       if (d.goal != null) { var mk = el("div", "h-mark"); mk.style.left = (plan.aim / total * 100) + "%"; mk.appendChild(el("span", null, "Goal " + pct(d.goal))); bar.appendChild(mk); }
     }
     var avg = function (n) { return n ? " · avg " + n + " mo" : ""; };
     var rows = $("h-rows"); rows.innerHTML = "";
-    var subs = function (x) { if (detailed) x.shown.forEach(function (c) { row(rows, c.name, dollars(c.cents), c.color, "h-sub"); }); };
     if (plan.aim != null) row(rows, "Goal", dollars(plan.aim));
-    row(rows, "Reoccurring" + avg(plan.months), "−" + dollars(plan.reoccurring).replace("−", ""), groups[0].color); subs(groups[0]);
-    row(rows, "Surprises" + avg(plan.surpriseMonths) + (plan.historyMonths ? " (" + plan.historyMonths + " from history)" : ""), "−" + dollars(plan.surprises).replace("−", ""), groups[1].color); subs(groups[1]);
+    row(rows, "Reoccurring" + avg(plan.months), "−" + dollars(plan.reoccurring).replace("−", ""), groups[0].color);
+    row(rows, "Surprises" + avg(plan.surpriseMonths) + (plan.historyMonths ? " (" + plan.historyMonths + " from history)" : ""), "−" + dollars(plan.surprises).replace("−", ""), groups[1].color);
     if (plan.allowed != null) row(rows, "Most Habits allowed", dollars(plan.allowed), null, "h-tot");
-    row(rows, "Habits budgets", dollars(plan.habits), groups[2].color); subs(groups[2]);
+    row(rows, "Habits budgets", dollars(plan.habits), groups[2].color);
     var g = K.gap(plan), box = $("h-gap"); box.innerHTML = ""; box.className = "h-gap " + g.state;
     if (g.state === "none") { box.appendChild(el("p", "c-mut", "Set a goal on Settings B40 to see the room for Habits.")); return; }
     var b = el("b"); b.appendChild(document.createTextNode(g.state === "over" ? "Over the goal by " : "Under the goal by ")); b.appendChild(num(dollars(g.cents))); b.appendChild(document.createTextNode(" a month"));
@@ -138,6 +137,60 @@
     box.appendChild(el("p", "c-mut", g.state === "over"
       ? (plan.allowed < 0 ? "Reoccurring and Surprises alone use " + g.floorPct + "% of the paychecks. " : "") + "With these budgets we'd meet a " + g.meetPct + "% goal."
       : "These budgets fit the " + pct(d.goal) + " goal, with room to spare."));
+  }
+  // the block chart: laid out in a 100 x 115 box (the chart's shape, CSS aspect-ratio) and placed in %, so it scales with the
+  // phone; labels are picked from the drawn size: name and amount, a short name, or none (tap shows it under the chart)
+  var picked = null;
+  function paintBlocks(d, plan, groups, detailed) {
+    var box = $("h-blocks"), legend = $("h-legend"), note = $("h-blocksnote");
+    var show = detailed && plan.income > 0;
+    box.hidden = legend.hidden = note.hidden = !show; box.innerHTML = ""; legend.innerHTML = "";
+    if (!show) return;
+    var budgets = plan.reoccurring + plan.surprises + plan.habits, room = plan.income - budgets;
+    var items = groups.map(function (x) {
+      var n = x.shown.length;
+      return { v: x.total, g: x.g, color: x.color, cats: x.shown.map(function (c, i) {
+        // darker steps, never lighter, so white labels stay readable on every shade
+        return { v: c.cents, name: c.name, color: n <= 1 ? x.color : mix(x.color, "#000000", i * 0.34 / (n - 1)) };
+      }) };
+    });
+    // Room left is a full-height strip on the right (Jensen, Dec 28), so the dashed goal line can run across the chart at
+    // goal / paychecks: on the strip's edge when the budgets meet the goal exactly, inside the budgets when we're over it
+    var W = 100, Hh = 115, px = box.clientWidth || 360, s = px / W, span = Math.max(plan.income, budgets), wb = budgets / span * W;
+    var laid = K.groupedTreemap(items, wb, Hh);
+    if (room > 0) laid.push({ item: { v: room, room: true }, group: { room: true }, x: wb, y: 0, w: W - wb, h: Hh });
+    laid.forEach(function (r) {
+      var g = r.group, c = r.item, isRoom = !!g.room;
+      var name = isRoom ? "Room left" : c === g ? g.g : c.rest ? g.g + ", other" : c.name, v = c.v;
+      var b = el("button", "h-blk" + (isRoom ? " room" : "")); b.type = "button";
+      b.style.left = r.x + "%"; b.style.top = (r.y / Hh * 100) + "%"; b.style.width = r.w + "%"; b.style.height = (r.h / Hh * 100) + "%";
+      if (!isRoom) b.style.background = c === g || c.rest ? g.color : c.color;
+      var wpx = r.w * s, hpx = r.h * s, label = name + " " + dollars(v) + (isRoom ? "" : " · " + g.g);
+      b.setAttribute("aria-label", label); b.title = label;
+      if (wpx > 130 && hpx > 64) b.classList.add("big");
+      if (wpx >= 50 && hpx >= 36) { b.appendChild(el("b", null, name)); b.appendChild(num(dollars(v))); }
+      else if (wpx >= 30 && hpx >= 20) b.appendChild(el("b", null, name.slice(0, 3)));
+      else b.classList.add("tiny"); // no label: no padding, so a thin block keeps its true size
+      if (picked === name) b.classList.add("on");
+      b.addEventListener("click", function () {
+        picked = picked === name ? null : name;
+        box.querySelectorAll(".h-blk.on").forEach(function (o) { o.classList.remove("on"); });
+        if (picked) b.classList.add("on");
+        note.textContent = picked ? label : "";
+      });
+      box.appendChild(b);
+    });
+    if (d.goal != null && plan.aim != null) {
+      var gx = Math.min(100, plan.aim / span * 100), gl = el("div", "h-goalline" + (gx > 72 ? " flip" : "")); gl.style.left = gx + "%";
+      gl.appendChild(el("span", null, "Goal " + pct(d.goal))); box.appendChild(gl);
+    }
+    if (!box.querySelector(".h-blk.on")) picked = null;
+    note.textContent = picked ? (box.querySelector(".h-blk.on") || {}).title || "" : "Tap a block for its name and amount.";
+    groups.forEach(function (x) { var sp = el("span"), k = el("i", "h-key"); k.style.background = x.color; sp.appendChild(k); sp.appendChild(document.createTextNode(x.g + " ")); sp.appendChild(num(dollars(x.total))); legend.appendChild(sp); });
+    var sp = el("span"), k = el("i", "h-key room"); sp.appendChild(k);
+    if (room > 0) { sp.appendChild(document.createTextNode("Room left ")); sp.appendChild(num(dollars(room))); }
+    else { sp.appendChild(document.createTextNode("No room left: budgets are ")); sp.appendChild(num(dollars(-room))); sp.appendChild(document.createTextNode(" over the paychecks")); }
+    legend.appendChild(sp);
   }
   function ringSvg(t, color, isDark) {
     var S = 84, cx = 42, Rr = 32, W = 10, Ci = 2 * Math.PI * Rr, p = t.pct;
@@ -312,6 +365,7 @@
       $("h-edit").addEventListener("submit", function (e) { e.preventDefault(); save(); });
       $("h-shares").addEventListener("submit", function (e) { e.preventDefault(); saveShares(); });
       ["h-webull", "h-schwab"].forEach(function (id) { $(id).addEventListener("input", function () { sharesDirty = true; }); });
+      var rz = 0; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (data && mode === "detailed") paintRoom(data, data.plan); }, 150); });
       document.querySelectorAll(".h-mode [data-mode]").forEach(function (b) {
         b.addEventListener("click", function () { mode = b.getAttribute("data-mode"); try { localStorage.setItem(MODE_KEY, mode); } catch (e) {} if (data) paintRoom(data, data.plan); });
       });

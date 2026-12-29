@@ -240,8 +240,43 @@
     });
   }
 
+  // The block chart (Detailed view on the Habits tab, Jensen Dec 28): a squarified treemap. items: [{v: number > 0, ...}],
+  // laid out biggest first in the rectangle x, y, w, h; returns [{item, x, y, w, h}] covering it exactly (items with v <= 0 are left out).
+  function treemap(items, x, y, w, h) {
+    var list = (items || []).filter(function (i) { return i && i.v > 0; }).slice().sort(function (a, b) { return b.v - a.v; });
+    var tot = list.reduce(function (s, i) { return s + i.v; }, 0), out = [];
+    if (!tot || !(w > 0) || !(h > 0)) return out;
+    var sc = w * h / tot, it = list.map(function (i) { return { item: i, a: i.v * sc }; });
+    function worst(row, side) {
+      var s = 0, mx = 0, mn = Infinity; row.forEach(function (b) { s += b.a; mx = Math.max(mx, b.a); mn = Math.min(mn, b.a); });
+      return Math.max(side * side * mx / (s * s), s * s / (side * side * mn));
+    }
+    while (it.length) {
+      var side = Math.min(w, h), row = [it[0]], k = 1;
+      while (k < it.length && worst(row.concat([it[k]]), side) <= worst(row, side)) { row.push(it[k]); k++; }
+      var rs = row.reduce(function (s, b) { return s + b.a; }, 0), last = k === it.length;
+      if (w >= h) { var rw = last ? w : rs / h, yy = y; row.forEach(function (b, i) { var bh = i === row.length - 1 ? y + h - yy : b.a / rw; out.push({ item: b.item, x: x, y: yy, w: rw, h: bh }); yy += bh; }); x += rw; w -= rw; }
+      else { var rh = last ? h : rs / w, xx = x; row.forEach(function (b, i) { var bw = i === row.length - 1 ? x + w - xx : b.a / rh; out.push({ item: b.item, x: xx, y: y, w: bw, h: rh }); xx += bw; }); y += rh; h -= rh; }
+      it = it.slice(k);
+    }
+    return out;
+  }
+  // Groups as blocks, each filled with its own categories: groups [{v, cats: [{v}]}] (a group with no cats stays one block).
+  function groupedTreemap(groups, w, h) {
+    var out = [];
+    treemap(groups, 0, 0, w, h).forEach(function (g) {
+      var cats = (g.item.cats || []).filter(function (c) { return c.v > 0; });
+      if (!cats.length) { out.push({ item: g.item, group: g.item, x: g.x, y: g.y, w: g.w, h: g.h }); return; }
+      var sum = cats.reduce(function (s, c) { return s + c.v; }, 0);
+      // categories that add up to less than the group's total leave the rest as an unnamed block of the group
+      if (g.item.v - sum > 0.5) cats = cats.concat([{ v: g.item.v - sum, rest: true }]);
+      treemap(cats, g.x, g.y, g.w, g.h).forEach(function (r) { r.group = g.item; out.push(r); });
+    });
+    return out;
+  }
+
   var api = {
-    GOAL_STEP: GOAL_STEP, HABITS_FROM: HABITS_FROM, planMonth: planMonth, goalStep: goalStep, gap: gap, tiles: tiles,
+    GOAL_STEP: GOAL_STEP, HABITS_FROM: HABITS_FROM, planMonth: planMonth, goalStep: goalStep, gap: gap, tiles: tiles, treemap: treemap, groupedTreemap: groupedTreemap,
     MONTHS_AHEAD: MONTHS_AHEAD, calWindow: calWindow, eventsUrl: eventsUrl, calEvent: calEvent, agenda: agenda,
     dayLabel: dayLabel, timeLabel: timeLabel, weekLabel: weekLabel, dayKey: dayKey,
     TAB: TAB, LAST: LAST, URGENCY: URGENCY, DEFAULT_URGENCY: DEFAULT_URGENCY, MAX_TITLE: MAX_TITLE, MAX_DESC: MAX_DESC, COL: COL,

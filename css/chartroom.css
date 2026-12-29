@@ -111,13 +111,36 @@ body { background: var(--c-bg); color: var(--c-ink); font-family: var(--c-font);
 .c-evn { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
 .c-evl { display: block; font-size: 13px; color: var(--c-ink-2); }
 
-/* Habits. The bar, its keys and the rings use each group's Groups color, as the Cover does; the detailed bar shades each
-   group's categories from its color. */
+/* Habits. The bar, its keys and the rings use each group's Groups color, as the Cover does; the Detailed block chart shades
+   each group's categories from its color (darker steps). */
 .h-roomh { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .h-mode { display: inline-grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--c-line); border-radius: 999px; overflow: hidden; background: var(--c-surface-2); padding: 3px; }
 .h-mode button { min-height: 44px; min-width: 84px; border: 0; border-radius: 999px; background: transparent; color: var(--c-ink-2); font: 600 14px var(--c-font); padding: 0 12px; }
 .h-mode button[aria-pressed="true"] { background: var(--c-surface); color: var(--c-ink); box-shadow: 0 1px 2px rgba(0, 0, 0, .15); }
 .h-seg + .h-seg.sub { box-shadow: inset 1px 0 0 var(--c-surface); }
+/* the block chart (Detailed, Dec 28): each group's categories sit together in shades of its color; no headers, the legend
+   carries the group totals; the striped block is the paychecks left over */
+.h-blocks { position: relative; width: 100%; aspect-ratio: 1 / 1.15; margin: 14px 0 6px; border-radius: 8px; overflow: hidden; background: var(--c-surface-2); }
+.h-blocks[hidden], .h-legend[hidden], .h-blocksnote[hidden], .h-bar[hidden] { display: none; }
+.h-blk { position: absolute; box-sizing: border-box; border: 1.5px solid var(--c-surface); margin: 0; padding: 4px 6px; overflow: hidden;
+  color: #fff; text-align: left; font: 600 13px/1.2 var(--c-font); display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; border-radius: 0; cursor: pointer; min-height: 0; min-width: 0; }
+.h-blk.tiny { padding: 0; border-width: 1px; }
+.h-blk b { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 700; }
+.h-blk .num { font-size: 12px; font-weight: 500; opacity: .95; }
+.h-blk.big b { font-size: 16px; }
+.h-blk.big .num { font-size: 14px; }
+.h-blk.room { color: var(--c-ink-2); background: repeating-linear-gradient(45deg, var(--c-surface-2), var(--c-surface-2) 6px, var(--c-line) 6px, var(--c-line) 12px); }
+.h-blk.on { outline: 3px solid var(--c-ink); outline-offset: -3px; z-index: 1; }
+.h-blk:focus-visible { outline: 3px solid var(--c-accent, #1c7ed6); outline-offset: -3px; z-index: 1; }
+/* the goal: a white dashed line with a dark edge, so it shows on the colored blocks and on the stripes alike */
+.h-goalline { position: absolute; top: 0; bottom: 0; width: 0; margin-left: -1.5px; border-left: 3px dashed #fff; filter: drop-shadow(0 0 1px rgba(0, 0, 0, .9)); pointer-events: none; z-index: 2; }
+.h-goalline span { position: absolute; bottom: 6px; left: 5px; background: rgba(0, 0, 0, .72); color: #fff; font: 700 12px var(--c-font); padding: 2px 6px; border-radius: 999px; white-space: nowrap; }
+.h-goalline.flip span { left: auto; right: 5px; }
+.h-blocksnote { font-size: 14px; margin: 0 0 4px; min-height: 1.2em; color: var(--c-ink-2); }
+.h-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 14px; margin: 2px 0 10px; }
+.h-legend span { display: inline-flex; align-items: center; }
+.h-legend .num { margin-left: 5px; }
+.h-legend .h-key.room { background: repeating-linear-gradient(45deg, var(--c-surface-2), var(--c-surface-2) 2px, var(--c-line) 2px, var(--c-line) 4px); border: 1px solid var(--c-line); }
 .h-sub { font-size: 14px; color: var(--c-ink-2); padding-left: 16px; }
 .h-sub.h-r { padding-left: 0; }
 /* Habits */

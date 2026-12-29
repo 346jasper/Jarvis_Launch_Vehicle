@@ -390,18 +390,41 @@ with sync_playwright() as p:
     segs = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => getComputedStyle(s).backgroundColor)")
     check(segs == ["rgb(230, 167, 0)", "rgb(221, 43, 34)", "rgb(239, 122, 18)"], "simple bar in each group's Groups color: Reoccurring, Surprises, Habits (%s)" % segs)
     page.click(".h-mode [data-mode=detailed]"); wait(page, 100)
-    segs = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => [s.title, s.style.width])")
-    check([x[0] for x in segs] == ["Rent $2,000", "Utilities $100", "Auto $300", "Groceries $600", "Restaurants $200"], "detailed bar: one segment per category with a budget (%s)" % segs)
-    check(abs(float(segs[0][1].rstrip("%")) - 25.0) < 0.01, "a segment's width is its share of the paychecks (Rent $2,000 of $8,000 = 25%)")
-    cols = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => getComputedStyle(s).backgroundColor)")
-    check(cols[0] == "rgb(230, 167, 0)" and cols[1] != cols[0] and cols[3] == "rgb(239, 122, 18)" and cols[4] != cols[3], "categories are shades of their group's color (%s)" % cols)
+    check(page.is_hidden("#h-bar") and page.is_visible("#h-blocks") and page.is_visible("#h-legend"), "Detailed: the block chart and its legend take the bar's place")
+    blk = page.evaluate("""() => { var b = document.getElementById('h-blocks').getBoundingClientRect();
+      return [...document.querySelectorAll('#h-blocks .h-blk')].map(e => { var r = e.getBoundingClientRect();
+        return { l: e.getAttribute('aria-label'), x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height, c: getComputedStyle(e).backgroundColor, t: e.textContent, room: e.classList.contains('room'), W: b.width, H: b.height }; }); }""")
+    labels = sorted(b["l"] for b in blk)
+    check(labels == sorted(["Rent $2,000 · Reoccurring", "Utilities $100 · Reoccurring", "Auto $300 · Surprises", "Groceries $600 · Habits", "Restaurants $200 · Habits", "Room left $4,800"]),
+          "a block per category with a budget, plus Room left = $8,000 − $3,200 (%s)" % labels)
+    by = dict((b["l"].split(" ")[0], b) for b in blk)
+    W, H = blk[0]["W"], blk[0]["H"]
+    area = lambda b: b["w"] * b["h"]
+    check(abs(sum(area(b) for b in blk) - W * H) < W * H * 0.002, "the blocks fill the chart exactly (%s of %s)" % (sum(area(b) for b in blk), W * H))
+    check(abs(area(by["Rent"]) / (W * H) - 0.25) < 0.005 and abs(area(by["Room"]) / (W * H) - 0.6) < 0.005, "a block's size is its share of the paychecks (Rent 25%, Room left 60%)")
+    rm = by["Room"]
+    check(abs(rm["y"]) < 1 and abs(rm["h"] - H) < 1 and abs(rm["x"] + rm["w"] - W) < 1 and abs(rm["w"] / W - 0.6) < 0.005, "Room left is a full-height strip down the right, 60%% wide (%s)" % rm)
+    gl = page.evaluate("() => { var b = document.getElementById('h-blocks').getBoundingClientRect(), g = document.querySelector('#h-blocks .h-goalline'); if (!g) return null; var r = g.getBoundingClientRect(); return [(r.left + r.width / 2 - b.left) / b.width, g.textContent]; }")
+    check(gl and abs(gl[0] - 0.5) < 0.01 and gl[1] == "Goal 50%", "the dashed goal line crosses at goal / paychecks: $4,000 of $8,000, inside Room left since we're under (%s)" % gl)
+    def together(names):
+        bs = [by[n] for n in names]; x0 = min(b["x"] for b in bs); y0 = min(b["y"] for b in bs); x1 = max(b["x"] + b["w"] for b in bs); y1 = max(b["y"] + b["h"] for b in bs)
+        return abs((x1 - x0) * (y1 - y0) - sum(area(b) for b in bs)) < 2
+    check(together(["Rent", "Utilities"]) and together(["Groceries", "Restaurants"]), "each group's blocks sit together as one rectangle")
+    check(by["Rent"]["c"] == "rgb(230, 167, 0)" and by["Utilities"]["c"] != by["Rent"]["c"] and by["Groceries"]["c"] == "rgb(239, 122, 18)" and by["Restaurants"]["c"] != by["Groceries"]["c"] and by["Auto"]["c"] == "rgb(221, 43, 34)",
+          "blocks are darker shades of their group's color, the biggest in the group's own (%s)" % [(n, by[n]["c"]) for n in by])
+    check(by["Rent"]["t"] == "Rent$2,000" and by["Room"]["room"] and by["Room"]["t"].startswith("Room left"), "big blocks show their name and amount; Room left is the striped block (%s, %s)" % (by["Rent"]["t"], by["Room"]["t"]))
+    check("Reoccurring $2,100" in txt(page, "#h-legend") and "Habits $800" in txt(page, "#h-legend") and "Room left $4,800" in txt(page, "#h-legend"), "the legend carries the group totals (%s)" % txt(page, "#h-legend"))
+    page.click("#h-blocks .h-blk[aria-label^='Utilities']"); wait(page, 50)
+    check(txt(page, "#h-blocksnote") == "Utilities $100 · Reoccurring" and page.evaluate("() => document.querySelector(\"#h-blocks .h-blk[aria-label^='Utilities']\").classList.contains('on')"), "tap a block: its name and amount show under the chart")
+    page.click("#h-blocks .h-blk[aria-label^='Utilities']"); wait(page, 50)
+    check(txt(page, "#h-blocksnote") == "" and not page.query_selector("#h-blocks .h-blk.on"), "tap it again: cleared")
     rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
-    check(rows[2:8] == ["Reoccurring · avg 3 mo", "−$2,100", "Rent", "$2,000", "Utilities", "$100"] and "Groceries" in rows and "Restaurants" in rows, "detailed rows: each group opens into its categories (%s)" % rows)
+    check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the rows stay as in Simple (%s)" % rows)
     page.screenshot(path=SHOTS + "/chartroom-habits-detailed-390-light.png", full_page=True)
     page.reload(); wait(page, 900)
-    check(page.get_attribute(".h-mode [data-mode=detailed]", "aria-pressed") == "true" and len(page.query_selector_all("#h-bar .h-seg")) == 5, "the phone remembers Detailed")
+    check(page.get_attribute(".h-mode [data-mode=detailed]", "aria-pressed") == "true" and len(page.query_selector_all("#h-blocks .h-blk")) == 6, "the phone remembers Detailed")
     page.click(".h-mode [data-mode=simple]"); wait(page, 100)
-    check(len(page.query_selector_all("#h-bar .h-seg")) == 3, "back to Simple: three segments")
+    check(len(page.query_selector_all("#h-bar .h-seg")) == 3 and page.is_visible("#h-bar") and page.is_hidden("#h-blocks") and page.is_hidden("#h-legend"), "back to Simple: the bar, three segments, no blocks")
     ring = page.evaluate("() => { var c = document.querySelectorAll('#h-tiles .h-tile svg circle')[1]; return c ? c.getAttribute('stroke') : null; }")
     check(ring in ("#ef7a12", "#EF7A12"), "the rings use the Habits group's color, as on the Cover (%s)" % ring)
     tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent])")
