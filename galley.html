@@ -14,8 +14,16 @@
 <main>
   <header class="top">
     <h1>The Galley</h1>
-    <p class="sub">Same meals, same amounts, every day.</p>
   </header>
+  <div class="g-tabs" role="tablist" aria-label="Galley views">
+    <button type="button" role="tab" data-tab="plan" aria-selected="true">Meals</button>
+    <button type="button" role="tab" data-tab="pantry" aria-selected="false">Pantry</button>
+    <button type="button" role="tab" data-tab="shop" aria-selected="false">Shopping</button>
+    <button type="button" role="tab" data-tab="log" aria-selected="false">Restocks</button>
+  </div>
+
+  <div id="g-plan" role="tabpanel" aria-label="Meal plan">
+  <p class="sub">Same meals, same amounts, every day.</p>
 
   <section aria-labelledby="tot-h">
     <h2 id="tot-h" class="vh">Daily totals</h2>
@@ -31,7 +39,37 @@
 
   <details class="notes"><summary>Where the numbers come from</summary><ul id="notes"></ul></details>
   <p class="foot" id="foot">Launch Vehicle · The Galley. Reads only data/galley-plan.json; nothing is written anywhere.</p>
+  </div>
+
+  <div id="g-sheet" hidden>
+    <p class="h-status" id="h-status"></p>
+    <p class="h-msg" id="h-msg" role="status" hidden></p>
+    <button type="button" class="h-btn h-primary" id="h-signin" hidden>Sign in with Google</button>
+    <div id="g-pantry" role="tabpanel" aria-label="Pantry" hidden>
+      <div id="h-cards"></div>
+      <button type="button" class="h-btn" id="h-new">Add an item</button>
+      <form class="h-card h-body" id="h-add" hidden novalidate>
+        <div class="h-grid">
+          <div><label for="h-item">Item</label><input id="h-item" maxlength="60" autocomplete="off"></div>
+          <div><label for="h-unit">Unit you buy it in</label><input id="h-unit" maxlength="20" autocomplete="off" list="h-units" placeholder="lb, eggs, rolls"></div>
+        </div>
+        <p class="h-err" id="h-adderr" role="alert"></p>
+        <div class="h-two"><button type="button" class="h-btn" id="h-cancel">Cancel</button><button type="submit" class="h-btn h-primary" data-act="add">Add</button></div>
+      </form>
+      <p class="h-note" id="h-bad" hidden></p>
+      <details class="notes" id="h-off" hidden></details>
+      <datalist id="h-vendors"></datalist>
+      <datalist id="h-units"><option value="lb"><option value="oz"><option value="g"><option value="each"><option value="bags"><option value="bottles"><option value="rolls"><option value="tubs"></datalist>
+    </div>
+    <div id="g-shop" role="tabpanel" aria-label="Shopping" hidden><div id="h-shop"></div></div>
+    <div id="g-log" role="tabpanel" aria-label="Restocks" hidden><div id="h-log"></div></div>
+  </div>
 </main>
 <script src="js/nav.js"></script>
 <script src="js/galley.js"></script>
+<script src="js/google.js"></script>
+<script src="js/sheetapi.js"></script>
+<script src="js/pantry-core.js"></script>
+<script src="js/pantry.js"></script>
+<script src="https://accounts.google.com/gsi/client" async></script>
 </body></html>

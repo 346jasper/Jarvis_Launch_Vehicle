@@ -164,9 +164,11 @@ Round 5 (Dec 2): the Crow's Nest tab has A31 "Borrowed from tithe, not paid back
 
 Tests: `test-crows-nest.js` (the Refresh on a stand-in sheet with the real public VTI closes: exactly which cells and values, a second Refresh, two phones at once, a pre-16:00 quote, a typed G, gap fill, the Orbit weeks and minimums) and `crows_check.py` (the real page). Stand-in sheet: `crows-sheet.js` + `crows-vti.js` (public prices; money made up).
 
-## The Galley (v1, Dec 20, 2026: the fixed daily meal plan)
+## The Galley (Meals, Dec 20 2026; Pantry, Shopping and Restocks, P8, Dec 30 2026)
 
-Its own page, `galley.html`, last in the icon bar. Jensen and Haley eat the same meals in the same amounts every day, so v1 is just that plan: no sign-in, no sheet, nothing written. One file, `data/galley-plan.json`, drives both the page and the PDF, so they always agree. Meals 1 to 3 are shared (`who: ["H","J"]`); Haley has the Snack, Jensen the Smoothie instead (the snack plus a second banana, a scoop of Truvani vanilla chai plant protein, walnuts and chia). A person's day = every meal whose `who` includes them. Numbers: Haley's coaching app (mostly net carbs), walnuts and chia USDA, the protein powder its label (net carbs). Planned next (design together later, not built): a pantry estimate from "bought" and "count" entries and the plan's daily use, a rolling shopping list, cost.
+Its own page, `galley.html`, last in the icon bar. Jensen and Haley eat the same meals in the same amounts every day, so the **Meals** tab is just that plan, for reference: no sign-in, no sheet, nothing written. One file, `data/galley-plan.json`, drives both the page and the PDF, so they always agree. Meals 1 to 3 are shared (`who: ["H","J"]`); Haley has the Snack, Jensen the Smoothie instead (the snack plus a second banana, a scoop of Truvani vanilla chai plant protein, walnuts and chia). A person's day = every meal whose `who` includes them. Numbers: Haley's coaching app (mostly net carbs), cooked beef, walnuts and chia USDA, the protein powder its label (net carbs).
+
+The other three tabs run on purchase history alone, never on the plan (Jensen, Dec 29), and use the site's sign-in; the page opens on the tab last used (localStorage `lv-galley-tab`), Meals the first time. **Pantry**: one card per item, soonest out first, colored at 3, 2, 1 days and out; its dropdown has the use rate, best price and the restock form. **Shopping**: items with 3 days or less by their most recent vendor, then low items with no vendor, then items with no estimate yet; a tap opens the item's restock form. **Restocks**: the last 100 log rows, newest first, each editable. Sheet tabs: Supplies and Supply Log (Spec).
 
 **To change the plan:** edit `data/galley-plan.json`, run `python3 tools/galley_pdf.py` (rewrites `galley/meal-plan.pdf`), update the hand-checked totals at the top of `tests/galley_check.py`, run it, push. The PDF must stay one page (letter): trim words, don't shrink the type.
 
@@ -176,10 +178,12 @@ Its own page, `galley.html`, last in the icon bar. Jensen and Haley eat the same
 | `css/galley.css` | Every color, size and radius a `--g-*` variable (light, dark by phone setting, dark by `data-theme`); also sets the `--p-*` names nav.css falls back to. |
 | `js/galley.js` | `GalleyCore` (pure, Node-loadable): `sum(items)`, `dayTotals(plan)` (rounded to 0.1), `split(t)` (calorie shares at 4 / 4 / 9 kcal per g). Then fetches `data/galley-plan.json` (no-cache) and draws; on a failed load it says so and points to the PDF. |
 | `data/galley-plan.json` | The plan: `title`, `updated`, `notes`, `people` (H Haley, J Jensen; order = card order), `meals` (`name`, `who`, `items`: `food`, `amt` as eaten, `kcal`, `p`, `c`, `f`). |
+| `js/pantry-core.js` | `PantryCore`, pure, Node-loadable: `parseItems`, `parseLog` (unusable rows come back in `bad`, shown on the page), `stats` (the last 10 purchases, one day = one data point; rate = all bought but the newest / days from oldest to newest; "Left" sets the stock but never the rate, since it is pre-filled with the estimate), `board`, `shopping`, `checkEntry`, `checkItem`, `editCells` (changed cells only), `same`. |
+| `js/pantry.js` | The four tabs' switch and the three sheet tabs. A restock = one `appendRow`; an edit re-reads its row first; Stop tracking writes Supplies C and keeps the history. Re-reads each minute, but not while something typed is unsaved. |
 | `tools/galley_pdf.py` | Builds `galley/meal-plan.pdf` from the plan (reportlab): title, daily totals table, one table of all meals (name row with who, foods, meal total), notes. Same totals rule as `GalleyCore`. |
 | `galley/meal-plan.pdf` | The built PDF (committed, served by Pages). |
 
-Test: `galley_check.py` (hand-checked totals, page = PDF script = `GalleyCore`, every meal and food on the page and in the PDF, one page, the PDF served, icon bar, only this site contacted, 360 and 390 px in light and dark, `jv-theme` wins).
+Test: `galley_check.py` (hand-checked totals, page = PDF script = `GalleyCore`, every meal and food on the page and in the PDF, one page, the PDF served, icon bar, only this site contacted, 360 and 390 px in light and dark, `jv-theme` wins). `test-pantry.js` (the Pantry's rules by hand) and `pantry_check.py` (the three tabs with Google faked: colors, restock, add, stop, edit, the other phone's change, expired sign-in, Haley's phone, missing tabs).
 
 ## Tests
 

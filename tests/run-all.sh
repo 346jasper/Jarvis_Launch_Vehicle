@@ -31,5 +31,7 @@ node tests/test-crows-nest.js
 node tests/test-horizon.js
 python3 tests/crows_check.py
 python3 tests/galley_check.py
+node tests/test-pantry.js
+python3 tests/pantry_check.py
 node tests/test-chartroom.js
 python3 tests/chartroom_check.py

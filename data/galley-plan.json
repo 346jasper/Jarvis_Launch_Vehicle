@@ -1,9 +1,9 @@
 {
   "title": "Our daily meal plan",
-  "updated": "2026-12-20",
+  "updated": "2026-12-29",
   "notes": [
     "Meals 1 to 3 are shared. Haley has the snack; Jensen has the smoothie instead (the snack plus a banana, protein, walnuts and chia).",
-    "Numbers come from Haley's coaching app (net carbs), except walnuts and chia (USDA) and the protein powder (its label)."
+    "Numbers come from Haley's coaching app (net carbs), except cooked beef, walnuts and chia (USDA) and the protein powder (its label)."
   ],
   "people": [
     {
@@ -48,7 +48,7 @@
         "J"
       ],
       "items": [
-        { "food": "Lean ground beef 93/7, weighed raw", "amt": "3.5 oz", "kcal": 151, "p": 20.0, "c": 0.0, "f": 7.1 },
+        { "food": "Lean ground beef 93/7, cooked", "amt": "3.5 oz", "kcal": 207, "p": 28.7, "c": 0.0, "f": 9.4 },
         { "food": "Baked sweet potato", "amt": "180 g", "kcal": 162, "p": 3.6, "c": 31.3, "f": 0.3 },
         { "food": "Mixed vegetables", "amt": "100 g", "kcal": 65, "p": 2.9, "c": 8.7, "f": 0.2 }
       ]
