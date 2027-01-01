@@ -21,9 +21,9 @@ def check(ok, what):
 
 PLAN = json.load(open(os.path.join(SITE, "data", "galley-plan.json"), encoding="utf-8"))
 PY = galley_pdf.day_totals(PLAN)
-# Hand-checked Dec 29, 2026: Haley's app (1548 kcal) with cooked beef from USDA FDC 174755 (+56 kcal, +8.7 P, +2.3 F) and the smoothie's line items (Truvani label: 120 kcal, P 20, C 3 - fiber 2 = 1 net, F 2.5).
-check(PY["H"] == {"kcal": 1604, "p": 125.2, "c": 165.2, "f": 38.3}, "Haley's day by hand: 1,604 kcal, P 125.2, C 165.2, F 38.3 (%s)" % PY["H"])
-check(PY["J"] == {"kcal": 2072, "p": 152.8, "c": 193.1, "f": 63.4}, "Jensen's day by hand (Truvani scoop): 2,072 kcal, P 152.8, C 193.1, F 63.4 (%s)" % PY["J"])
+# Hand-checked Dec 31, 2026: Haley's app (1548 kcal) with cooked 80/20 beef from USDA (3.5 oz: 270 kcal, P 26.8, F 17.2, instead of raw 93/7 151 / 20 / 7.1), one oatmeal packet from its label (150 kcal, P 3, C 31 - fiber 3 = 28 net, F 2, instead of 35 g plain oats 133 / 4.6 / 20.2 / 2.3) and the smoothie's line items (Truvani label: 120 kcal, P 20, C 3 - fiber 2 = 1 net, F 2.5).
+check(PY["H"] == {"kcal": 1684, "p": 121.7, "c": 173.0, "f": 45.8}, "Haley's day by hand: 1,684 kcal, P 121.7, C 173, F 45.8 (%s)" % PY["H"])
+check(PY["J"] == {"kcal": 2152, "p": 149.3, "c": 200.9, "f": 70.9}, "Jensen's day by hand (Truvani scoop): 2,152 kcal, P 149.3, C 200.9, F 70.9 (%s)" % PY["J"])
 
 # Node: the page's own math module gives the same totals.
 js = subprocess.check_output(["node", "-e", "const G=require(process.argv[1]);const p=require(process.argv[2]);console.log(JSON.stringify(G.dayTotals(p)))",
@@ -35,7 +35,7 @@ check(os.path.exists(pdf), "galley/meal-plan.pdf exists")
 info = subprocess.check_output(["pdfinfo", pdf]).decode()
 check("Pages:           1" in info, "the PDF is one page")
 text = subprocess.check_output(["pdftotext", "-layout", pdf, "-"]).decode()
-check("1,604 kcal" in text and "2,072 kcal" in text, "the PDF shows both daily totals")
+check("1,684 kcal" in text and "2,152 kcal" in text, "the PDF shows both daily totals")
 flat = " ".join(text.split())
 missing = [n for m in PLAN["meals"] for n in [m["name"]] + [i["food"] for i in m["items"]] if n not in flat]
 check(not missing, "every meal and food in the plan file is in the PDF, so it isn't stale (missing: %s)" % missing)
@@ -64,7 +64,7 @@ with sync_playwright() as pw:
                 ctx.close(); continue
 
             tots = page.evaluate("() => [...document.querySelectorAll('.tot')].map(t => [t.dataset.who, t.querySelector('.kcal').textContent, [...t.querySelectorAll('dd')].map(d => d.textContent)])")
-            check(tots == [["H", "1,604 kcal", ["125.2 g", "165.2 g", "38.3 g"]], ["J", "2,072 kcal", ["152.8 g", "193.1 g", "63.4 g"]]],
+            check(tots == [["H", "1,684 kcal", ["121.7 g", "173 g", "45.8 g"]], ["J", "2,152 kcal", ["149.3 g", "200.9 g", "70.9 g"]]],
                   "totals cards: Haley then Jensen, same numbers as the PDF (%s)" % tots)
             meals = page.evaluate("() => [...document.querySelectorAll('.meal')].map(m => [m.querySelector('h3').textContent, m.querySelector('.badge').textContent, [...m.querySelectorAll('tr')].map(r => [r.querySelector('td').firstChild.textContent, r.querySelector('.amt').textContent])])")
             want = [[m["name"], {2: "Both"}.get(len(m["who"]), {"H": "Haley", "J": "Jensen"}[m["who"][0]]), [[i["food"], i["amt"]] for i in m["items"]]] for m in PLAN["meals"]]
