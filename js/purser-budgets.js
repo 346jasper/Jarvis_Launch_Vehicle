@@ -7,8 +7,8 @@
      - Worked out, never stored: the Surprises categories except Unassigned (Auto, Medical, Travel, Misc) = their
        average over the finished months before that month, up to 12, from the first Monthly month on (August 2026; that
        first month uses D); the Tithe budget = Settings B37 x that month's checks received (WET Design + Haley's Job).
-     - From January 2027 on (RULES_FROM; Jensen, Dec 27) every Reoccurring category is an average too, and so are the two
-       checks, each over up to 3 finished months, so the plan follows a raise or a cut quickly; Surprises keep 12, steady
+     - From January 2027 on (RULES_FROM; Jensen, Dec 27) every Reoccurring category is an average too, over up to 6 finished months
+       (so the six-month insurance bill is always in it), and so are the two checks, over up to 3; Surprises keep 12, steady
        against what's random (Jensen, Dec 31). Earlier months keep their typed budgets. Habits stay typed.
      - Rolls over (Categories G, the first month; Jensen, Dec 31: every Habits category from January 2027): a typed budget whose month starts
        with what the months before left: the sum of (that month's budget - its spending) since G, below 0 when overspent.
@@ -33,7 +33,7 @@
   var ATTENTION = "Attention needed";   // Groups name (Dec 20): Unassigned and Work expense, kept out of Surprises
   var WINDOW = 12;                             // months in the Surprises average: big, random costs need a long one (Jensen)
   var JOB_WINDOW = 3;                          // months in the checks' averages (Jensen, Dec 27)
-  var REOCCURRING_WINDOW = 3;                  // and in each Reoccurring one, so a cut shows quickly (Jensen, Dec 31; 12 before)
+  var REOCCURRING_WINDOW = 6;                  // and in each Reoccurring one: a cut shows fairly soon, and the six-month insurance bill is always in it once (Jensen, Dec 31)
   var RULES_FROM = "2027-01";                  // the first month whose Reoccurring and check budgets are averages (Jensen, Dec 27)
   var TAB = "Budgets";
   var HISTORY_RANGE = "'Surprises History'!A1:F";

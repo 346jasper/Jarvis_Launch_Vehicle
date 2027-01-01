@@ -219,7 +219,7 @@ eq(T.months("2026-12-05", P.buildModel({ categories: CATS, ledger: [] })), ["202
 eq([T.readMode("full"), T.readMode("beside"), T.readMode("nope"), T.readMode(null)], ["full", "beside", "off", "off"], "switch values");
 eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [45000, 30000, 60000, 45000], "refresh 30 to 60 s");
 
-/* ---------- January 2027's rules (Jensen, Dec 27): Reoccurring (12 until Jensen's Dec 31 change) and checks over 3 months, Surprises over 12, and the Habits plan ---------- */
+/* ---------- January 2027's rules (Jensen, Dec 27): Reoccurring over 6 months, checks over 3, Surprises over 12, and the Habits plan ---------- */
 (function () {
   var MON = [[S("2026-08-01")], [S("2026-09-01")], [S("2026-10-01")]];
   var led = LEDGER0.concat([L("2026-12-20", "Washer", 21, "Chs Chk"), L("2027-01-02", "Landlord", 9000, "WF Chk"), L("2027-01-03", "Payroll A", 9000, "WF Chk")]);
@@ -228,12 +228,12 @@ eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [450
   eq(r.rows.length, 2, "a January Rent row is ignored, December's is kept"); ok(/worked out from January 2027 on/.test(r.problems[0]), "and the sheet check says why");
   var dec = B.monthBudgets(mj, r.rows, "2026-12", 0.1, "2026-08"), jan = B.monthBudgets(mj, r.rows, "2027-01", 0.1, "2026-08");
   eq(dec.cat.rent.cents, 140000, "December keeps the typed Rent"); eq(dec.jobs, 800000, "December keeps the typed check budgets");
-  eq(jan.cat.rent.cents, Math.round(300000 / 3), "Rent = Oct to Dec over 3 months (December had none here)"); eq([jan.cat.rent.how, jan.cat.rent.months, jan.cat.rent.from, jan.cat.rent.to], ["average", 3, "2026-10", "2026-12"], "how and which months");
-  eq(jan.cat.laundry.cents, Math.round((400 + 2100) / 3), "Laundry = (4 + 21) / 3");
+  eq(jan.cat.rent.cents, Math.round(600000 / 5), "Rent = Aug to Dec over 5 months (December had none here)"); eq([jan.cat.rent.how, jan.cat.rent.months, jan.cat.rent.from, jan.cat.rent.to], ["average", 5, "2026-08", "2026-12"], "how and which months");
+  eq(jan.cat.laundry.cents, Math.round((400 + 2100) / 5), "Laundry = (4 + 21) / 5");
   eq(jan.cat["wet design"].cents, Math.round((260000 + 0 + 200000) / 3), "WET Design = Oct to Dec over 3 months"); eq(jan.cat["wet design"].months, 3, "3 months for checks");
   eq(jan.cat["haley's job"].cents, 0, "Haley's Job: none in Oct to Dec"); eq(jan.cat.auto.months, 5, "Surprises still up to 12");
   eq(jan.cat.groceries.cents, 70000, "Habits carry December's typed budget on");
-  eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat.auto.months, 12, "Surprises: never more than 12 months"); eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat["wet design"].from, "2027-09", "checks: the last 3 only");
+  eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat.auto.months, 12, "Surprises: never more than 12 months"); eq([B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat.rent.months, B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat.rent.from], [6, "2027-06"], "Reoccurring: the last 6"); eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat["wet design"].from, "2027-09", "checks: the last 3 only");
   var mar = B.monthBudgets(mj, r.rows, "2027-03", 0.1, "2026-08", null, "2027-01");
   eq([mar.cat.rent.cents, mar.cat.rent.to], [jan.cat.rent.cents, "2026-12"], "planning March in January: finished months only");
   ok(!B.editable(mj, "Rent", "2027-01", "2027-01-05") && B.editable(mj, "Groceries", "2027-01", "2027-01-05"), "in January Rent can't be typed, Groceries can");
@@ -245,7 +245,7 @@ eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [450
   eq([h.income, h.aim], [jan.jobs, Math.round(jan.jobs / 2)], "income = the checks before tithe; aim = half");
   eq([h.reoccurring, h.surprises], [reo, sur], "Reoccurring and Surprises = their budgets"); eq(h.allowed, h.aim - reo - sur, "allowed = goal x income - Reoccurring - Surprises");
   ok(h.allowed < 0 && h.meets === false, "below zero when the bills alone pass the goal, not hidden"); eq(h.habits, 70000 + 20000, "Habits budgets = Groceries 700 + Restaurants 200"); eq(h.left, h.allowed - h.habits, "left = allowed - Habits");
-  eq([h.months, h.surpriseMonths, h.incomeMonths], [3, 5, 3], "months behind each average"); eq(h.cats.map(function (c) { return c.name; }), ["Groceries", "Restaurants"], "the Habits categories");
+  eq([h.months, h.surpriseMonths, h.incomeMonths], [5, 5, 3], "months behind each average"); eq(h.cats.map(function (c) { return c.name; }), ["Groceries", "Restaurants"], "the Habits categories");
   var rich = B.habitsPlan(mj, { goal: 1, rate: 0.1, monthly: MON, budgets: [[S("2026-12-01"), "Groceries", 1, ""], [S("2026-12-01"), "Restaurants", 1, ""]] }, "2027-01", "2027-01-05");
   eq(rich.meets, rich.left >= 0, "meets follows left"); ok(Math.abs(rich.share - (reo + sur + 200) / jan.jobs) < 1e-9, "share of income");
   var none = B.habitsPlan(mj, { goal: "", rate: 0.1, monthly: MON, budgets: vals }, "2027-01", "2027-01-05"); eq([none.allowed, none.meets], [null, null], "no goal: no allowance, never a guess");

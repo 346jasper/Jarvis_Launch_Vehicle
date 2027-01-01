@@ -393,7 +393,7 @@ with sync_playwright() as p:
     sc = ev(j, "() => { var s = document.querySelector('.t-scroll'); return [s.scrollWidth, s.clientWidth, document.querySelectorAll('.t-cn:not(.t-lab)').length, getComputedStyle(document.querySelector('.t-grid')).fontSize]; }")
     check(sc[0] <= sc[1] and sc[2] == 31, "Full at 1225 px: all 31 columns, no sideways scroll (%s)" % sc)
     j.locator(".t-bud[data-cat='Rent']").click(); wait(j, 200)
-    check("The average of Oct 2026 to Dec 2026 (3 finished months)" in pop(j), "tapping it says which months (%r)" % pop(j)[:120])
+    check("The average of Aug 2026 to Dec 2026 (5 finished months)" in pop(j), "tapping it says which months (%r)" % pop(j)[:120])
     j.screenshot(path=SHOTS + "/tally-january.png")
     check(j.locator(".t-check").count() == 0 or "Rent" not in txt(j, ".t-check"), "December's typed Rent row is not called a problem")
     d = new_page(mode="full", now=datetime(2026, 12, 30, 9, 0, tzinfo=LA))
