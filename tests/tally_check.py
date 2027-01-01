@@ -393,7 +393,7 @@ with sync_playwright() as p:
     sc = ev(j, "() => { var s = document.querySelector('.t-scroll'); return [s.scrollWidth, s.clientWidth, document.querySelectorAll('.t-cn:not(.t-lab)').length, getComputedStyle(document.querySelector('.t-grid')).fontSize]; }")
     check(sc[0] <= sc[1] and sc[2] == 31, "Full at 1225 px: all 31 columns, no sideways scroll (%s)" % sc)
     j.locator(".t-bud[data-cat='Rent']").click(); wait(j, 200)
-    check("The average of Aug 2026 to Dec 2026 (5 finished months)" in pop(j), "tapping it says which months (%r)" % pop(j)[:120])
+    check("The average of Oct 2026 to Dec 2026 (3 finished months)" in pop(j), "tapping it says which months (%r)" % pop(j)[:120])
     j.screenshot(path=SHOTS + "/tally-january.png")
     check(j.locator(".t-check").count() == 0 or "Rent" not in txt(j, ".t-check"), "December's typed Rent row is not called a problem")
     d = new_page(mode="full", now=datetime(2026, 12, 30, 9, 0, tzinfo=LA))
@@ -402,6 +402,41 @@ with sync_playwright() as p:
     ring = ev(cov, "() => [...document.querySelectorAll('.g-ring')].map(r => [r.querySelector('.g-rlab').textContent, r.querySelector('.g-ramt').textContent])")
     check(ring[0] == ["Income", "$3,457 of $2,633"] and ring[1] == ["Reoccurring", "$1,500 of $1,500"], "January's rings use the same budgets: Income = both checks' averages, 2,166.67 + 466.67 (%s)" % ring)
     check(j._errs == [] and d._errs == [] and cov._errs == [], "January: no page errors")
+
+    # ---- Dec 31 (Jensen): Food Out ends, Travel rolls over in Habits, Transit averages ----
+    for r in TABS["Categories"][1:]:
+        r += [""] * (7 - len(r))
+        if r[0] in ("J's Food Out", "H's Food Out"): r[5] = ks("2027-01-01")
+        if r[0] == "Travel": r[1] = "Habits"; r[6] = ks("2027-01-01")
+        if r[0] == "Transit": r[1] = "Reoccurring"
+    TABS["Budgets"].append([ks("2027-01-01"), "Travel", 500, ""])
+    TABS["Vendors"] += [["Hotel", "Travel", ""]]
+    for r in TABS["Vendors"]:
+        if r[0] == "Bistro": r[1] = "Restaurants"
+    TABS["Ledger"] += [L("2027-01-05", "Hotel", 120, "REI"), L("2027-03-02", "Hotel", 1500, "REI")]
+    FEB, MAR, APR = [datetime(2027, mo, 6, 9, 0, tzinfo=LA) for mo in (2, 3, 4)]
+    TABS["Monthly"] = monthly() + [[ks("2027-02-01")] + [0] * 21, [ks("2027-03-01")] + [0] * 21, [ks("2027-04-01")] + [0] * 21]
+    f = new_page(mode="full", now=FEB)
+    names = ev(f, "() => [...document.querySelectorAll('.t-cn:not(.t-lab)')].map(e => e.dataset.name)")
+    check("J's Food Out" not in names and "H's Food Out" not in names and "Restaurants" in names and len(names) == 29, "February's Tally: no Food Out columns (%d)" % len(names))
+    c = col(f, "Travel"); check(c["budget"] == "880.00" and "t-ed" in c["budgetCls"], "Travel in February: 500 + 380 left from January (%s)" % c["budget"])
+    f.locator(".t-bud[data-cat='Travel']").click(); wait(f, 200)
+    check("$500.00 a month, plus $380.00 saved from earlier months." in pop(f) and f.locator("#t-budin").input_value() == "500.00", "its card says so, and edits the $500 (%r)" % pop(f)[:160])
+    f.screenshot(path=SHOTS + "/tally-travel.png")
+    c2 = new_page(390, 844, scribe=False, now=FEB)
+    c2.locator(".g-ring", has_text="Habits").click(); wait(c2, 200)
+    t2 = c2.locator("#c-rings").inner_text()
+    check("$0.00 of $880.00" in t2 and "$500.00 for this month; $380.00 saved up" in t2, "the Cover's Habits list shows what's saved")
+    c2.screenshot(path=SHOTS + "/cover-travel.png", full_page=True)
+    c2.locator(".p-tabs button[data-tab=scribe]").click(); wait(c2, 100)
+    c2.locator("#p-groups button", has_text="Habits").click(); wait(c2, 100)
+    offered = c2.locator("#p-catlist button").all_inner_texts()
+    check("Restaurants" in offered and "Travel" in offered and not [x for x in offered if "Food Out" in x], "Scribe offers Restaurants and Travel, no Food Out (%s)" % offered)
+    a4 = new_page(390, 844, scribe=False, now=APR)
+    a4.locator(".g-ring", has_text="Habits").click(); wait(a4, 200)
+    t4 = a4.locator("#c-rings").inner_text()
+    check("$0.00 of $380.00" in t4 and "$120.00 behind" in t4, "April after a $1,500 trip: 500 - 120 behind (%r)" % t4[-420:])
+    check(f._errs == [] and c2._errs == [] and a4._errs == [], "Travel and Food Out: no page errors (%s)" % (f._errs + c2._errs + a4._errs))
     TABS.clear(); TABS.update(keep)
     b.close()
 

@@ -138,14 +138,16 @@
       var list = el("div", "g-cats");
       list.appendChild(el("p", "p-hint", open.group + " in " + MONTHS[+ui.ym.slice(5, 7) - 1] + " · tap the ring again to close"));
       open.cats.forEach(function (c) {
-        if (!c.cents && !c.budget) return;
+        if (!c.cents && !c.budget && !c.carry) return;
         var row = el("div", "g-cat"), pct = c.budget ? c.cents / c.budget * 100 : null;
         row.appendChild(el("span", null, c.name));
-        row.appendChild(el("span", "num", P.money(c.cents) + (c.budget ? " of " + P.money(c.budget) : "")));
+        row.appendChild(el("span", "num", P.money(c.cents) + (c.budget ? " of " + P.money(c.budget) : c.carry != null ? " of " + P.money(c.avail) : "")));
+        if (c.carry != null && c.avail <= 0) pct = c.cents > 0 ? 101 : null;   // nothing left to spend: past it at once
         var bar = el("div", "g-bar"), fill = el("i");
         fill.style.width = (pct == null ? 0 : Math.max(0, Math.min(pct, 100))) + "%";
         fill.style.background = pct != null && pct > 100 && open.group !== "Income" ? "var(--p-bar-over)" : (open.color || "var(--p-bar-fill)");
         bar.appendChild(fill); row.appendChild(bar); list.appendChild(row);
+        if (c.carry) list.appendChild(el("p", "p-hint", "Includes " + P.money(c.base) + " for this month; " + root.PurserBudgets.carryShort(c.carry)));
       });
       card.appendChild(list);
     }

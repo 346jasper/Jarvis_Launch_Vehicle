@@ -154,5 +154,16 @@ eq([wq2.reimb.length, wq2.paid.length, wq2.paid[0].row._row, wq2.owedWork], [1, 
 var B = require("../js/purser-budgets.js");
 eq([B.howOf(wm.cmap["work expense"]), B.howOf(wm.cmap["unassigned"])], ["none", "none"], "Attention needed has no budget");
 
+// Dec 31 (Jensen): J's and H's Food Out with an Ends date (Categories F): eating out is just Restaurants, nothing is asked
+(function () {
+  var end = S("2027-01-01"), cats = ["J's Food Out", "H's Food Out"];
+  var mk = function (which) { var x = model(ledger); x.cats.forEach(function (c) { if (which.indexOf(c.name) >= 0) c.ends = P.serialToKey(end).slice(0, 7); }); return x; };
+  var both = mk(cats), one = mk([cats[0]]);
+  eq(Q.cards(both).eating.length, 0, "both ended: no Whose eating out cards"); ok(Q.cards(model(ledger)).eating.length > 0, "(there are cards while they're in use)");
+  eq(Q.cards(both).count, Q.cards(model(ledger)).count - Q.cards(model(ledger)).eating.length, "the rest of the inbox is unchanged");
+  ok(Q.choices(both, "unassigned").every(function (c) { return cats.indexOf(c.name) < 0; }), "an ended category is never offered");
+  ok(Q.cards(one).eating.length > 0, "one still in use: asked again"); eq(Q.eatingChoices(one), ["H's Food Out", "Restaurants"], "without the ended one");
+})();
+
 console.log("test-queue: " + pass + " passed, " + fail + " failed");
 if (fail) process.exit(1);

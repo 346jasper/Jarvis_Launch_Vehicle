@@ -16,7 +16,7 @@
   var GROUPS = ["Habits", "Reoccurring", "Surprises", "Tithe", "Income", "Other"];
   var OLD_GROUP = { "Reoccuring": "Reoccurring", "Giving": "Tithe" };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:F", "Ledger!A2:N", "Statements!A2:D", "'Statement Inbox'!A2:I"];
+  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:G", "Accounts!A2:F", "Ledger!A2:N", "Statements!A2:D", "'Statement Inbox'!A2:I"];
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -260,7 +260,7 @@
   // allow (Round 5, optional): which categories may be picked (a function of the category); groups with none are left out
   function categoryPicker(m, st, onChange, allow) {
     var box = el("div", "c-pick"), gbox = el("div", "p-groups");
-    function ok(c) { return c.name !== "Unassigned" && (!allow || allow(c)); }
+    function ok(c) { return c.name !== "Unassigned" && !P.ended(c) && (!allow || allow(c)); }
     GROUPS.forEach(function (grp) {
       var cats = m.cats.filter(function (c) { return groupOf(c) === grp && ok(c); });
       if (!cats.length) return;

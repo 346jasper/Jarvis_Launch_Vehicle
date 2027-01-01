@@ -20,7 +20,7 @@
 (function (root) {
   "use strict";
   var K = root.ChartroomCore, P = root.PurserPlan, B = root.PurserBudgets, R = root.PurserReconcile, H = root.LVHorizon;
-  var RANGES = ["Settings!B1:B42", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:F", "Ledger!A2:N", "Groups!A2:C",
+  var RANGES = ["Settings!B1:B42", "Vendors!A2:C", "Categories!A2:G", "Accounts!A2:F", "Ledger!A2:N", "Groups!A2:C",
     "Monthly!A2:V", "Budgets!A2:D", H.READS.nest];
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var ctx = null, data = null, at = 0, loading = false, err = "", edit = null;
@@ -212,6 +212,7 @@
   function mon(ym) { return MONTHS[+ym.slice(5, 7) - 1]; }
   // a category whose planned month (January) has its own Budgets row: changing this month's budget won't reach it
   function ownRow(d, name) { var c = (d.plan.cats || []).filter(function (x) { return x.name === name; })[0]; return d.ym !== d.curYm && c && c.since === d.ym ? c : null; }
+  function carryOf(d, name) { var c = (d.now.cats || []).filter(function (x) { return x.name === name; })[0]; return c && c.carry != null ? B.carryText(c.cents || 0, c.carry) : ""; }
   function paintTiles(d, preview) {
     var color = groupColor(d.m, "Habits"), isDark = dark(), box = $("h-tiles"), list = K.tiles(d.now, d.sums, d.curYm);
     $("h-catsh").textContent = "Habits · " + mon(d.curYm) + " so far";
@@ -220,16 +221,17 @@
     box.innerHTML = "";
     list.forEach(function (t) {
       var b = el("button", "h-tile" + (edit && edit.cat === t.name ? " on" : "")); b.type = "button"; b.setAttribute("data-act", "tile");
-      b.setAttribute("aria-label", t.name + ": " + dollars(Math.max(0, t.spent)) + " spent of " + (t.budget ? dollars(t.budget) : "no budget"));
+      b.setAttribute("aria-label", t.name + ": " + dollars(Math.max(0, t.spent)) + " spent of " + (t.carry != null ? dollars(t.avail) : t.budget ? dollars(t.budget) : "no budget"));
       b.appendChild(ringSvg(t, color, isDark)); b.appendChild(el("span", "h-tn", t.name));
-      b.appendChild(el("span", "num h-tm", dollars(Math.max(0, t.spent)) + " of " + (t.budget ? dollars(t.budget) : "—")));
+      b.appendChild(el("span", "num h-tm", dollars(Math.max(0, t.spent)) + " of " + (t.carry != null ? dollars(t.avail) : t.budget ? dollars(t.budget) : "—")));
+      if (t.carry) b.appendChild(el("span", "h-tm", dollars(Math.abs(t.carry)) + (t.carry > 0 ? " saved up" : " behind")));
       b.addEventListener("click", function () { openEdit(t); });
       box.appendChild(b);
     });
     var f = $("h-edit"); f.hidden = !edit;
     if (edit) {
       var own = ownRow(d, edit.cat);
-      $("h-editlab").textContent = edit.cat + " budget from " + ymName(d.curYm) + (d.ym === d.curYm ? "" : own ? " (" + mon(d.ym) + " has its own budget of " + dollars(own.cents) + " and keeps it)" : " (" + mon(d.ym) + " starts with it)"); var er = $("h-editerr"); er.textContent = edit.err || ""; er.hidden = !edit.err; }
+      $("h-editlab").textContent = edit.cat + " budget from " + ymName(d.curYm) + (d.ym === d.curYm ? "" : own ? " (" + mon(d.ym) + " has its own budget of " + dollars(own.cents) + " and keeps it)" : " (" + mon(d.ym) + " starts with it)") + (carryOf(d, edit.cat) ? ". " + carryOf(d, edit.cat) : ""); var er = $("h-editerr"); er.textContent = edit.err || ""; er.hidden = !edit.err; }
   }
   function halfText(box, h, kind, up) {
     var wrap = el("div", "h-half " + (up ? "up" : "down"));
@@ -338,7 +340,7 @@
     var cat = edit.cat, ym = data.curYm, todayK = today(), cents = a.cents;
     if (todayK.slice(0, 7) !== ym) { edit.err = "The month has changed since this page was read; it's reading again."; load(true); return; }
     ctx.run(function () {
-      return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:D"]).then(function (v) {
+      return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:G"]).then(function (v) {
         var m = P.buildModel({ categories: v[1] });
         var res = B.changeOps(m, v[0] || [], cat, ym, cents, "", ctx.person(), todayK, "The Chartroom");
         if (res.why) throw Object.assign(new Error(res.why), { mine: true });

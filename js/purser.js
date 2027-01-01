@@ -7,7 +7,7 @@
   var P = window.PurserPlan, C = P.COL;
   var sheets = HelmSheets.make(Google.api);
   var $ = function (id) { return document.getElementById(id); };
-  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:D", "Accounts!A2:F", "Ledger!A2:N"];
+  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:G", "Accounts!A2:F", "Ledger!A2:N"];
   var GROUPS_RANGE = "Groups!A2:C";   // read on its own: if the tab ever goes missing, Scribe keeps working
   // the macro groups shown first (the sheet's Group words); everything else (Transfer, Savings) is under Other
   var GROUPS = ["Habits", "Reoccurring", "Surprises", "Tithe", "Income", "Other"];
@@ -160,7 +160,7 @@
     note.textContent = over ? "Override: " + known + " is usually " + def + "." : "";
     var gbox = $("p-groups"), list = $("p-catlist"); gbox.innerHTML = ""; list.innerHTML = "";
     GROUPS.forEach(function (grp) {
-      var cats = model.cats.filter(function (c) { return groupOf(c) === grp && c.name !== "Unassigned"; });
+      var cats = model.cats.filter(function (c) { return groupOf(c) === grp && c.name !== "Unassigned" && !P.ended(c); });
       if (!cats.length) return;
       var b = document.createElement("button"); b.type = "button"; b.textContent = grp;
       var col = P.pickerColor(model, grp);   // Dec 10: the group's color, styled like the Ledger's group buttons

@@ -236,7 +236,10 @@
   function tiles(plan, sums, ym) {
     return (plan && plan.cats || []).map(function (c) {
       var spent = (sums && sums[String(c.name).toLowerCase() + "|" + ym]) || 0, b = c.cents > 0 ? c.cents : 0;
-      return { name: c.name, budget: b, spent: spent, pct: b > 0 ? Math.max(0, spent) / b * 100 : null, how: c.how, since: c.since };
+      var t = { name: c.name, budget: b, spent: spent, pct: b > 0 ? Math.max(0, spent) / b * 100 : null, how: c.how, since: c.since };
+      // a budget that rolls over (Dec 31): the ring fills against what can be spent this month; budget stays the month's own
+      if (c.carry != null) { t.carry = c.carry; t.avail = c.avail; t.pct = c.avail > 0 ? Math.max(0, spent) / c.avail * 100 : spent > 0 ? 200 : null; }
+      return t;
     });
   }
 

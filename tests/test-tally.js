@@ -219,7 +219,7 @@ eq(T.months("2026-12-05", P.buildModel({ categories: CATS, ledger: [] })), ["202
 eq([T.readMode("full"), T.readMode("beside"), T.readMode("nope"), T.readMode(null)], ["full", "beside", "off", "off"], "switch values");
 eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [45000, 30000, 60000, 45000], "refresh 30 to 60 s");
 
-/* ---------- January 2027's rules (Jensen, Dec 27): Reoccurring over 12 months, checks over 3, and the Habits plan ---------- */
+/* ---------- January 2027's rules (Jensen, Dec 27): Reoccurring (12 until Jensen's Dec 31 change) and checks over 3 months, Surprises over 12, and the Habits plan ---------- */
 (function () {
   var MON = [[S("2026-08-01")], [S("2026-09-01")], [S("2026-10-01")]];
   var led = LEDGER0.concat([L("2026-12-20", "Washer", 21, "Chs Chk"), L("2027-01-02", "Landlord", 9000, "WF Chk"), L("2027-01-03", "Payroll A", 9000, "WF Chk")]);
@@ -228,12 +228,12 @@ eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [450
   eq(r.rows.length, 2, "a January Rent row is ignored, December's is kept"); ok(/worked out from January 2027 on/.test(r.problems[0]), "and the sheet check says why");
   var dec = B.monthBudgets(mj, r.rows, "2026-12", 0.1, "2026-08"), jan = B.monthBudgets(mj, r.rows, "2027-01", 0.1, "2026-08");
   eq(dec.cat.rent.cents, 140000, "December keeps the typed Rent"); eq(dec.jobs, 800000, "December keeps the typed check budgets");
-  eq(jan.cat.rent.cents, Math.round(600000 / 5), "Rent = Aug to Dec over 5 months (December had none here)"); eq([jan.cat.rent.how, jan.cat.rent.months, jan.cat.rent.from, jan.cat.rent.to], ["average", 5, "2026-08", "2026-12"], "how and which months");
-  eq(jan.cat.laundry.cents, Math.round((400 + 2100) / 5), "Laundry = (4 + 21) / 5");
+  eq(jan.cat.rent.cents, Math.round(300000 / 3), "Rent = Oct to Dec over 3 months (December had none here)"); eq([jan.cat.rent.how, jan.cat.rent.months, jan.cat.rent.from, jan.cat.rent.to], ["average", 3, "2026-10", "2026-12"], "how and which months");
+  eq(jan.cat.laundry.cents, Math.round((400 + 2100) / 3), "Laundry = (4 + 21) / 3");
   eq(jan.cat["wet design"].cents, Math.round((260000 + 0 + 200000) / 3), "WET Design = Oct to Dec over 3 months"); eq(jan.cat["wet design"].months, 3, "3 months for checks");
   eq(jan.cat["haley's job"].cents, 0, "Haley's Job: none in Oct to Dec"); eq(jan.cat.auto.months, 5, "Surprises still up to 12");
   eq(jan.cat.groceries.cents, 70000, "Habits carry December's typed budget on");
-  eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat.rent.months, 12, "never more than 12 months"); eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat["wet design"].from, "2027-09", "checks: the last 3 only");
+  eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat.auto.months, 12, "Surprises: never more than 12 months"); eq(B.monthBudgets(mj, r.rows, "2027-12", 0.1, "2026-08").cat["wet design"].from, "2027-09", "checks: the last 3 only");
   var mar = B.monthBudgets(mj, r.rows, "2027-03", 0.1, "2026-08", null, "2027-01");
   eq([mar.cat.rent.cents, mar.cat.rent.to], [jan.cat.rent.cents, "2026-12"], "planning March in January: finished months only");
   ok(!B.editable(mj, "Rent", "2027-01", "2027-01-05") && B.editable(mj, "Groceries", "2027-01", "2027-01-05"), "in January Rent can't be typed, Groceries can");
@@ -245,7 +245,7 @@ eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [450
   eq([h.income, h.aim], [jan.jobs, Math.round(jan.jobs / 2)], "income = the checks before tithe; aim = half");
   eq([h.reoccurring, h.surprises], [reo, sur], "Reoccurring and Surprises = their budgets"); eq(h.allowed, h.aim - reo - sur, "allowed = goal x income - Reoccurring - Surprises");
   ok(h.allowed < 0 && h.meets === false, "below zero when the bills alone pass the goal, not hidden"); eq(h.habits, 70000 + 20000, "Habits budgets = Groceries 700 + Restaurants 200"); eq(h.left, h.allowed - h.habits, "left = allowed - Habits");
-  eq([h.months, h.incomeMonths], [5, 3], "months behind each average"); eq(h.cats.map(function (c) { return c.name; }), ["Groceries", "Restaurants"], "the Habits categories");
+  eq([h.months, h.surpriseMonths, h.incomeMonths], [3, 5, 3], "months behind each average"); eq(h.cats.map(function (c) { return c.name; }), ["Groceries", "Restaurants"], "the Habits categories");
   var rich = B.habitsPlan(mj, { goal: 1, rate: 0.1, monthly: MON, budgets: [[S("2026-12-01"), "Groceries", 1, ""], [S("2026-12-01"), "Restaurants", 1, ""]] }, "2027-01", "2027-01-05");
   eq(rich.meets, rich.left >= 0, "meets follows left"); ok(Math.abs(rich.share - (reo + sur + 200) / jan.jobs) < 1e-9, "share of income");
   var none = B.habitsPlan(mj, { goal: "", rate: 0.1, monthly: MON, budgets: vals }, "2027-01", "2027-01-05"); eq([none.allowed, none.meets], [null, null], "no goal: no allowance, never a guess");
@@ -293,6 +293,45 @@ eq([T.refreshMs(45), T.refreshMs(10), T.refreshMs(600), T.refreshMs(null)], [450
   eq([apr.cat.auto.months, apr.cat.auto.history || 0], [8, 0], "April 2027: Apr 2026 to Mar 2027, the history is all out (Aug 2026 to Mar 2027 on the Ledger)");
   delete m.history;
   eq(B.monthBudgets(m, rd.rows, "2026-12", 0.1, "2026-08").cat.auto.cents, before.cat.auto.cents, "without the history tab, nothing changes");
+})();
+
+/* ---------- Dec 31 (Jensen): Ends and Rolls over from on Categories; Travel in Habits rolls over, Transit is Reoccurring ---------- */
+(function () {
+  var C2 = [["WET Design", "Income", "Income", 5000], ["Haley's Job", "Income", "Income", 3000], ["Tithe", "Tithe", "Expense", 1], ["Rent", "Reoccurring", "Expense", 1500], ["Transit", "Reoccurring", "Expense", 200],
+    ["J's Food Out", "Habits", "Expense", 100, "", S("2027-01-01")], ["Restaurants", "Habits", "Expense", 230], ["Travel", "Habits", "Expense", 193.23, "", "", S("2027-01-01")], ["Auto", "Surprises", "Expense", 1]];
+  var V2 = [["Landlord", "Rent", ""], ["Train", "Transit", ""], ["Hotel", "Travel", ""], ["Burger", "J's Food Out", ""], ["Diner", "Restaurants", ""], ["Payroll A", "WET Design", ""]];
+  var led = [L("2026-11-03", "Train", 300, "REI"), L("2026-12-03", "Train", 500, "REI"), L("2026-11-20", "Hotel", 1000, "REI"), L("2026-12-05", "Burger", 20, "REI"),
+    L("2027-01-10", "Hotel", 120, "REI"), L("2027-03-10", "Hotel", 2000, "REI"), L("2027-03-12", "Hotel", -50, "REI"), L("2027-01-04", "Payroll A", 6000, "WF Chk")];
+  var mk = function (cats) { return P.buildModel({ settings: SET, vendors: V2, categories: cats, accounts: [["REI", "J", "", "", "#3B5B3A", "REI"]], ledger: led, groups: GROUPS }); }, mm = mk(C2);
+  var vals = [[S("2026-12-01"), "J's Food Out", 80, ""], [S("2027-01-01"), "Travel", 500, ""], [S("2027-03-01"), "Travel", 600, ""]], rr = B.readRows(vals, mm);
+  eq([rr.rows.length, rr.problems.length], [3, 0], "December's Food Out row still reads");
+  var bud = function (ym, now) { return B.monthBudgets(mm, rr.rows, ym, 0.1, "2026-11", null, now); }, tr = function (ym, now) { var b = bud(ym, now).cat.travel; return [b.base, b.carry, b.cents]; };
+  eq(bud("2026-12").cat.travel.cents, 19323, "December's Travel: the plain typed budget"); ok(bud("2026-12").cat.travel.carry === undefined, "and no rollover before January");
+  eq(tr("2027-01"), [50000, 0, 50000], "January starts at $500: November's trip doesn't count");
+  eq(tr("2027-02"), [50000, 38000, 88000], "February = 500 + (500 - 120)"); eq(tr("2027-03"), [60000, 88000, 148000], "March = 600 + 880 saved");
+  eq(tr("2027-04"), [60000, -47000, 13000], "April: March spent 1,950 of 1,480, so 470 behind (a refund counts)");
+  eq(tr("2027-06"), [60000, 73000, 133000], "and quiet months pay it back");
+  eq(tr("2027-06", "2027-02"), [60000, 38000, 98000], "a later month counts finished months only");
+  eq(bud("2027-01").cat.transit.cents, 40000, "Transit averages (300 + 500) / 2"); eq(bud("2026-12").cat.transit.cents, 20000, "typed through December");
+  eq([bud("2026-12").cat["j's food out"].cents, bud("2027-01").cat["j's food out"].cents, bud("2027-01").cat["j's food out"].how], [8000, null, "none"], "Food Out ends after December");
+  eq(bud("2027-01").cat.restaurants.cents, 23000, "Restaurants carries on alone");
+  var bad = B.readRows([[S("2027-01-01"), "J's Food Out", 5, ""]], mm); ok(/has ended \(Categories F\)/.test(bad.problems[0]), "a budget for an ended category is called out");
+  var reads = { goal: 0.5, rate: 0.1, monthly: [[S("2026-11-01")]], budgets: vals }, h = B.habitsPlan(mm, reads, "2027-03", "2027-03-05");
+  eq(h.cats.map(function (c) { return [c.name, c.cents, c.avail]; }), [["Restaurants", 23000, undefined], ["Travel", 60000, 148000]], "the plan: no ended category; Travel's own month and what can be spent");
+  eq(h.habits, 83000, "the plan counts $600 a month for Travel, not the savings");
+  eq(B.carryText(50000, 38000), "$500.00 a month, plus $380.00 saved from earlier months.", "saved"); ok(/minus \$470\.00 overspent/.test(B.carryText(60000, -47000)), "behind");
+  var names = function (ym) { var o = []; T.month(mm, ym, { bud: bud(ym) }).groups.forEach(function (g) { g.cols.forEach(function (c) { o.push(c.name); }); }); return o; };
+  ok(names("2026-12").indexOf("J's Food Out") >= 0 && names("2027-01").indexOf("J's Food Out") < 0, "The Tally: the column is there in December, gone in January");
+  var col = function (ym) { var x; T.month(mm, ym, { bud: bud(ym) }).groups.forEach(function (g) { g.cols.forEach(function (c) { if (c.name === "Travel") x = c; }); }); return x; };
+  eq([col("2027-03").budget, col("2027-03").left, col("2027-03").over], [148000, -47000, true], "March's Left is what rolls into April");
+  // a second category rolls over by its own date, on its own (Beauty, Jensen, Dec 31)
+  var two = mk(C2.concat([["Beauty", "Habits", "Expense", 100, "", "", S("2027-01-01")]])), tb = B.monthBudgets(two, rr.rows, "2027-03", 0.1, "2026-11");
+  eq([tb.cat.beauty.cents, tb.cat.beauty.carry, tb.cat.travel.cents], [30000, 20000, 148000], "Beauty: 100 + two unspent months; Travel unchanged beside it");
+  led.push(L("2027-04-02", "Hotel", 900, "REI")); mm = mk(C2);
+  eq(tr("2027-05"), [60000, -77000, -17000], "behind by more than a month"); eq([col("2027-05").pct, col("2027-05").over], [null, true], "nothing to spend: no % and already over");
+  var back = mk(C2.map(function (c) { return c[0] === "J's Food Out" ? c.slice(0, 5) : c; })); eq(B.monthBudgets(back, rr.rows, "2027-01", 0.1, "2026-11").cat["j's food out"].cents, 8000, "clearing Ends brings it back with its budget");
+  eq([P.categoryFor(mm, "Burger"), P.categoryFor(back, "Burger")], [null, "J's Food Out"], "a vendor's ended category isn't pre-picked");
+  var hist = B.readHistory([["Month", "Auto", "Travel"], [S("2026-02-01"), 10, 10]], mm); eq([hist.problems, hist.months["2026-02"]], [[], { auto: 1000 }], "Surprises History: Travel's old totals are skipped without a warning");
 })();
 
 console.log((fail ? "FAILED " : "ok ") + pass + " passed, " + fail + " failed (test-tally)");

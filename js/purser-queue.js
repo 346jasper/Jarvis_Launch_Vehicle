@@ -14,6 +14,7 @@
      (a plus): Tithe (Override Tithe) or Loan payback (Override Transfer). Each leg on its own card; no matching.
    - Whose eating out: every Restaurants row (by its vendor, no Override) that nobody typed (a person who typed it already
      chose): J's Food Out, H's Food Out or Restaurants (together); or Not eating out (any other category, this row or Always).
+     Asked only while J's or H's Food Out is in use: with an Ends date on both (Categories F, Jensen, Dec 31) every one stays Restaurants.
    Reimbursements (Jensen, Dec 20): every Work expense row (its category, money out), waiting on a WET reimbursement until a
    person checks it off. Checking off adds "Paid back yyyy-mm-dd (Who)." to the row's K Notes, nothing else: the expense
    always counts, the reimbursement comes in as ordinary income, and no month's totals move. Unchecking takes that line out.
@@ -49,6 +50,7 @@
   // every card waiting, from one read: { unassigned, titheOut, titheIn, eating, count }
   function cards(m) {
     var out = { unassigned: [], titheOut: [], titheIn: [], eating: [], reimb: [], paid: [] }, byVendor = {};
+    var split = EATING.some(function (n) { var c = catOf(m, n); return n !== TOGETHER && c && !P.ended(c); });
     m.rows.forEach(function (row) {
       var x = item(m, row), over = clean(row[C.override]);
       if (x.cents == null || !x.vendor) return;
@@ -63,7 +65,7 @@
         var v = byVendor[lc(x.vendor)] || (byVendor[lc(x.vendor)] = { n: 0, cents: 0 }); v.n++; v.cents += x.cents;
       } else if (lc(x.vendor) === lc(TITHE_VENDOR) && over === "" && x.cents !== 0) {
         (x.cents < 0 ? out.titheOut : out.titheIn).push(x);
-      } else if (x.category === TOGETHER && over === "" && !P.whoOf(row)) {
+      } else if (split && x.category === TOGETHER && over === "" && !P.whoOf(row)) {
         out.eating.push(x);
       }
     });
@@ -100,7 +102,7 @@
   // what each kind of card may pick (category objects)
   function choices(m, kind, x) {
     return m.cats.filter(function (c) {
-      if (c.name === "Unassigned") return false;
+      if (c.name === "Unassigned" || P.ended(c)) return false;
       if (kind === "unassigned") return c.kind !== "Income";                        // income money in has its own buttons
       if (kind === "income") return c.kind === "Income";
       if (kind === "tithe") return c.kind === "Expense" && P.normGroup(c.group) !== "Tithe";   // what the tithe money covered
@@ -113,7 +115,7 @@
     var c = choices(m, "income");
     return c.filter(function (x) { return x.name === "Surprise income"; }).concat(c.filter(function (x) { return x.name !== "Surprise income"; }));
   }
-  function eatingChoices(m) { return EATING.filter(function (n) { return !!catOf(m, n); }); }
+  function eatingChoices(m) { return EATING.filter(function (n) { var c = catOf(m, n); return !!c && !P.ended(c); }); }
 
   /* ---------- the cells each answer writes (ops for PurserReconcile.toRequests / verify) ---------- */
   function cell(tab, row, col, v, fmt) { return { tab: tab, row: row, col: col, v: v, fmt: fmt || null }; }

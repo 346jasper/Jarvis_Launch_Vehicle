@@ -257,6 +257,7 @@
       var txt = c.how === "average" ? (c.months ? "The average of " + ymName(c.from) + (c.months > 1 ? " to " + ymName(c.to) : "") + " (" + c.months + " finished month" + (c.months > 1 ? "s" : "") + "), worked out, not typed." : "The starting budget from Categories (no finished month before it yet).")
         : c.how === "tithe" ? "10% (Settings B37) of this month's checks received so far, worked out, not typed."
         : (c.since ? "Set from " + ymName(c.since) + " on." : "The starting budget from Categories.") + " Budgets can be changed in the current month only.";
+      if (c.carry != null) txt += " " + B.carryText(c.base, c.carry);
       pop.appendChild(el("div", "t-mut", txt));
     } else if (p.kind === "edit") {
       var ce = findCol(t, p.cat); if (!ce) { ui.pop = null; return; }
@@ -266,12 +267,13 @@
       pop.appendChild(el("h4", null, ce.name + " budget"));
       pop.appendChild(el("div", "t-mut", "From " + ymName(p.ym) + " on (earlier months keep theirs)"));
       var inp = el("input", "p-in num t-in"); inp.id = "t-budin"; inp.inputMode = "decimal"; inp.autocomplete = "off"; inp.setAttribute("aria-label", "New budget");
-      inp.value = p.typed != null ? p.typed : (ce.budget != null ? (Math.abs(ce.budget) / 100).toFixed(2) : "");
+      inp.value = p.typed != null ? p.typed : (ce.budget != null ? (Math.abs(ce.carry != null ? ce.base : ce.budget) / 100).toFixed(2) : "");
       inp.addEventListener("input", function () { p.typed = inp.value; });
       var note = el("input", "p-in t-in"); note.id = "t-budnote"; note.placeholder = "Note (optional)"; note.autocomplete = "off"; note.value = p.note || ""; note.setAttribute("aria-label", "Note");
       note.addEventListener("input", function () { p.note = note.value; });
       pop.appendChild(inp); pop.appendChild(note);
-      pop.appendChild(el("div", "t-mut", "Now " + usd(ce.budget) + (ce.since ? " (since " + ymName(ce.since) + ")" : " (Categories)")));
+      pop.appendChild(el("div", "t-mut", "Now " + usd(ce.carry != null ? ce.base : ce.budget) + (ce.since ? " (since " + ymName(ce.since) + ")" : " (Categories)")));
+      if (ce.carry != null) pop.appendChild(el("div", "t-mut", B.carryText(ce.base, ce.carry)));
       if (p.err) pop.appendChild(el("div", "p-err", p.err));
       var row = el("div", "t-poprow");
       row.appendChild(btn("Cancel", "t-btn", function () { ui.pop = null; paint(); }));
@@ -303,7 +305,7 @@
     p.err = null; ui.saving = true; paint();
     var label = p.cat + " budget from " + ymName(p.ym) + " on";
     ctx.run(function () {
-      return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:D"]).then(function (v) {
+      return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:G"]).then(function (v) {
         var m = P.buildModel({ categories: v[1] });
         var res = B.changeOps(m, v[0] || [], p.cat, p.ym, cents, p.note, ctx.person(), todayK);
         if (res.why) throw new Error(res.why);

@@ -41,9 +41,11 @@
   function lc(s) { return String(s == null ? "" : s).toLowerCase(); }
   function clean(s) { return String(s == null ? "" : s).replace(/\s+/g, " ").trim(); }
   function str(v) { return v == null ? "" : String(v); }
+  function monthOf(v) { if (typeof v === "number" && v > 0) return serialToKey(v).slice(0, 7); var t = clean(v); return /^\d{4}-\d{2}/.test(t) ? t.slice(0, 7) : null; }
+  function ended(c, ym) { return !!(c && c.ends && (!ym || ym >= c.ends)); }   // without a month: has it an end date at all?
 
   /* ---------- the model: what one read of the sheet gives ---------- */
-  // raw = { settings: Settings B1:B26 rows, vendors: Vendors A2:C, categories: Categories A2:D, accounts: Accounts A2:B, ledger: Ledger A2:N }
+  // raw = { settings: Settings B1:B26 rows, vendors: Vendors A2:C, categories: Categories A2:G, accounts: Accounts A2:B, ledger: Ledger A2:N }
   function buildModel(raw) {
     var m = { vendors: [], vmap: {}, cats: [], cmap: {}, accounts: [], rows: [], people: {}, emails: {}, problems: [] };
     var st = (raw.settings || []).map(function (r) { return r && r.length ? r[0] : ""; });
@@ -60,6 +62,9 @@
       var name = clean(r[0]); if (!name) return;
       var b = r[3], budget = typeof b === "number" ? Math.round(b * 100) : null;
       var c = { name: name, group: clean(r[1]), kind: clean(r[2]), budget: budget };
+      // Dec 31 (Jensen): F Ends = the first month a category is no longer used: no budget or column from then on, and no picker
+      // offers it. Clear the cell to bring it back. G Rolls over from = the first month its unspent (or overspent) budget carries on.
+      var ends = monthOf(r[5]), rolls = monthOf(r[6]); if (ends) c.ends = ends; if (rolls) c.rolls = rolls;
       m.cats.push(c); m.cmap[lc(name)] = c;
     });
     (raw.accounts || []).forEach(function (r) { var a = clean(r[0]); if (a) m.accounts.push({ name: a, usedBy: clean(r[1]), color: hexOr(r[4], ""), short: clean(r[5]) }); });
@@ -124,10 +129,10 @@
   }
   // the category a vendor pre-picks: its Vendors default; for a vendor not on Vendors, the Override last used for it
   function categoryFor(m, vendor) {
-    var v = m.vmap[lc(clean(vendor))]; if (v) return v.cat;
+    var v = m.vmap[lc(clean(vendor))]; if (v) return ended(m.cmap[lc(v.cat)]) ? null : v.cat;
     for (var i = m.rows.length - 1; i >= 0; i--) {
       var r = m.rows[i];
-      if (lc(clean(r[COL.vendor])) === lc(clean(vendor)) && str(r[COL.override]) !== "") return str(r[COL.override]);
+      if (lc(clean(r[COL.vendor])) === lc(clean(vendor)) && str(r[COL.override]) !== "" && !ended(m.cmap[lc(str(r[COL.override]))])) return str(r[COL.override]);
     }
     return null;
   }
@@ -394,7 +399,7 @@
     return out.sort().reverse();
   }
 
-  var api = { COL: COL, whoOf: whoOf, isManual: isManual, FIRST_ACCOUNT: FIRST_ACCOUNT, BIG_CENTS: BIG_CENTS, dateKey: dateKey, keyToSerial: keyToSerial, serialToKey: serialToKey,
+  var api = { ended: ended, COL: COL, whoOf: whoOf, isManual: isManual, FIRST_ACCOUNT: FIRST_ACCOUNT, BIG_CENTS: BIG_CENTS, dateKey: dateKey, keyToSerial: keyToSerial, serialToKey: serialToKey,
     validKey: validKey, addDays: addDays, toCents: toCents, money: money, parseAmount: parseAmount, clean: clean, buildModel: buildModel,
     defaultCat: defaultCat, rowCat: rowCat, selfCheck: selfCheck, kindOf: kindOf, suggest: suggest, categoryFor: categoryFor,
     knownVendor: knownVendor, defaultAccount: defaultAccount, monthSpend: monthSpend, spendLine: spendLine, duplicates: duplicates,

@@ -87,7 +87,9 @@
         cats: cats.map(function (c) {
           var s = g === "Income" ? catSum(m, ym, c.name) : (byCat[lc(c.name)] || 0);
           var cb = catBudget(c, bud);
-          return { name: c.name, cents: s, budget: cb > 0 ? cb : null };
+          var bb = bud ? bud.cat[lc(c.name)] : null, out = { name: c.name, cents: s, budget: cb > 0 ? cb : null };
+          if (bb && bb.carry != null) { out.base = bb.base; out.carry = bb.carry; out.avail = cb; }   // rolls over (Dec 31)
+          return out;
         }) };
     });
     var quota = typeof titheRate === "number" && isFinite(titheRate) ? Math.round(jobs * titheRate) : null;

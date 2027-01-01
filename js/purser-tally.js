@@ -108,7 +108,8 @@
         bank: o.disagree && o.disagree[r._row] ? o.disagree[r._row] : null });
     });
     var groups = cols.map(function (g) {
-      var cs = g.cats.map(function (c) {
+      // an ended category (Categories F) has no column from that month on, unless something is filed there
+      var cs = g.cats.filter(function (c) { return !P.ended(c, ym) || byCat[lc(c.name)].length; }).map(function (c) {
         var list = byCat[lc(c.name)].slice().sort(function (a, b) {
           var fa = a.mark === "faded", fb = b.mark === "faded";
           return (fa - fb) || (a.k < b.k ? -1 : a.k > b.k ? 1 : 0) || (a.row - b.row);
@@ -119,7 +120,8 @@
         if (budget != null && isTithe(c)) budget = -budget;   // shown as income: minus
         var left = budget != null ? budget - total : null;
         return { name: c.name, how: how, kind: c.kind, tithe: isTithe(c), entries: list, count: list.length, total: total, budget: budget, left: left,
-          pct: budget ? total / budget * 100 : null, over: c.kind === "Expense" && !isTithe(c) && budget > 0 && total > budget, since: bb ? bb.since : null,
+          pct: budget && !(budget < 0 && !isTithe(c)) ? total / budget * 100 : null, over: c.kind === "Expense" && !isTithe(c) && (budget > 0 || (bb && bb.carry != null)) && total > budget,
+          base: bb && bb.carry != null ? bb.base : null, carry: bb && bb.carry != null ? bb.carry : null, since: bb ? bb.since : null,
           months: bb ? bb.months : null, from: bb ? bb.from : null, to: bb ? bb.to : null };
       });
       var total = cs.reduce(function (t, x) { return t + x.total; }, 0), budget;

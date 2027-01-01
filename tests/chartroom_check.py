@@ -530,6 +530,28 @@ with sync_playwright() as p:
     state["email"] = "jensen.test@example.com"
     TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
 
+    # ---------- 10d. Travel rolls over, an ended category is gone (Jensen, Dec 31) ----------
+    TABS["Categories"] += [["Travel", "Habits", "Expense", 193.23, "", "", d(2027, 1, 1)], ["J's Food Out", "Habits", "Expense", 100, "", d(2027, 1, 1)]]
+    TABS["Vendors"].append(["Hotel", "Travel"])
+    TABS["Budgets"] += [[d(2027, 1, 1), "Travel", 500, ""]]
+    TABS["Ledger"] += [lrow(d(2027, 1, 20), "Hotel", 120), lrow(d(2027, 2, 3), "Hotel", 220), lrow(d(2027, 3, 3), "Hotel", 2000)]
+    TABS["Monthly"] += [[d(2027, 1, 1)], [d(2027, 2, 1)]]
+    page = new_page(tab="habits", now=datetime(2027, 2, 15, 12, 0, tzinfo=LA))
+    tv = page.locator("#h-tiles .h-tile", has_text="Travel")
+    check("$220 of $880" in tv.inner_text() and "$380 saved up" in tv.inner_text() and "25%" in tv.inner_text(), "February's Travel ring: 220 of 500 + 380 saved (%r)" % tv.inner_text())
+    check(page.locator("#h-tiles .h-tile", has_text="Food Out").count() == 0, "no ring for an ended category")
+    check(page.evaluate("() => window.__chartroom.habits().plan.habits") == 80000 + 50000, "the room for Habits counts Travel's $500, not its savings")
+    tv.click(); wait(page, 200)
+    check(page.input_value("#h-amt") == "500.00" and "plus $380.00 saved from earlier months" in txt(page, "#h-editlab"), "editing shows the $500 and what's saved (%r)" % txt(page, "#h-editlab"))
+    page.screenshot(path=SHOTS + "/chartroom-travel.png", full_page=True)
+    page.fill("#h-amt", "600"); page.click("#h-save"); wait(page, 900)
+    check([r[2] for r in TABS["Budgets"][1:] if r[1] == "Travel"] == [500, 600] and "$220 of $980" in txt(page, "#h-tiles"), "a new amount from February on keeps January's $500 and the savings")
+    check(not page._errs, "no page errors (%s)" % page._errs); page.context.close()
+    page = new_page(tab="habits", now=datetime(2027, 4, 2, 12, 0, tzinfo=LA))
+    tv = page.locator("#h-tiles .h-tile", has_text="Travel").inner_text()
+    check("behind" in tv and "−$" in tv, "after an expensive trip: behind, nothing to spend (%r)" % tv); page.context.close()
+    TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
+
     # ---------- 11. layout ----------
     for width in (360, 390):
         for theme in ("light", "dark"):

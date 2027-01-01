@@ -7,9 +7,14 @@
      - Worked out, never stored: the Surprises categories except Unassigned (Auto, Medical, Travel, Misc) = their
        average over the finished months before that month, up to 12, from the first Monthly month on (August 2026; that
        first month uses D); the Tithe budget = Settings B37 x that month's checks received (WET Design + Haley's Job).
-     - From January 2027 on (RULES_FROM; Jensen, Dec 27) every Reoccurring category is an average too, by the same rule
-       and window as Surprises (up to 12 finished months), and so are the two checks, over up to 3 (paychecks are steady, and a
-       long average would lag behind a raise). Earlier months keep their typed budgets. Habits stay typed.
+     - From January 2027 on (RULES_FROM; Jensen, Dec 27) every Reoccurring category is an average too, and so are the two
+       checks, each over up to 3 finished months, so the plan follows a raise or a cut quickly; Surprises keep 12, steady
+       against what's random (Jensen, Dec 31). Earlier months keep their typed budgets. Habits stay typed.
+     - Rolls over (Categories G, the first month; Jensen, Dec 31: every Habits category from January 2027): a typed budget whose month starts
+       with what the months before left: the sum of (that month's budget - its spending) since G, below 0 when overspent.
+       cents = base + carry is what can be spent that month (rings, The Tally, Scribe); base alone is the month's own budget,
+       used by habitsPlan, since saved money isn't new spending to plan for. Editing changes base.
+     - Ends (Categories F): no budget from that month on.
      - Unassigned, Passive and Surprise income have no budget; Income's budget = the two checks' budgets minus Tithe's.
    Only the current month's budgets can be changed, and only the typed ones (Jensen, Dec 9). Amounts in cents.
    Surprises History (Dec 27, Jensen): typed monthly totals for months before the Monthly tab starts (Dec 2025 to Mar 2026
@@ -26,8 +31,9 @@
   var JOBS = ["WET Design", "Haley's Job"];   // as PurserRings.JOBS (Monthly L)
   var UNASSIGNED = "Unassigned";
   var ATTENTION = "Attention needed";   // Groups name (Dec 20): Unassigned and Work expense, kept out of Surprises
-  var WINDOW = 12;                             // months in the Surprises average, and since January 2027 in each Reoccurring one
+  var WINDOW = 12;                             // months in the Surprises average: big, random costs need a long one (Jensen)
   var JOB_WINDOW = 3;                          // months in the checks' averages (Jensen, Dec 27)
+  var REOCCURRING_WINDOW = 3;                  // and in each Reoccurring one, so a cut shows quickly (Jensen, Dec 31; 12 before)
   var RULES_FROM = "2027-01";                  // the first month whose Reoccurring and check budgets are averages (Jensen, Dec 27)
   var TAB = "Budgets";
   var HISTORY_RANGE = "'Surprises History'!A1:F";
@@ -44,6 +50,7 @@
     if (!c) return "none";
     var g = P.normGroup(c.group);
     if (lc(c.name) === lc(UNASSIGNED)) return "none";
+    if (P.ended(c, ym || "9999-12")) return "none";   // Categories F
     if (g === ATTENTION) return "none";   // Unassigned and Work expense: not spending to plan for (Jensen, Dec 20)
     if (g === "Tithe") return "tithe";
     if (c.kind === "Expense" && g === "Surprises") return "average";
@@ -63,7 +70,7 @@
       var row = i + 2, ym = typeof r[0] === "number" ? P.serialToKey(r[0]).slice(0, 7) : (/^\d{4}-\d{2}/.test(P.clean(r[0])) ? P.clean(r[0]).slice(0, 7) : null);
       var c = m ? m.cmap[lc(P.clean(r[1]))] : null, cents = typeof r[2] === "number" ? Math.round(r[2] * 100) : null;
       if (!ym || cents == null || (m && !c)) { problems.push("Budgets row " + row + " can't be read (month, category and amount needed)."); return; }
-      if (m && howOf(c, ym) !== "typed") { problems.push("Budgets row " + row + ": " + c.name + "'s budget is worked out" + (howOf(c, "2026-12") === "typed" ? " from January 2027 on" : "") + ", so the row is ignored."); return; }
+      if (m && howOf(c, ym) !== "typed") { problems.push("Budgets row " + row + ": " + c.name + (P.ended(c, ym) ? " has ended (Categories F)" : "'s budget is worked out") + (!P.ended(c, ym) && howOf(c, "2026-12") === "typed" ? " from January 2027 on" : "") + ", so the row is ignored."); return; }
       out.push({ ym: ym, cat: c ? c.name : P.clean(r[1]), cents: cents, note: P.clean(r[3]), row: row });
     });
     return { rows: out, problems: problems };
@@ -83,6 +90,17 @@
   }
   function jobsIn(sums, ym) { return JOBS.reduce(function (t, j) { return t + (sums[lc(j) + "|" + ym] || 0); }, 0); }
 
+  // the Budgets row in force for a typed category in a month: the latest on or before it (same month twice: the lower row)
+  function typedRow(rows, c, ym) {
+    var hit = null;
+    (rows || []).forEach(function (x) { if (lc(x.cat) === lc(c.name) && x.ym <= ym && (!hit || x.ym > hit.ym || (x.ym === hit.ym && x.row > hit.row))) hit = x; });
+    return hit;
+  }
+  function planCents(b) { return b.base != null ? b.base : b.cents; }   // the month's own budget, without what rolled over
+  function carryText(base, carry) {
+    return P.money(base) + " a month" + (carry > 0 ? ", plus " + P.money(carry) + " saved from earlier months." : carry < 0 ? ", minus " + P.money(-carry) + " overspent in earlier months." : "; what's left each month rolls into the next.");
+  }
+  function carryShort(carry) { return P.money(Math.abs(carry)) + (carry > 0 ? " saved up" : " behind"); }   // for lists
   // every budget for one month. rows = readRows(...).rows; rate = Settings B37 (0.1) or null; firstYm = first Monthly month ("2026-08")
   // nowYm (optional, "yyyy-mm") = the month in progress: an average never counts it or a later one, so a budget for a month
   // further ahead uses finished months only.
@@ -93,12 +111,18 @@
     m.cats.forEach(function (c) {
       var how = howOf(c, ym), b = { cents: null, how: how };
       if (how === "typed") {
-        var hit = null;
-        (rows || []).forEach(function (x) { if (lc(x.cat) === lc(c.name) && x.ym <= ym && (!hit || x.ym > hit.ym || (x.ym === hit.ym && x.row > hit.row))) hit = x; });
+        var hit = typedRow(rows, c, ym);
         if (hit) { b.cents = hit.cents; b.since = hit.ym; b.note = hit.note; b.row = hit.row; } else { b.cents = startBudget(c); b.how = "start"; }
+        if (c.rolls && ym >= c.rolls) {
+          var last = nowYm && nowYm < ym ? nowYm : ym; b.base = b.cents || 0; b.carry = 0;
+          for (var q = c.rolls; q < last; q = addMonths(q, 1)) {
+            var h = typedRow(rows, c, q); b.carry += (h ? h.cents : startBudget(c) || 0) - (sums[lc(c.name) + "|" + q] || 0);
+          }
+          b.cents = b.base + b.carry;
+        }
       } else if (how === "average") {
         var months = [], hist = P.normGroup(c.group) === "Surprises" && m.history && ym >= HISTORY_FROM ? m.history.months : null, used = 0;
-        var end = nowYm && nowYm < ym ? nowYm : ym, span = isJob(c.name) ? JOB_WINDOW : WINDOW;
+        var end = nowYm && nowYm < ym ? nowYm : ym, span = isJob(c.name) ? JOB_WINDOW : P.normGroup(c.group) === "Reoccurring" ? REOCCURRING_WINDOW : WINDOW;
         for (var k = 1; k <= span; k++) {
           var y = addMonths(end, -k);
           if (firstYm && y < firstYm) { if (hist && hist[y]) { months.push(y); used++; } continue; }
@@ -141,6 +165,7 @@
       var name = P.clean(head[j]); if (!name) continue;
       var c = m ? m.cmap[lc(name)] : { name: name };
       var used = values.slice(1).some(function (r) { return r && r[j] !== "" && r[j] != null && r[j] !== 0; });   // an empty column can't change anything
+      if (m && c && c.kind === "Expense" && P.normGroup(c.group) === "Habits") continue;   // moved out of Surprises (Travel, Dec 31): its old totals no longer count
       if (m && (!c || P.normGroup(c.group) !== "Surprises" || howOf(c) !== "average")) { if (used) out.problems.push("Surprises History column " + "ABCDEF".charAt(j) + " (" + name + ") isn't an averaged Surprises category, so it's left out."); continue; }
       cols.push({ j: j, key: lc(c.name) });
     }
@@ -183,11 +208,11 @@
     var read = readRows(reads.budgets, m), rate = reads.rate; while (Array.isArray(rate)) rate = rate[0];
     if (reads.history !== undefined) { var hr = readHistory(reads.history, m); m.history = hr; read.problems = read.problems.concat(hr.problems); }
     var goal = readGoal(reads.goal), bud = monthBudgets(m, read.rows, ym, typeof rate === "number" ? rate : null, firstMonth(reads.monthly), null, todayK ? todayK.slice(0, 7) : null);
-    var inGroup = function (g) { return m.cats.filter(function (c) { return c.kind === "Expense" && P.normGroup(c.group) === g; }); };
-    var sum = function (g) { return inGroup(g).reduce(function (t, c) { var x = bud.cat[lc(c.name)].cents; return t + (x > 0 ? x : 0); }, 0); };
+    var inGroup = function (g) { return m.cats.filter(function (c) { return c.kind === "Expense" && P.normGroup(c.group) === g && !P.ended(c, ym); }); };
+    var sum = function (g) { return inGroup(g).reduce(function (t, c) { var x = planCents(bud.cat[lc(c.name)]); return t + (x > 0 ? x : 0); }, 0); };
     var out = { ym: ym, goal: goal, income: bud.jobs, aim: null, reoccurring: sum("Reoccurring"), surprises: sum("Surprises"), allowed: null,
       habits: sum("Habits"), left: null, meets: null, share: null, months: 0, surpriseMonths: 0, historyMonths: 0, incomeMonths: 0, problems: read.problems,
-      cats: inGroup("Habits").map(function (c) { var b = bud.cat[lc(c.name)]; return { name: c.name, cents: b.cents, how: b.how, since: b.since || null }; }) };
+      cats: inGroup("Habits").map(function (c) { var b = bud.cat[lc(c.name)]; var o = { name: c.name, cents: planCents(b), how: b.how, since: b.since || null }; if (b.carry != null) { o.carry = b.carry; o.avail = b.cents; } return o; }) };
     JOBS.forEach(function (j) { var b = bud.cat[lc(j)]; if (b && b.months > out.incomeMonths) out.incomeMonths = b.months; });
     // each Reoccurring and Surprises category's budget too (Dec 27: the Chartroom's detailed bar)
     out.groupCats = {};
@@ -225,7 +250,7 @@
     ] };
   }
 
-  var api = { HISTORY_RANGE: HISTORY_RANGE, HISTORY_FROM: HISTORY_FROM, readHistory: readHistory, JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, JOB_WINDOW: JOB_WINDOW, RULES_FROM: RULES_FROM, TAB: TAB, READS: READS, addMonths: addMonths, howOf: howOf, readRows: readRows,
+  var api = { HISTORY_RANGE: HISTORY_RANGE, HISTORY_FROM: HISTORY_FROM, readHistory: readHistory, JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, JOB_WINDOW: JOB_WINDOW, REOCCURRING_WINDOW: REOCCURRING_WINDOW, RULES_FROM: RULES_FROM, TAB: TAB, READS: READS, carryText: carryText, carryShort: carryShort, addMonths: addMonths, howOf: howOf, readRows: readRows,
     monthSums: monthSums, monthBudgets: monthBudgets, budgetFor: budgetFor, editable: editable, changeOps: changeOps,
     firstMonth: firstMonth, readGoal: readGoal, habitsPlan: habitsPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
