@@ -90,13 +90,22 @@ function createJ(root) {
     Object.keys(state.days).forEach(function (k) { total -= (state.days[k].bankSpent || 0) * H; });
     return total;
   }
-  // hour bank: every day adds the hours worked and takes off the daily share of the weekly line (42h a week = 6h a day)
+  // what the hour bank takes off a day, in hours (Jensen, Jan 1 2027; he works weekdays almost only): from Monday Jan 4 2027,
+  // 1 h on Saturday and Sunday and the rest of the weekly line split over the weekdays (42 h = 8 h a weekday). Days before
+  // that keep the old even split (6 h), so no stored balance changes. bankShare is in plan.js and engine-j.js: change both together.
+  var WEEKDAY_BANK_FROM = "2027-01-04";
+  function bankShare(key, week) {
+    if (key < WEEKDAY_BANK_FROM) return week / 7;
+    var p = key.split("-"), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), off = Math.min(1, week / 7);
+    return dow === 0 || dow === 6 ? off : (week - 2 * off) / 5;
+  }
+  // hour bank: every day adds the hours worked and takes off that day's share of the weekly line
   function overtimeInfo(now, endKey) {
-    var cf = state.config, allow = cf.otWeek / 7 * H, total = (cf.bankBase || 0) * H, spent = 0, today = 0;
+    var cf = state.config, total = (cf.bankBase || 0) * H, spent = 0, today = 0;
     if (cf.bankStart) {
       var tk = endKey || dayKey(now), d = keyToDate(cf.bankStart), guard = 0;
       while (dayKey(d.getTime()) <= tk && guard++ < 4000) {
-        var k = dayKey(d.getTime()), dd = state.days[k], w = dayTotals(dd, now).worked;
+        var k = dayKey(d.getTime()), dd = state.days[k], w = dayTotals(dd, now).worked, allow = bankShare(k, cf.otWeek) * H;
         total += w - allow; spent += ((dd && dd.bankSpent) || 0) * H;
         if (k === tk) today = w - allow;
         d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
@@ -1163,10 +1172,17 @@ function createJ(root) {
   }
   // six scroll wheels: start hour, minute (5 min steps), AM/PM, then the same for the end
   function tod(ms) { var d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); }
+  // the picker works in 5 minute steps: a start goes up to the next step and an end back to the last one (Jensen, Jan 1 2027),
+  // so an entry never grows into the one before or after it. (Half a second of slack for times read back from the sheet.)
+  var FIVE = 5 * M;
+  function upFive(ms) { return Math.ceil((ms - 500) / FIVE) * FIVE; }
+  function downFive(ms) { return Math.floor((ms + 500) / FIVE) * FIVE; }
   function renderPicker() {
     var e = editing, x = e.rows[e.picker], defS = x.t === "sleep" ? 22 * 60 : 8 * 60, defE = x.t === "sleep" ? 6 * 60 : 9 * 60;
-    var s = x.a == null ? defS : tod(x.a), en = x.b == null ? (x.a == null ? defE : (tod(x.a) + 60) % 1440) : tod(x.b);
-    s = Math.round(s / 5) * 5 % 1440; en = Math.round(en / 5) * 5 % 1440;
+    var ra = x.a == null ? null : upFive(x.a), rb = x.b == null ? null : downFive(x.b);
+    if (ra != null && rb != null && rb <= ra) rb = ra + FIVE;   // too short to round inward: show one step
+    var s = ra == null ? defS : tod(ra), en = rb == null ? (ra == null ? defE : (s + 60) % 1440) : tod(rb);
+    e.shown = { a: ra, s: s, en: en };   // what the wheels started on, so a time nobody moved can keep its exact value
     function wheel(id, items, idx) { return '<div class="wheel" id="' + id + '" data-idx="' + idx + '" role="listbox" aria-label="' + id + '">' + items.map(function (t) { return '<div>' + t + '</div>'; }).join("") + '</div>'; }
     var hrs = [], mins = [];
     for (var h = 1; h <= 12; h++) hrs.push(h);
@@ -1186,11 +1202,16 @@ function createJ(root) {
   function savePicker(running) {
     var e = editing, x = e.rows[e.picker];
     function t(p) { var h = (wheelVal(p + "h") + 1) % 12 + (wheelVal(p + "a") ? 12 : 0); return h * 60 + wheelVal(p + "m") * 5; }
-    var ts = t("ps"), te = t("pe"), base = keyToDate(e.key);
+    var ts = t("ps"), te = t("pe"), base = keyToDate(e.key), sh = e.shown;
+    if (!running && x.a != null && x.b != null && ts === sh.s && te === sh.en) { e.picker = null; renderSheet(); return; }   // nothing moved: leave it exactly as it was
+    if (running && x.a != null && ts === sh.s) { x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
     // a night's sleep starts the evening before the day it is filed under
     if (x.t === "sleep") { if (ts >= 12 * 60) base.setDate(base.getDate() - 1); }
     else if (x.a != null) base = keyToDate(dayKey(x.a));
     var a = new Date(base); a.setHours(Math.floor(ts / 60), ts % 60, 0, 0);
+    if (x.t !== "sleep" && x.a != null && dayKey(sh.a) !== dayKey(x.a)) {   // 11:58 PM was shown as 12:00 AM: that is the next day
+      var nx = new Date(a); nx.setDate(nx.getDate() + 1); if (Math.abs(nx - x.a) < Math.abs(a - x.a)) a = nx;
+    }
     if (running) { x.a = a.getTime(); x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
     if (te === ts) { $("sheet-err").textContent = "End must be different from start."; return; }
     x.a = a.getTime(); x.b = x.a + (((te - ts) + 1440) % 1440) * M; x.run = false;

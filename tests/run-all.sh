@@ -24,6 +24,7 @@ node tests/test-tally.js
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/meds_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/tiers_check.py
 node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/practice_check.py
+node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/editor_check.py
 python3 tests/purser_check.py
 python3 tests/reconcile_check.py
 python3 tests/rings_check.py

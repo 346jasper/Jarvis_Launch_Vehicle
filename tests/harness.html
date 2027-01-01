@@ -61,13 +61,13 @@
         <div class="field"><label class="label" for="set-cap">Daily cap (hrs)</label><input id="set-cap" type="number" step="0.25" min="1" max="20"></div>
         <div class="field"><label class="label" for="set-sgood">Good sleep from (hrs)</label><input id="set-sgood" type="number" step="0.25" min="3" max="12"></div>
         <div class="field"><label class="label" for="set-sok">Ok sleep from (hrs)</label><input id="set-sok" type="number" step="0.25" min="2" max="12"></div>
-        <div class="field"><label class="label" for="set-otw">Bank pays out (hrs/week, split evenly over 7 days)</label><input id="set-otw" type="number" step="0.5" min="1" max="100"></div>
+        <div class="field"><label class="label" for="set-otw">Bank pays out (hrs/week: 1 on each weekend day, the rest on weekdays)</label><input id="set-otw" type="number" step="0.5" min="1" max="100"></div>
         <div class="field" hidden><label class="label" for="set-bbase">Bank balance at start (hrs)</label><input id="set-bbase" type="number" step="0.25"></div>
         <div class="field" hidden><label class="label" for="set-bstart">Bank counts days from</label><input id="set-bstart" type="date"></div>
         <div class="field"><label class="label" for="set-oty">Bank turns yellow (hrs)</label><input id="set-oty" type="number" step="0.5" min="0.5" max="999"></div>
         <div class="field"><label class="label" for="set-otr">Bank turns red (hrs)</label><input id="set-otr" type="number" step="0.5" min="0.5" max="999"></div>
       </div>
-      <p class="note">Hours worked = time clocked in minus breaks. Days over the cap show in red. Sleep under the "ok" line is bad, between the lines is ok, above is good. The hour bank adds the hours you work each day and takes off the daily share of the weekly line (42 hours a week is 6 hours a day), every day including days off. PTO used on a day is entered on the edit day page and adds to the bank.</p>
+      <p class="note">Hours worked = time clocked in minus breaks. Days over the cap show in red. Sleep under the "ok" line is bad, between the lines is ok, above is good. The hour bank adds the hours you work each day and takes off that day's share of the weekly line, days off included: 1 hour on Saturday and Sunday, and the rest split over the weekdays (42 hours a week is 8 a weekday). PTO used on a day is entered on the edit day page and adds to the bank.</p>
     </details>
   </section>
     <div id="sheet-root"></div><div id="toast" class="toast" hidden></div>

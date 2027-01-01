@@ -168,20 +168,30 @@
   function prevKey(k) { var p = k.split("-"); return T.dayKey(new Date(+p[0], +p[1] - 1, +p[2] - 1).getTime()); }
   function round4(x) { return Math.round(x * 10000) / 10000; }
 
+  // what the hour bank takes off a day, in hours (Jensen, Jan 1 2027; he works weekdays almost only): from Monday Jan 4 2027,
+  // 1 h on Saturday and Sunday and the rest of the weekly line split over the weekdays (42 h = 8 h a weekday). Days before
+  // that keep the old even split (6 h), so no stored balance changes. bankShare is in plan.js and engine-j.js: change both together.
+  var WEEKDAY_BANK_FROM = "2027-01-04";
+  function bankShare(key, week) {
+    if (key < WEEKDAY_BANK_FROM) return week / 7;
+    var p = key.split("-"), dow = new Date(+p[0], +p[1] - 1, +p[2]).getDay(), off = Math.min(1, week / 7);
+    return dow === 0 || dow === 6 ? off : (week - 2 * off) / 5;
+  }
+
   /* bankEnds: each finished day's ending balance from `from` up to the day before `today`.
-     A day's end = the previous day's end + hours worked + PTO - weekly line / 7. The day before the
+     A day's end = the previous day's end + hours worked + PTO - that day's share of the weekly line (bankShare). The day before the
      fresh start (Settings B27) ends at 0. base: the stored end of the day before `from` (ignored when from is the fresh start).
      Stops before a day whose work is still running (that day isn't finished yet).
      Returns [{key, end}] in order. */
   function bankEnds(opts) {
-    var allow = opts.otWeek / 7, out = [], k = opts.from < opts.start ? opts.start : opts.from;
+    var out = [], k = opts.from < opts.start ? opts.start : opts.from;
     var end = k === opts.start ? 0 : opts.base;
     if (end == null || !isFinite(end)) return out;
     var guard = 0;
     while (k < opts.today && guard++ < 4000) {
       var d = opts.days[k];
       if (running(d)) break;
-      end = round4(end + workedMs(d, opts.now) / H + ((d && d.bankSpent) || 0) - allow);
+      end = round4(end + workedMs(d, opts.now) / H + ((d && d.bankSpent) || 0) - bankShare(k, opts.otWeek));
       out.push({ key: k, end: end });
       k = nextKey(k);
     }
@@ -239,7 +249,7 @@
     return { updates: updates, appends: appends };
   }
 
-  var api = { planTime: planTime, planDaily: planDaily, planConfig: planConfig, bankEnds: bankEnds, workedMs: workedMs, running: running, openWork: openWork, firstOpenWork: firstOpenWork, OPEN_MAX: OPEN_MAX,
+  var api = { planTime: planTime, planDaily: planDaily, planConfig: planConfig, bankShare: bankShare, bankEnds: bankEnds, workedMs: workedMs, running: running, openWork: openWork, firstOpenWork: firstOpenWork, OPEN_MAX: OPEN_MAX,
     napkinChanges: napkinChanges, planNapkin: planNapkin, NAP_LAST_COL: NAP_LAST_COL,
     timeSig: timeSig, sameCell: sameCell, norm: norm, colLetter: colLetter, nextKey: nextKey, prevKey: prevKey, round4: round4,
     hOwnedByShifts: hOwnedByShifts, CFG_CELL: CFG_CELL, FORMULA_COLS: FORMULA_COLS };

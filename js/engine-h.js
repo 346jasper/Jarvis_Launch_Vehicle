@@ -1245,10 +1245,17 @@ function createH(root) {
   }
   // six scroll wheels: start hour, minute (5 min steps), AM/PM, then the same for the end
   function tod(ms) { var d = new Date(ms); return d.getHours() * 60 + d.getMinutes(); }
+  // the picker works in 5 minute steps: a start goes up to the next step and an end back to the last one (Jensen, Jan 1 2027),
+  // so an entry never grows into the one before or after it. (Half a second of slack for times read back from the sheet.)
+  var FIVE = 5 * M;
+  function upFive(ms) { return Math.ceil((ms - 500) / FIVE) * FIVE; }
+  function downFive(ms) { return Math.floor((ms + 500) / FIVE) * FIVE; }
   function renderPicker() {
     var e = editing, x = e.rows[e.picker], defS = x.t === "sleep" ? 22 * 60 : 8 * 60, defE = x.t === "sleep" ? 6 * 60 : 9 * 60;
-    var s = x.a == null ? defS : tod(x.a), en = x.b == null ? (x.a == null ? defE : (tod(x.a) + 60) % 1440) : tod(x.b);
-    s = Math.round(s / 5) * 5 % 1440; en = Math.round(en / 5) * 5 % 1440;
+    var ra = x.a == null ? null : upFive(x.a), rb = x.b == null ? null : downFive(x.b);
+    if (ra != null && rb != null && rb <= ra) rb = ra + FIVE;   // too short to round inward: show one step
+    var s = ra == null ? defS : tod(ra), en = rb == null ? (ra == null ? defE : (s + 60) % 1440) : tod(rb);
+    e.shown = { a: ra, s: s, en: en };   // what the wheels started on, so a time nobody moved can keep its exact value
     function wheel(id, items, idx) { return '<div class="wheel" id="' + id + '" data-idx="' + idx + '" role="listbox" aria-label="' + id + '">' + items.map(function (t) { return '<div>' + t + '</div>'; }).join("") + '</div>'; }
     var hrs = [], mins = [];
     for (var h = 1; h <= 12; h++) hrs.push(h);
@@ -1268,11 +1275,16 @@ function createH(root) {
   function savePicker(running) {
     var e = editing, x = e.rows[e.picker];
     function t(p) { var h = (wheelVal(p + "h") + 1) % 12 + (wheelVal(p + "a") ? 12 : 0); return h * 60 + wheelVal(p + "m") * 5; }
-    var ts = t("ps"), te = t("pe"), base = keyToDate(e.key);
+    var ts = t("ps"), te = t("pe"), base = keyToDate(e.key), sh = e.shown;
+    if (!running && x.a != null && x.b != null && ts === sh.s && te === sh.en) { e.picker = null; renderSheet(); return; }   // nothing moved: leave it exactly as it was
+    if (running && x.a != null && ts === sh.s) { x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
     // a night's sleep starts the evening before the day it is filed under
     if (x.t === "sleep") { if (ts >= 12 * 60) base.setDate(base.getDate() - 1); }
     else if (x.a != null) base = keyToDate(dayKey(x.a));
     var a = new Date(base); a.setHours(Math.floor(ts / 60), ts % 60, 0, 0);
+    if (x.t !== "sleep" && x.a != null && dayKey(sh.a) !== dayKey(x.a)) {   // 11:58 PM was shown as 12:00 AM: that is the next day
+      var nx = new Date(a); nx.setDate(nx.getDate() + 1); if (Math.abs(nx - x.a) < Math.abs(a - x.a)) a = nx;
+    }
     if (running) { x.a = a.getTime(); x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
     if (te === ts) { $("sheet-err").textContent = "End must be different from start."; return; }
     x.a = a.getTime(); x.b = x.a + (((te - ts) + 1440) % 1440) * M; x.run = false;

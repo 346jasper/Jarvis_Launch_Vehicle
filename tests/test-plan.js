@@ -227,6 +227,16 @@ if (fx) {
   check(tot > 0, "bank: real artifact days have work hours (" + (tot / H).toFixed(2) + " h over " + Object.keys(fx.j).length + " days)");
 }
 
+// from Monday Jan 4, 2027: 8 h a weekday, 1 h a weekend day (Jensen, Jan 1 2027)
+(function () {
+  function ends(from, base, to) { return P.bankEnds({ start: "2026-12-01", from: from, base: base, today: to, days: {}, otWeek: 42, now: at("2027-02-01T10:00:00-08:00") }).map(function (x) { return x.end; }); }
+  check(JSON.stringify(ends("2026-12-28", 0, "2027-01-04")) === "[-6,-12,-18,-24,-30,-36,-42]", "bank: the week before keeps 6 h a day, so stored days don't change");
+  check(JSON.stringify(ends("2027-01-04", 0, "2027-01-11")) === "[-8,-16,-24,-32,-40,-41,-42]", "bank: from Jan 4, 8 h Monday to Friday and 1 h Saturday and Sunday: still 42 a week");
+  check(P.bankShare("2027-01-04", 47) === 9 && P.bankShare("2027-01-09", 47) === 1, "bank: another weekly line moves only the weekdays");
+  var src = require("fs").readFileSync(__dirname + "/../js/engine-j.js", "utf8"), pl = require("fs").readFileSync(__dirname + "/../js/plan.js", "utf8"), cut = function (t) { var i = t.indexOf("  var WEEKDAY_BANK_FROM"); return t.slice(i, t.indexOf("\n  }\n", i)); };
+  check(cut(src).length > 100 && cut(src) === cut(pl), "bank: the wheel and the saver use the same rule, word for word");
+})();
+
 /* ---------- 6. settings editors ---------- */
 var cfg = { goal: 8, cap: 9, sleepGood: 7, sleepOk: 6, otWeek: 42, otYellow: 30, otRed: 40, bankStart: "2026-11-21", bankBase: 3 };
 var pc = P.planConfig("j", cfg, Object.assign({}, cfg, { cap: 10, bankStart: "2026-01-01", bankBase: 99 }));

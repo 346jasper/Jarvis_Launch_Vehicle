@@ -107,6 +107,8 @@ Times: the sheet holds serial numbers in its own time zone (America/Los_Angeles)
 - **Meal prep, both wheels:** its own button, never locked, at most 3 h a day (`MEAL_LIM`, `enforceCap`), and nothing starts after it. It left the napkin's task list (`NAPT`) but is still one of the 15 boxes, ticked in the step panel.
 - **Practice mode (the Both tab):** shell.js `paintPractice` gives each wheel `setPractice(on, db)` with a throwaway `SheetDb` copy whose writes go nowhere; locks are open (`state.practice`). `runNo` keeps late reads and queued saves with the copy they belong to. tests/practice_check.py.
 - **Bike commutes count as exercise** on Jensen's wheel (`actTotals`) and on the Crow's Nest line (`rideMinutes` in crows-nest-core.js): Bike in full, a finished Bike + train leg 20 min. Keep the two in step.
+- **Hour bank shares (Jan 1, 2027):** `bankShare` in plan.js and engine-j.js (word for word the same; test-plan.js checks): from Mon Jan 4, 2027, 1 h a weekend day and the rest of Settings B18 over the weekdays (42 h = 8 a weekday); before that B18 / 7. Older lines that say B18/7 mean those days.
+- **Day editor rounding (Jan 1, 2027):** `upFive` / `downFive` in both engines: a start rounds up and an end down to 5 minutes, only in the time picker; a picker saved with nothing moved keeps the exact times. Live taps are never rounded. tests/editor_check.py.
 
 ## Notes for the next milestones
 
