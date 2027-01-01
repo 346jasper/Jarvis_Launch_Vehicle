@@ -55,8 +55,8 @@ body { background: var(--c-bg); color: var(--c-ink); font-family: var(--c-font);
 .c-collect { border-color: var(--u); }
 
 /* tabs: a segmented control like the Cover's 1 mo / 3 mo / 9 mo */
-.c-tabs { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--c-line); border-radius: var(--c-radius); overflow: hidden; background: var(--c-surface); }
-.c-tabs button { min-height: 46px; border: 0; background: transparent; color: var(--c-ink); font: 600 16px var(--c-font); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.c-tabs { display: grid; grid-template-columns: repeat(4, auto); border: 1px solid var(--c-line); border-radius: var(--c-radius); overflow: hidden; background: var(--c-surface); }
+.c-tabs button { min-height: 46px; border: 0; padding: 0 4px; white-space: nowrap; background: transparent; color: var(--c-ink); font: 600 15px var(--c-font); display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .c-tabs button + button { border-left: 1px solid var(--c-line); }
 .c-tabs button[aria-selected="true"] { background: var(--c-accent); color: var(--c-accent-ink); }
 .c-tabn { min-width: 20px; height: 20px; border-radius: 10px; background: var(--c-surface-2); color: var(--c-ink); font: 700 12px var(--c-font-num); line-height: 20px; padding: 0 5px; box-sizing: border-box; }
@@ -93,6 +93,18 @@ body { background: var(--c-bg); color: var(--c-ink); font-family: var(--c-font);
 .c-gone { opacity: .78; }
 .c-gone .c-title { text-decoration: line-through; text-decoration-thickness: 1px; }
 #c-done { display: flex; flex-direction: column; gap: 8px; }
+
+/* Wish list: Bounty's cards, with the three budgets on top */
+.w-new { width: 100%; min-height: 52px; font-size: 17px; }
+.w-left { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.w-left > .c-mut { grid-column: 1 / -1; }
+.w-bud { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.w-bud b { font-size: 21px; }
+.w-bn { font-size: 13px; color: var(--c-ink-2); white-space: nowrap; }
+.w-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; overflow-wrap: anywhere; }
+.w-line b { white-space: nowrap; }
+.w-need { flex-direction: column; } .w-need .c-u { flex: none; text-align: left; padding: 0 16px; }
+.w-gotlist { display: flex; flex-direction: column; gap: 8px; }
 
 /* Calendar */
 .c-calerr { margin: 0; font-size: 14px; color: var(--c-bad); background: var(--c-surface); border: 1px solid var(--c-bad); border-radius: 10px; padding: 10px 12px; }

@@ -27,6 +27,7 @@
     <div class="c-tabs" role="tablist" aria-label="Chartroom views">
       <button type="button" role="tab" data-tab="calendar" aria-selected="false">Calendar</button>
       <button type="button" role="tab" data-tab="bounty" aria-selected="true">Bounty<span class="c-tabn" id="c-tabn" hidden></span></button>
+      <button type="button" role="tab" data-tab="wish" aria-selected="false">Wish list</button>
       <button type="button" role="tab" data-tab="habits" aria-selected="false">Habits</button>
     </div>
 
@@ -60,6 +61,29 @@
 
       <button type="button" class="c-btn c-ghost" id="c-showdone" aria-expanded="false" hidden>Collected</button>
       <div id="c-done" hidden></div>
+    </section>
+
+    <section class="c-pane" id="c-tab-wish" role="tabpanel" aria-label="Wish list" hidden>
+      <div class="c-card w-leftcard"><h2 id="w-lefth">Left this month</h2><div class="w-left" id="w-left"></div></div>
+      <button type="button" class="c-btn c-primary w-new" id="w-new">Make a wish</button>
+      <form class="c-card c-form" id="w-form" hidden novalidate>
+        <h2 id="w-formh">New wish</h2>
+        <label class="c-lab" for="w-title">Title</label>
+        <input class="c-in" id="w-title" maxlength="80" autocomplete="off" enterkeyhint="next" placeholder="Cast iron pan">
+        <label class="c-lab" for="w-vendor">Vendor <span class="c-opt">(optional)</span></label>
+        <input class="c-in" id="w-vendor" maxlength="60" autocomplete="off" enterkeyhint="next" placeholder="Where you'd buy it">
+        <label class="c-lab" for="w-price">Price <span class="c-opt">(optional)</span></label>
+        <input class="c-in num" id="w-price" inputmode="decimal" autocomplete="off" enterkeyhint="done" placeholder="0.00">
+        <span class="c-lab" id="w-needlab">How much do you need it?</span>
+        <div class="c-urg w-need" id="w-need" role="radiogroup" aria-labelledby="w-needlab"></div>
+        <p class="c-err" id="w-formerr" role="alert" hidden></p>
+        <div class="c-row"><button type="button" class="c-btn" id="w-cancel">Cancel</button><button type="submit" class="c-btn c-primary" id="w-save" data-act="wish">Add to the list</button></div>
+      </form>
+      <p class="c-calerr" id="w-err" role="alert" hidden></p>
+      <p class="c-count" id="w-count"></p>
+      <div id="w-board"></div>
+      <button type="button" class="c-btn c-ghost" id="w-showgot" aria-expanded="false" hidden>Got</button>
+      <div class="w-gotlist" id="w-got" hidden></div>
     </section>
 
     <section class="c-pane" id="c-tab-habits" role="tabpanel" aria-label="Habits" hidden>
@@ -114,7 +138,7 @@
       </div>
     </section>
   </main>
-  <p class="c-foot">Launch Vehicle · The Chartroom. Bounty writes the Bounty tab (nothing is ever deleted); Habits writes the Budgets tab, Settings B40 to B42 and this month's Monthly F; the calendar is only read.</p>
+  <p class="c-foot">Launch Vehicle · The Chartroom. Bounty writes the Bounty tab and Wish list the Wish List tab (nothing is ever deleted); Habits writes the Budgets tab, Settings B40 to B42 and this month's Monthly F; the calendar is only read.</p>
 </div>
 <script src="js/nav.js"></script>
 <script src="js/google.js"></script>
@@ -124,7 +148,9 @@
 <script src="js/purser-reconcile.js"></script>
 <script src="js/horizon.js"></script>
 <script src="js/chartroom-core.js"></script>
+<script src="js/wish-core.js"></script>
 <script src="js/chartroom-habits.js"></script>
+<script src="js/chartroom-wish.js"></script>
 <script src="js/chartroom.js"></script>
 </body>
 </html>

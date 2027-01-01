@@ -52,6 +52,7 @@ def fresh_tabs(cards=None):
          "Accounts": [["Account", "Used by", "Type"], ["Chk", "J&H", "Checking"]], "Ledger": [["Date"]] + copy.deepcopy(LEDGER),
          "Groups": [["Group", "Color", "Order"]] + copy.deepcopy(GROUPS), "Monthly": [["Month"]] + copy.deepcopy(MONTHLY),
          "Budgets": [["Month", "Category", "Budget", "Notes"]], "Crow's Nest": copy.deepcopy(NEST),
+         "Wish List": [["Title", "Vendor", "Price", "Need", "Posted by", "Posted", "Got", "Got by"]],
          "Surprises History": [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]}
     return t
 SHEET_IDS = {}
@@ -253,7 +254,7 @@ with sync_playwright() as p:
     page = new_page()
     check(page.evaluate("() => window.__chartroom.tab()") == "bounty" and visible(page, "#c-tab-bounty") and not visible(page, "#c-tab-calendar"), "Bounty, when it was the last tab used")
     tabs = page.evaluate("() => [...document.querySelectorAll('.c-tabs [data-tab]')].map(b => [b.textContent, b.getAttribute('aria-selected')])")
-    check(tabs == [["Calendar", "false"], ["Bounty", "true"], ["Habits", "false"]], "three tabs in order Calendar, Bounty, Habits (%s)" % tabs)
+    check(tabs == [["Calendar", "false"], ["Bounty", "true"], ["Wish list", "false"], ["Habits", "false"]], "four tabs in order Calendar, Bounty, Wish list, Habits (%s)" % tabs)
     navs = page.evaluate("() => [...document.querySelectorAll('nav.lv-parts .lv-part')].map(e => [e.tagName, e.textContent, e.classList.contains('here'), e.getAttribute('href')])")
     check(navs == [["A", "Crow's Nest", False, "crows-nest.html"], ["A", "Helm", False, "./"], ["BUTTON", "Chartroom", True, None], ["A", "Purser", False, "purser.html"], ["A", "Galley", False, "galley.html"]],
           "icon bar: Chartroom marked here, the other four are links (%s)" % navs)
@@ -552,6 +553,59 @@ with sync_playwright() as p:
     check("behind" in tv and "−$" in tv, "after an expensive trip: behind, nothing to spend (%r)" % tv); page.context.close()
     TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
 
+    TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
+
+    # ---------- 10e. Wish list (Jensen, Dec 31) ----------
+    TABS["Categories"] += [["Amazon", "Habits", "Expense", 200, "", "", d(2027, 1, 1)], ["Other Stores", "Habits", "Expense", 100]]
+    TABS["Vendors"] += [["Amazon", "Amazon"], ["Target", "Other Stores"]]
+    TABS["Ledger"] += [lrow(d(2027, 1, 7), "Amazon", 50), lrow(d(2027, 2, 2), "Amazon", 30), lrow(d(2027, 2, 2), "Target", 118)]
+    TABS["Monthly"] += [[d(2027, 1, 1)], [d(2027, 2, 1)]]
+    page = new_page(tab="wish", now=datetime(2027, 2, 15, 12, 0, tzinfo=LA)); wait(page, 600)
+    left = page.evaluate("() => [...document.querySelectorAll('.w-bud')].map(b => b.innerText.split('\\n').map(s => s.trim()).filter(Boolean))")
+    check(txt(page, "#w-lefth") == "Left in February" and left == [["Amazon", "$320", "of $350"], ["Other Stores", "−$18", "over"], ["Entertainment", "–", "no budget"]], "money left this month, January's rolled over (%s)" % left)
+    check("Nothing on the wish list" in txt(page, "#w-board"), "an empty list says so")
+    def wish(title, vendor="", price="", need=None):
+        page.click("#w-new"); page.fill("#w-title", title); page.fill("#w-vendor", vendor); page.fill("#w-price", price)
+        if need: page.locator("#w-need button").nth(need - 1).click()
+        page.click("#w-save"); wait(page, 600)
+    page.click("#w-new")
+    names = page.locator("#w-need button").all_inner_texts()
+    check(names == ["1 · Wish upon a star", "2 · Can I?", "3 · Please", "4 · I'm begging", "5 · Need"] and page.locator("#w-need button").nth(2).get_attribute("aria-checked") == "true", "five ratings, Please picked first (%s)" % names)
+    page.click("#w-save"); wait(page, 100)
+    check("Give the wish a title" in txt(page, "#w-formerr") and len(TABS["Wish List"]) == 1, "no title: nothing written")
+    page.click("#w-cancel")
+    wish("Pan", "Shop A", "120", 2); wish("Tent", "", "", 5); wish("Lamp", "Shop B", "$1,040.50")
+    w = TABS["Wish List"]
+    check([r[:5] for r in w[1:]] == [["Pan", "Shop A", 120, 2, "Jensen"], ["Tent", "", "", 5, "Jensen"], ["Lamp", "Shop B", 1040.5, 3, "Jensen"]], "the rows on the sheet (%s)" % [r[:5] for r in w[1:]])
+    order = page.evaluate("() => [...document.querySelectorAll('#w-board .c-bounty')].map(a => [a.querySelector('.c-chip').textContent, a.querySelector('.c-title').textContent, a.querySelector('.w-line').innerText.replace(/\\s+/g, ' ')])")
+    check(order == [["5 · Need", "Tent", "No vendor yet No price yet"], ["3 · Please", "Lamp", "Shop B $1,040.50"], ["2 · Can I?", "Pan", "Shop A $120.00"]], "most needed first, with vendor and price (%s)" % order)
+    check(txt(page, "#w-count") == "3 wishes · $1,160.50 in all (1 without a price)", "the count and total (%r)" % txt(page, "#w-count"))
+    page.screenshot(path=SHOTS + "/chartroom-wish.png", full_page=True)
+    log["updates"].clear()
+    wc = lambda t: page.locator("#w-board .c-bounty", has_text=t)
+    wc("Pan").locator("button", has_text="Edit").click(); page.fill("#w-price", "99.99"); page.click("#w-save"); wait(page, 600)
+    check(log["updates"] == [("'Wish List'!C2", [[99.99]])], "editing the price writes one cell (%s)" % log["updates"])
+    wc("Pan").locator("button", has_text="Got it").click(); wait(page, 600)
+    check(TABS["Wish List"][1][7] == "Jensen" and wc("Pan").count() == 0 and "Enter the purchase on Scribe too" in txt(page, "#c-msg") and txt(page, "#w-showgot") == "Got (1)", "Got it: off the list, kept on the sheet")
+    page.click("#c-undo"); wait(page, 600)
+    check(wc("Pan").count() == 1 and not visible(page, "#w-showgot"), "Undo puts it back")
+    TABS["Wish List"][1][2] = 80
+    wc("Pan").locator("button", has_text="Got it").click(); wait(page, 600)
+    check("changed on the other phone" in txt(page, "#c-msg") and "$80.00" in wc("Pan").inner_text() and TABS["Wish List"][1][6] in ("", None), "a card changed elsewhere isn't overwritten")
+    check(all(x[0] != "Ledger" for x in log["appends"]), "the Ledger is never written")
+    check(not page._errs, "Wish list: no page errors (%s)" % page._errs); page.context.close()
+    del TABS["Wish List"]
+    page = new_page(tab="wish")
+    check("Couldn't read the Wish List tab" in txt(page, "#w-err") and len(page.locator(".w-bud").all()) == 3, "without the sheet tab it says so, and the rest of the page works"); page.context.close()
+    TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
+    for width in (360, 390):
+        for theme in ("light", "dark"):
+            page = new_page(width=width, theme=theme, tab="wish"); page.click("#w-new"); wait(page, 200)
+            over = page.evaluate("() => Math.max(document.documentElement.scrollWidth - document.documentElement.clientWidth, ...[...document.querySelectorAll('.c-tabs button')].map(b => b.scrollWidth - b.clientWidth))")
+            small = page.evaluate("() => [...document.querySelectorAll('#c-main button')].filter(b => !b.closest('[hidden]')).filter(b => { var h = b.getBoundingClientRect().height; return h > 0 && h < 44; }).length")
+            check(over <= 0 and small == 0, "%d px %s, Wish list: no sideways scroll, tab names fit, every button 44 px or more (%s, %s)" % (width, theme, over, small))
+            page.screenshot(path=SHOTS + "/chartroom-wishform-%d-%s.png" % (width, theme), full_page=True); page.context.close()
+
     # ---------- 11. layout ----------
     for width in (360, 390):
         for theme in ("light", "dark"):
@@ -584,8 +638,8 @@ with sync_playwright() as p:
 
     hosts = sorted(h for h in log["hosts"] if h)
     check(set(hosts) <= {"127.0.0.1", "accounts.google.com", "sheets.googleapis.com", "www.googleapis.com"}, "only Google and this site contacted (%s)" % hosts)
-    check(all(r[0].startswith("'Bounty'!") or r[0] in ("Settings!B40", "Settings!B41", "Settings!B42") or re.match(r"^Monthly!F\d+$", r[0]) for r in log["updates"]) and all(a[0] == "Bounty" for a in log["appends"]) and all(x[0] == "Budgets" for x in log["structural"]),
-          "every write is on the Bounty tab, Settings B40 to B42, a Monthly F cell or the Budgets tab (%s)" % sorted(set(r[0] for r in log["updates"] if not r[0].startswith("'Bounty'"))))
+    check(all(r[0].startswith("'Bounty'!") or r[0].startswith("'Wish List'!") or r[0] in ("Settings!B40", "Settings!B41", "Settings!B42") or re.match(r"^Monthly!F\d+$", r[0]) for r in log["updates"]) and all(a[0] in ("Bounty", "Wish List") for a in log["appends"]) and all(x[0] == "Budgets" for x in log["structural"]),
+          "every write is on the Bounty or Wish List tab, Settings B40 to B42, a Monthly F cell or the Budgets tab (%s)" % sorted(set(r[0] for r in log["updates"] if not r[0].startswith("'Bounty'"))))
     check(not log["other"], "no other calls (no deletes, nothing structural) (%s)" % log["other"])
     check(all(m == "GET" for m, u in log["cal"]), "the calendar is only read, never written")
     b.close()

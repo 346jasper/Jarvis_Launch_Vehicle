@@ -1,4 +1,4 @@
-/* chartroom.js: the Chartroom page (P4, P5 and P7, Dec 27 2026): tabs Calendar / Bounty / Habits (js/chartroom-habits.js). The page opens on the tab
+/* chartroom.js: the Chartroom page (P4, P5 and P7, Dec 27 2026): tabs Calendar / Bounty / Wish list (js/chartroom-wish.js, Dec 31) / Habits (js/chartroom-habits.js). The page opens on the tab
    this phone used last (localStorage "lv-chart-tab"), Calendar the first time. The Calendar tab lists our Google Calendar
    (Settings B11) for the next 2 months, read only; events are added and changed in Google's own app.
    Signs in with the site's Google sign-in (google.js; the token is shared with the other pages), reads Settings and the
@@ -6,7 +6,7 @@
    before it is changed, and every save writes only the cells that change. The rules are in chartroom-core.js. */
 (function () {
   "use strict";
-  var K = window.ChartroomCore, Habits = window.ChartroomHabits;
+  var K = window.ChartroomCore, Habits = window.ChartroomHabits, Wish = window.ChartroomWish;
   var sheets = HelmSheets.make(Google.api);
   var $ = function (id) { return document.getElementById(id); };
   var RANGES = ["Settings!B1:B26", K.RANGE];
@@ -14,7 +14,7 @@
 
   var cards = [], who = null, person = "", readAt = 0, loaded = false, calId = "";
   var cal = { events: null, at: 0, err: "", busy: false };
-  var TABS = ["calendar", "bounty", "habits"], TAB_KEY = "lv-chart-tab";
+  var TABS = ["calendar", "bounty", "wish", "habits"], TAB_KEY = "lv-chart-tab";
   var tab = (function () { try { var t = localStorage.getItem(TAB_KEY); return TABS.indexOf(t) >= 0 ? t : "calendar"; } catch (e) { return "calendar"; } })(), editing = null, form = blank(), showDone = false, busy = false, undo = null;
   var chain = Promise.resolve();
 
@@ -62,6 +62,7 @@
       paintAll();
       if (tab === "calendar") loadCal();
       if (tab === "habits") Habits.load();
+      if (tab === "wish") Wish.load();
       return cards;
     });
   }
@@ -81,7 +82,7 @@
   }
   function paintTabs() {
     document.querySelectorAll(".c-tabs [data-tab]").forEach(function (b) { b.setAttribute("aria-selected", b.getAttribute("data-tab") === tab ? "true" : "false"); });
-    ["calendar", "bounty", "habits"].forEach(function (t) { $("c-tab-" + t).hidden = t !== tab; });
+    TABS.forEach(function (t) { $("c-tab-" + t).hidden = t !== tab; });
     var n = K.openCards(cards).length, badge = $("c-tabn");
     badge.textContent = n ? String(n) : ""; badge.hidden = !n;
   }
@@ -266,7 +267,7 @@
   document.querySelectorAll(".c-tabs [data-tab]").forEach(function (b) {
     b.addEventListener("click", function () {
       tab = b.getAttribute("data-tab"); try { localStorage.setItem(TAB_KEY, tab); } catch (e) {}
-      paintTabs(); if (tab === "calendar") loadCal(); if (tab === "habits") Habits.load();
+      paintTabs(); if (tab === "calendar") loadCal(); if (tab === "habits") Habits.load(); if (tab === "wish") Wish.load();
     });
   });
   $("c-new").addEventListener("click", openForm);
@@ -284,9 +285,10 @@
   document.addEventListener("visibilitychange", function () { if (document.visibilityState === "visible" && loaded && !busy && Date.now() - readAt > 30000 && Google.valid()) load(); });
   setInterval(function () { if (document.visibilityState === "visible" && stale()) load(); }, 15000);
   sheets.onWait(function (left) { waitLeft = left; paintBusy(); });
-  Habits.init({ sheets: sheets, run: run, say: say, fail: fail, person: function () { return person; }, busy: function () { return busy; }, paintBusy: paintBusy });
+  var ctx = { sheets: sheets, run: run, say: say, fail: fail, person: function () { return person; }, busy: function () { return busy; }, paintBusy: paintBusy };
+  Habits.init(ctx); Wish.init(ctx);
 
-  window.__chartroom = { cards: function () { return cards; }, person: function () { return person; }, tab: function () { return tab; }, cal: function () { return cal; }, habits: function () { return Habits.data(); } };   // tests and console
+  window.__chartroom = { cards: function () { return cards; }, person: function () { return person; }, tab: function () { return tab; }, cal: function () { return cal; }, habits: function () { return Habits.data(); }, wishes: function () { return Wish.cards(); } };   // tests and console
 
   Google.init(function () {
     if (Google.valid()) load();

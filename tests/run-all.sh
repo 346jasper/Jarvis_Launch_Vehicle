@@ -34,4 +34,5 @@ python3 tests/galley_check.py
 node tests/test-pantry.js
 python3 tests/pantry_check.py
 node tests/test-chartroom.js
+node tests/test-wish.js
 python3 tests/chartroom_check.py
