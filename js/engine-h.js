@@ -4,7 +4,7 @@ function createH(root) {
   var H = 3600000, M = 60000;
 
   var state = { db: null, uid: null, days: {}, config: { goal: 8, cap: 9, sleepGood: 7, sleepOk: 6, slots: defaultSlots() }, ready: false, cfgLoaded: false };
-  var daysRef = null, configRef = null;
+  var daysRef = null, configRef = null, runNo = 0;   // runNo: goes up each time the wheel switches between the real data and practice
   function defaultSlots() { return [{ n: "Shift 1", s: "06:00", e: "14:00" }, { n: "Shift 2", s: "09:00", e: "17:00" }, { n: "Shift 3", s: "14:00", e: "22:00" }, { n: "Shift 4", s: "22:00", e: "06:00" }]; }
   var COMMUTE_MIN = 15;   // she always drives: 15 minutes before and after every shift
   var queue = {};
@@ -81,7 +81,7 @@ function createH(root) {
     if (cs != null) tot += ce - cs;
     return tot;
   }
-  // productive share of one 9pm-to-9pm window (sleep and breaks count); today and the 7-day average both use this
+  // productive time in one 9pm-to-9pm window (sleep and breaks count)
   function prodMs(iv, ws) {
     var we = ws + 24 * H, pv = iv.filter(function (x) { return x.b > ws && x.a < we; }).map(function (x) { return [Math.max(x.a, ws), Math.min(x.b, we)]; }).sort(function (a, b) { return a[0] - b[0]; });
     var tot = 0, cs = null, ce = null;
@@ -89,8 +89,15 @@ function createH(root) {
     if (cs != null) tot += ce - cs;
     return tot;
   }
-  // measured against the time that has passed so far in the window, so idle hours pull it down as the day goes on
-  function prodFrac(iv, ws, now) { return Math.min(1, prodMs(iv, ws) / Math.max(M, Math.min(now, ws + 24 * H) - ws)); }
+  // Haley's momentum is her waking day only, 6am to 9pm (Jensen, Dec 31 2026: her sleep is on her Garmin, not here): time logged
+  // in those hours over the part of them that has passed, so idle hours pull it down as the day goes on. Before 6am: null.
+  var DAY_FROM = 6, DAY_TO = 21;
+  function prodFrac(iv, ws, now) {
+    var a = new Date(ws + 15 * H), b = new Date(ws + 15 * H); a.setHours(DAY_FROM, 0, 0, 0); b.setHours(DAY_TO, 0, 0, 0);
+    var s = a.getTime(), e = Math.min(now, b.getTime()); if (e - s < M) return null;
+    var cut = iv.filter(function (x) { return x.b > s && x.a < e; }).map(function (x) { return { a: Math.max(x.a, s), b: Math.min(x.b, e) }; });
+    return Math.min(1, prodMs(cut, s) / (e - s));
+  }
   function prodWindowStart(now, back) { var d = new Date(now); d.setHours(21, 0, 0, 0); d.setDate(d.getDate() - 1 - back); return d.getTime(); }
   function productiveAvg(now) {
     var tot = 0, n = 0;
@@ -98,7 +105,8 @@ function createH(root) {
       var ws = prodWindowStart(now, i), key = dayKey(ws + 12 * H), we = ws + 24 * H;
       var iv = ivalsForKeys(keysAround(ws + 12 * H, 1, 1), now).filter(function (x) { return x.b > ws && x.a < we; });
       if (!state.days[key] && !iv.length) continue;
-      tot += prodFrac(iv, ws, now); n++;
+      var pf = prodFrac(iv, ws, now); if (pf == null) continue;
+      tot += pf; n++;
     }
     return n ? tot / n : null;
   }
@@ -261,10 +269,13 @@ function createH(root) {
 
   /* ---------- persistence ---------- */
   function writeDay(key, data) {
-    var prev = queue[key] || Promise.resolve();
+    var prev = queue[key] || Promise.resolve(), run = runNo, practice = state.practice, days = daysRef;
     var next = prev.then(function () {
-      var ref = daysRef.doc(key);
-      var nsp = napSync(key, data);
+      // saves wait in line, so each remembers which copy of the data it belongs to: a tap in practice mode never reaches the
+      // real one, and a real tap still saves if the Both tab is opened before its turn comes
+      if (run !== runNo && practice) return;
+      var ref = days.doc(key);
+      if (run === runNo) napSync(key, data);
       if (isEmptyDay(data)) return ref["delete"]();
       var rec = { date: key, punches: data.punches || [], breaks: data.breaks || [], nap: data.nap || [], acts: data.acts || [], leftHome: data.leftHome == null ? null : data.leftHome, backHome: data.backHome == null ? null : data.backHome, bed: data.bed == null ? null : data.bed, sleeps: data.sleeps || [], wake: data.wake == null ? null : data.wake, water: data.water || 0, chk: data.chk || {}, napItem: data.napItem == null ? null : data.napItem, rooms: data.rooms || {}, cpause: data.cpause || null, bankSpent: data.bankSpent || 0, shift: data.shift == null ? null : data.shift, updatedAt: Date.now() };
       if (data.med) rec.med = true;   // meds (Daily G); left off when not taken, like the artifact's records
@@ -365,7 +376,11 @@ function createH(root) {
     if (name === "napprev" || name === "napnext") { napNav(name === "napnext" ? 1 : -1); return; }
     if (name === "napend") { doAction("stop"); return; }
     if (name === "napnone") { toast("No other task is available"); return; }
-    if (name === "napkin") { var ns0 = nextStep(napStatus(dayKey(Date.now()), Date.now())); if (!ns0) return; name = ns0; }
+    if (name === "napkin") {
+      var ns1 = napStatus(dayKey(Date.now()), Date.now()), ns0 = nextStep(ns1);
+      if (!ns1.unlocked) toast(state.practice ? "Practice: normally locked until meds are taken" : "Take your meds to unlock the napkin");
+      if (!ns0) return; name = ns0;
+    }
     if (name.indexOf("room:") === 0) {
       var ri = parseInt(name.slice(5), 10), adv = null;
       tx(function (get, now) {
@@ -378,7 +393,13 @@ function createH(root) {
       return;
     }
     if (name === "work") { openPlanner(); return; }
-    if (name === "cafe") { ui.sub = "cafe"; ui.sig = ""; renderTop(); return; }
+    if (name === "cafe") {
+      var nc0 = napStatus(dayKey(Date.now()), Date.now());
+      if (!nc0.cafeOpen && state.practice) toast("Practice: normally locked until " + CAFE_AT + " napkin boxes are ticked");
+      else if (!nc0.cafeOpen) { var need = CAFE_AT - nc0.count; toast(need + " more napkin " + (need === 1 ? "box opens" : "boxes open") + " Cafecito"); return; }
+      ui.sub = "cafe"; ui.sig = ""; renderTop(); return;
+    }
+    if (name === "meals" && (actTotals(state.days[dayKey(Date.now())], Date.now()).meals || 0) >= MEAL_LIM) { toast("Meal prep's " + fmtHM(MEAL_LIM) + " are used up today"); return; }
     var extype = null;
     if (name === "commute") { ui.sub = "commute"; ui.sig = ""; renderTop(); return; }
     var cmode = null;
@@ -414,7 +435,7 @@ function createH(root) {
         else { dc.chk[ck] = true; var oa = findOpenAct(); if (oa && NAPBOXK[ck] && oa.k === NAPBOXK[ck]) { get(oa.key).acts[oa.j].out = now; adv2 = oa.k; }
           else if (oa && ck === "plants" && oa.k === "house" && ROOMS.every(function (x, q) { return (dc.rooms || {})["r" + q]; })) { get(oa.key).acts[oa.j].out = now; adv2 = "house"; } }
       }, "Check toggled");
-      if (adv2) napAdvance(adv2, "done");
+      if (adv2 === "meals") toast("Meal prep done"); else if (adv2) napAdvance(adv2, "done");
       return;
     }
     if (name === "vit") {   // vitamins (the orange slice): yes/no only, not tier 1
@@ -557,23 +578,26 @@ function createH(root) {
   }
   /* ---------- dial ---------- */
   var C = 170, R_IN0 = 58, R_IN1 = 114, R_OUT0 = 122, R_OUT1 = 150;
-  var COL = { work: "var(--in)", "break": "var(--brk)", nap: "var(--nap)", commute: "var(--com)", sleep: "var(--slp)", exercise: "var(--move)", lord: "var(--lord)", cafe: "var(--lord)", peace: "var(--peace)", house: "var(--hse)", logistics: "var(--nap)", future: "var(--nap)", uplan: "var(--nap)", budget: "var(--nap)", meals: "var(--nap)", create: "var(--peace)", sched: "var(--nap)", out: "var(--outbg)" };
+  var COL = { work: "var(--in)", "break": "var(--brk)", nap: "var(--nap)", napkin: "var(--nap)", commute: "var(--com)", sleep: "var(--slp)", exercise: "var(--move)", lord: "var(--lord)", cafe: "var(--lord)", peace: "var(--peace)", house: "var(--hse)", logistics: "var(--nap)", future: "var(--nap)", uplan: "var(--nap)", budget: "var(--nap)", meals: "var(--nap)", create: "var(--peace)", sched: "var(--nap)", out: "var(--outbg)" };
   var ROOMS = ["Bedroom Check", "Kitchen Check", "Bathroom / Hall Check", "Living Room Check", "Boystown Check", "Car Check", "Balcony Check", "Garage Check"];
   var LOGI = [["sched", "Schedule"], ["budget", "Budget"], ["meals", "Meal prep"], ["logistics", "Logistics"]];
   var NAPBOX = LOGI.concat([["create", "Create"], ["future", "Future"]]);
+  // Meal prep is still a napkin box (one of the 15) but not in this list: both wheels time it with their own button (Dec 31 2026)
+  var MEAL_LIM = 3 * 3600000;   // at most 3 h a day (Jensen, Dec 31 2026)
   // the napkin task list, in order. lim = most time per day (null = no limit); min = time needed before it can be ticked off
   var NAPT = [
     { k: "house", n: "House check", s: "House", lim: 3 * 3600000 },   // 3 h since Dec 12 2026 (was 1 h; Jensen, both wheels)
-    { k: "uplan", n: "Schedule", s: "Schedule", lim: 0.5 * 3600000, box: "sched" },
+    { k: "uplan", n: "Schedule", s: "Schedule", lim: 0.5 * 3600000, box: "sched", hint: "plan the week" },
     { k: "budget", n: "Budget", s: "Budget", lim: 0.5 * 3600000, box: "budget" },
-    { k: "meals", n: "Meal prep", s: "Meals", lim: 1 * 3600000, box: "meals" },
     { k: "logistics", n: "Logistics", s: "Logistics", lim: 2 * 3600000, box: "logistics" },
     { k: "create", n: "Create", s: "Create", lim: null, min: 30 * 60000 },
     { k: "future", n: "Future", s: "Future", lim: 2 * 3600000, min: 30 * 60000 }
   ];
   var NAPBOXK = { sched: "uplan", budget: "budget", meals: "meals", logistics: "logistics", create: "create", future: "future" };
-  var NAP_ITEMS = ["Sleep avg 7h (7 days)", "Schedule update (1 h session, 7 days)", "Lord Time (1 h in 7 days)", "Meds"].concat(["Water plants"], ROOMS, LOGI.map(function (x) { return x[1]; }), ["Create (ticked after 30 min)", "Future (ticked after 30 min)"]);
-  var NAP_T1 = 4, NAP_N = NAP_ITEMS.length, NAP_TOT = NAP_N - NAP_T1, CAP2H = 2 * H;   // Level counts the 15 tier-2 boxes, as Napkin Log Q does
+  // Haley's three tiers (Dec 31 2026): meds unlock the napkin; any CAFE_AT napkin boxes unlock Cafecito (Plan Time, Lord Time), which unlocks nothing
+  var CAFE_AT = 5;
+  var NAP_ITEMS = ["Meds"].concat(["Water plants"], ROOMS, LOGI.map(function (x) { return x[1]; }), ["Create (ticked after 30 min)", "Future (ticked after 30 min)"]);
+  var NAP_T1 = 1, NAP_N = NAP_ITEMS.length, NAP_TOT = NAP_N - NAP_T1, CAP2H = 2 * H;   // Level counts the 15 tier-2 boxes, as Napkin Log Q does
   // exercise types: what is asked after you stop (miles, routes, a level, a distance, or three counts)
   var EXTYPES = [["bike", "Bike"], ["climb", "Climb"], ["yoga", "Yoga"], ["run", "Run"], ["swim", "Swim"], ["basic3", "Basic 3"], ["other", "Other"]];
   var EXNAME = {}; EXTYPES.forEach(function (x) { EXNAME[x[0]] = x[1]; });
@@ -623,30 +647,16 @@ function createH(root) {
     }
     return { mode: "idle", start: 0 };
   }
-  // exercise is a bonus here, never a requirement: just count the good days
-  function moved7(now) {
-    var base = keyToDate(dayKey(now)), days = 0, ms = 0;
-    for (var i = 0; i < 7; i++) { var x = new Date(base); x.setDate(base.getDate() - i); var e = actTotals(state.days[dayKey(x.getTime())], now).exercise; if (e > 5 * M) { days++; ms += e; } }
-    return { days: days, ms: ms };
-  }
   // napkin: which of the 9 items are done for a given day
   function napStatus(key, now) {
     var d = state.days[key] || {}, chk = d.chk || {}, ex = actTotals(d, now);
-    var base = keyToDate(key), tot = 0, n = 0;
+    // Cafecito lights: any Plan Time / any Lord Time in the last 7 days
+    var base = keyToDate(key), plan7 = false, lord7 = false;
     for (var i = 0; i < 7; i++) {
       var x = new Date(base); x.setDate(base.getDate() - i);
-      var sl = sleepOf(state.days[dayKey(x.getTime())]);
-      if (sl != null) { tot += sl; n++; }
+      ((state.days[dayKey(x.getTime())] || {}).acts || []).forEach(function (a) { if (a.k === "sched") plan7 = true; else if (a.k === "lord") lord7 = true; });
     }
-    var avg = n ? tot / n : null;
-    var lord28 = 0;   // Lord Time: one hour in the last 7 days (an average of an hour a week)
-    for (var li = 0; li < 7; li++) { var lx = new Date(base); lx.setDate(base.getDate() - li); lord28 += actTotals(state.days[dayKey(lx.getTime())], now).lord; }
-    var schedOk = false;   // Schedule update: one unbroken hour at least once in the last 7 days
-    for (var si = 0; si < 7 && !schedOk; si++) { var sx = new Date(base); sx.setDate(base.getDate() - si); ((state.days[dayKey(sx.getTime())] || {}).acts || []).forEach(function (a) { if (a.k === "sched" && (a.out == null ? now : a.out) - a["in"] >= H) schedOk = true; }); }
     var rm = d.rooms || {}, done = [
-      avg != null && avg >= state.config.sleepGood * H,
-      schedOk,
-      lord28 >= 1 * H,
       !!d.med   // meds taken today (the pill in the top-left corner; Daily G)
     ];
     done.push(!!chk.plants);   // watering the plants is the first box after tier 1 (shared with the other wheel)
@@ -660,14 +670,15 @@ function createH(root) {
     });
     // Create and Future open once 10 of the 13 earlier tier-2 boxes are ticked, or once every earlier task that is still unfinished has run out of time
     var t2done = 0; for (var q2 = NAP_T1; q2 < NAP_N - 2; q2++) if (done[q2]) t2done++;
-    var finalOpen = t2done >= 10 || tasks.slice(0, 5).every(function (t) { return !t.avail; });
+    var finalOpen = t2done >= 10 || tasks.slice(0, 4).every(function (t) { return !t.avail; });
     tasks.forEach(function (t) { if (t.k === "create" || t.k === "future") { t.locked = !finalOpen; if (!finalOpen) t.avail = false; } });
     var t1left = []; for (var q = 0; q < NAP_T1; q++) if (!done[q]) t1left.push(NAP_ITEMS[q]);
-    return { finalOpen: finalOpen, t2done: t2done, done: done, count: done.slice(NAP_T1).filter(Boolean).length, avg: avg, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
+    var count = done.slice(NAP_T1).filter(Boolean).length;
+    return { finalOpen: finalOpen, t2done: t2done, done: done, count: count, cafeOpen: count >= CAFE_AT, plan7: plan7, lord7: lord7, mealsLit: !!chk.meals || ex.meals >= 5 * M, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
   }
   // the napkin list runs in order; ticked tasks and tasks that used up their time are skipped
   function nextStep(st) {
-    if (!st.unlocked) return null;
+    if (!st.unlocked && !state.practice) return null;
     for (var i = 0; i < st.tasks.length; i++) if (st.tasks[i].avail) return st.tasks[i].k;
     return null;
   }
@@ -706,10 +717,7 @@ function createH(root) {
   }
   function ico(kind, cx, cy, fg, bg, scale, rot) {
     var g = '<g transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ') scale(' + (scale || .74) + ')" style="pointer-events:none">';
-    if (kind === "gazf") g += '<g fill="' + fg + '"><path d="M-2.4,-4.6 C-3.4,-9.2 -7,-12.8 -11.8,-13 C-8.6,-10.4 -7,-7.4 -5.2,-4.4 Z M2.4,-4.6 C3.4,-9.2 7,-12.8 11.8,-13 C8.6,-10.4 7,-7.4 5.2,-4.4 Z"/><path d="M-4.6,-2.8 L-12.4,-5.2 L-5.4,0.8 Z M4.6,-2.8 L12.4,-5.2 L5.4,0.8 Z"/><path d="M-5.2,-5 L5.2,-5 L4,3.4 L1.2,12.6 L-1.2,12.6 L-4,3.4 Z"/></g><g fill="' + bg + '"><path d="M-3.4,0 L-0.9,0.7 L-3,1.7 Z M3.4,0 L0.9,0.7 L3,1.7 Z"/><circle cx="-0.7" cy="10.6" r=".42"/><circle cx="0.7" cy="10.6" r=".42"/></g>';
-    else if (kind === "gaz") g += '<g fill="none" stroke="' + fg + '" stroke-linecap="round" stroke-linejoin="round"><path d="M-5.6,1.8 L-10.2,4.8 L-12.8,8.2 M-4.2,2.2 L-8.8,7 L-10.4,10.4 M4,1.6 L8.8,2.6 L10.8,5.6 M2.8,2.2 L6.8,5.2 L7.6,8.4" stroke-width="1.5"/><path d="M8.6,-9.8 Q6.6,-13.6 4,-12.6" stroke-width="1.1"/></g><g fill="' + fg + '"><path d="M-7.2,-0.8 C-4,-3.2 1,-3 4.2,-2.6 L7.4,-8.6 L10,-9.4 L12.8,-7 L12.4,-6 L9.4,-6.4 L7.2,-1.6 C6.6,0.6 5,1.8 2,2 C-1,2.4 -4,2.6 -6.6,2 Z"/><path d="M7.8,-9 L5.6,-10.8 L8.9,-10.2 Z"/><path d="M-7,-0.6 L-10.4,-2.4 L-8,1 Z"/></g>';
-    else if (kind === "gazb") g += '<g fill="none" stroke="' + fg + '" stroke-linecap="round"><path d="M-1.1,-7.2 L-2.3,-13 M1.1,-7.2 L2.3,-13" stroke-width="1"/><path d="M-2.8,9.2 L-3.7,13.2 M-1.1,10 L-1.3,13.4 M1.1,10 L1.3,13.4 M2.8,9.2 L3.7,13.2" stroke-width="1.15"/></g><g fill="' + fg + '"><path d="M-1.2,-6.2 Q-4.2,-9.8 -6.8,-8.2 Q-4.8,-5 -1.2,-5.2 Z M1.2,-6.2 Q4.2,-9.8 6.8,-8.2 Q4.8,-5 1.2,-5.2 Z"/><ellipse cx="0" cy="-5" rx="1.8" ry="2.6"/><path d="M-1,-3 L-1.6,3.6 L1.6,3.6 L1,-3 Z"/><path d="M-1.6,2.4 Q-5.8,5 -4.4,9.4 Q0,11.2 4.4,9.4 Q5.8,5 1.6,2.4 Z"/></g><path d="M0,4.8 Q3,7.4 1.9,9.2 Q0,10.3 -1.9,9.2 Q-3,7.4 0,4.8 Z" fill="' + bg + '"/><path d="M0,2.8 L0,5.4" stroke="' + fg + '" stroke-width="1.1" stroke-linecap="round"/>';
-    else if (kind === "spid") g += '<g fill="none" stroke="' + fg + '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3,-1 Q8,-8 12,-5 M3.6,1 Q10,-1 13,3 M3.4,3.4 Q9,4 12,10 M2.4,5.4 Q6,8 6.5,13 M-3,-1 Q-8,-8 -12,-5 M-3.6,1 Q-10,-1 -13,3 M-3.4,3.4 Q-9,4 -12,10 M-2.4,5.4 Q-6,8 -6.5,13"/></g><g fill="' + fg + '"><ellipse cx="0" cy="3" rx="4.3" ry="5.4"/><circle cx="0" cy="-3.6" r="3"/></g><g fill="' + bg + '"><circle cx="-1.2" cy="-4.2" r=".7"/><circle cx="1.2" cy="-4.2" r=".7"/></g>';
+    if (kind === "spid") g += '<g fill="none" stroke="' + fg + '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3,-1 Q8,-8 12,-5 M3.6,1 Q10,-1 13,3 M3.4,3.4 Q9,4 12,10 M2.4,5.4 Q6,8 6.5,13 M-3,-1 Q-8,-8 -12,-5 M-3.6,1 Q-10,-1 -13,3 M-3.4,3.4 Q-9,4 -12,10 M-2.4,5.4 Q-6,8 -6.5,13"/></g><g fill="' + fg + '"><ellipse cx="0" cy="3" rx="4.3" ry="5.4"/><circle cx="0" cy="-3.6" r="3"/></g><g fill="' + bg + '"><circle cx="-1.2" cy="-4.2" r=".7"/><circle cx="1.2" cy="-4.2" r=".7"/></g>';
     else if (kind === "dump") g += '<g fill="' + fg + '"><rect x="-5.8" y="6.5" width="3.4" height="7.6" rx="1.7"/><rect x="2.4" y="6.5" width="3.4" height="7.6" rx="1.7"/><ellipse cx="-12" cy="0.5" rx="1.8" ry="3.8" transform="rotate(20 -12 0.5)"/><ellipse cx="12" cy="0.5" rx="1.8" ry="3.8" transform="rotate(-20 12 0.5)"/><ellipse cx="0" cy="0" rx="11.2" ry="9.6"/><circle cx="-5" cy="-9" r="3.6"/><circle cx="0" cy="-10.6" r="3.9"/><circle cx="5" cy="-9" r="3.6"/></g><g fill="' + bg + '"><circle cx="-2.7" cy="-1.2" r="0.95"/><circle cx="2.7" cy="-1.2" r="0.95"/></g><path d="M-2.3,1.8 Q0,4 2.3,1.8" fill="none" stroke="' + bg + '" stroke-width="1" stroke-linecap="round"/>';
     else if (kind === "sheep") g += '<g fill="' + fg + '"><circle cx="-6" cy="3" r="5"/><circle cx="-1" cy="-2" r="6.5"/><circle cx="6" cy="1" r="5.5"/><rect x="-6" y="3" width="12" height="5.5"/><circle cx="-6" cy="3.5" r="5"/><circle cx="6.5" cy="3.5" r="5"/></g>';
     else if (kind === "sprout") g += '<g transform="translate(-1.5,1) scale(.8)"><g fill="none" stroke="' + fg + '" stroke-width="3" stroke-linecap="round"><path d="M-2,12 C-2,6 0,1 4,-3"/><path d="M-9,12.5 L5,12.5"/></g><path fill="' + fg + '" d="M4,-3 C0,-10 7,-14 12,-12 C12,-6 9,-2 4,-3 Z"/></g>';
@@ -726,7 +734,7 @@ function createH(root) {
     else g += '<path fill="' + fg + '" d="M0,-12 C8,-10 13,-3 12,3 C11,9 5,12 0,8 C-5,12 -11,9 -12,3 C-13,-3 -8,-10 0,-12 Z"/><path d="M0,-8 L0,12 M14,-4 L5,-2 M14,2 L5,3.5 M12,10 L5,6.5 M-14,-4 L-5,-2 M-14,2 L-5,3.5 M-12,10 L-5,6.5" fill="none" stroke="' + bg + '" stroke-width="1.8" stroke-linecap="round"/>';
     return g + '</g>';
   }
-  var NAP_ICON = ["dump", "cal", "book", "pill"];
+  var NAP_ICON = ["pill"];   // tier 1 shows as the pill in the corner, not on the ring
   function napW(j) { return j < NAP_T1 + 1 + ROOMS.length ? 1 : j >= NAP_N - 2 ? 2.2 : 1.3; }
   // tier 1 (items 0-3) is mustard with an icon; tier 2 is blue, ending in the north star
   function napPips(a0, span, st, gapDeg, which) {
@@ -744,10 +752,9 @@ function createH(root) {
   }
   function ratingColor(r) { return r === "good" ? "var(--slp)" : "var(--wine)"; }   // deep purple in range, red wine below it
   function dialSig(now, t) {
-    var run = getRun(now), tk = dayKey(now), td = state.days[tk] || {}, st = napStatus(tk, now), sl = sleepOf(td), ex = actTotals(td, now);
-    return [run.mode, run.start, ui.sub || "", td.water || 0, st.done.map(function (x) { return x ? 1 : 0; }).join("") + (st.unlocked ? "u" : "l") + (st.houseMs >= CAP2H ? "c" : "") + (st.logMs >= CAP2H ? "g" : ""), Math.floor(weekWorked(now) / M), Math.floor(t.worked / M), Math.floor(ex.house / M), Math.floor((ex[run.mode] || 0) / 30000), moved7(now).days, ex.exercise > 5 * M ? 1 : 0, sl == null ? "" : sleepRate(sl), Math.round((st.avg || 0) / M), Math.round(overtimeInfo(now).total / (6 * M)), Math.round((productiveAvg(now) || 0) * 100), findOpenSide() ? 1 : 0, state.config.otWeek, state.config.otYellow, state.config.otRed, state.config.sleepGood, state.config.goal, state.config.cap, state.ready].join("|");
+    var run = getRun(now), tk = dayKey(now), td = state.days[tk] || {}, st = napStatus(tk, now), ex = actTotals(td, now);
+    return [run.mode, run.start, ui.sub || "", td.water || 0, st.done.map(function (x) { return x ? 1 : 0; }).join("") + (st.unlocked ? "u" : "l") + (st.houseMs >= CAP2H ? "c" : "") + (st.logMs >= CAP2H ? "g" : "") + (st.plan7 ? "p" : "") + (st.lord7 ? "r" : "") + (st.mealsLit ? "m" : ""), Math.floor(weekWorked(now) / M), Math.floor(t.worked / M), Math.floor(ex.house / M), Math.floor((ex[run.mode] || 0) / 30000), Math.round(overtimeInfo(now).total / (6 * M)), Math.round((productiveAvg(now) || 0) * 100), findOpenSide() ? 1 : 0, state.config.otWeek, state.config.otYellow, state.config.otRed, state.config.sleepGood, state.config.goal, state.config.cap, state.ready].join("|");
   }
-  function lockWrap(st, g, on) { return (st.unlocked || on) ? g : g.replace('<g class="seg"', '<g class="seg locked"'); }
   function renderDial(now, t) {
     var run = getRun(now), s = "", mode = run.mode, tk = dayKey(now), td = state.days[tk] || {};
     var goal = state.config.goal * H, cap = state.config.cap * H, st = napStatus(tk, now), sub = mode === "idle" && !!ui.sub;
@@ -757,22 +764,20 @@ function createH(root) {
     else if (sub) {
       if (ui.sub === "cafe") {
         s += seg("sched", "Plan Time", COL.sched, -90, 90, "Start Plan Time", false, true) + seg("lord", "Lord Time", COL.lord, 90, 270, "Start Lord Time", false, true);
-      } else if (ui.sub === "exercise") {
-        EXTYPES.forEach(function (x, i) { s += seg("exercise:" + x[0], x[1], COL.exercise, i * 45, i * 45 + 45, "Start " + x[1], false, true); });
-        s += seg("back", "Back", "var(--surface-2)", 315, 360, "Back to main menu", true, true);
       } else
       s += seg("commute:bike", "Bike\n13 mi", COL.exercise, 0, 90, "Start commute by bike, 13 miles", false, true) + seg("commute:train", "Bike +\ntrain\n5 mi", COL.commute, 90, 180, "Start commute by bike and train, 5 miles", false, true) +
         seg("commute:drive", "Drive", COL.commute, 180, 270, "Start commute by driving", false, true) +
         seg("back", "Back", "var(--surface-2)", 270, 360, "Back to main menu", true, true);
     } else if (mode === "idle") {
-      var nsx = nextShiftText(now), items = [["work", "Work"], ["napkin", "Napkin"], ["cafe", "Cafecito"], ["exercise", (function () { var mv = moved7(now); return mv.days > 0 ? "Exercise\n" + mv.days + (mv.days === 1 ? " day" : " days") : "Exercise"; })()], ["sleep", "Sleep"]];
+      var items = [["work", "Work"], ["napkin", "Napkin"], ["meals", "Meal prep"], ["cafe", "Cafecito"]];   // each lines up with its part of the outer ring
       var stp = 360 / items.length;
       var nstep = nextStep(st);
       items.forEach(function (it, i) {
         var lbl = it[1], aria = "Start " + it[1].replace("\n", " ");
-        if (it[0] === "napkin") { aria = nstep ? "Napkin: next is " + NAME[nstep] : st.unlocked ? "Napkin complete" : "Napkin locked until self care is done"; if (st.unlocked && !nstep) lbl = st.tasks.every(function (t) { return t.done; }) ? "Napkin\n✓ done" : "Napkin\nno time left"; }
-        var sg = seg(it[0], lbl, it[0] === "napkin" ? "var(--nap)" : it[0] === "sleep" ? (st.avg != null && st.avg < state.config.sleepGood * H ? "var(--wine)" : "var(--slp)") : COL[it[0]], i * stp, i * stp + stp, aria);
-        s += (it[0] === "napkin" && !st.unlocked) ? lockWrap(st, sg) : sg;
+        if (it[0] === "napkin") { aria = nstep ? "Napkin: next is " + NAME[nstep] : st.unlocked ? "Napkin complete" : "Napkin locked until meds are taken"; if (st.unlocked && !nstep) lbl = st.count === NAP_TOT ? "Napkin\n✓ done" : st.tasks.every(function (t) { return t.done; }) ? "Napkin\nmeals left" : "Napkin\nno time left"; }
+        if (it[0] === "cafe") { aria = st.cafeOpen ? "Open Cafecito: Plan Time and Lord Time" : "Cafecito locked until " + CAFE_AT + " napkin boxes are ticked, " + st.count + " so far"; if (!st.cafeOpen) lbl = "Cafecito\n" + st.count + " of " + CAFE_AT; }
+        var sg = seg(it[0], lbl, COL[it[0]], i * stp, i * stp + stp, aria);
+        s += (it[0] === "napkin" && !st.unlocked) || (it[0] === "cafe" && !st.cafeOpen) ? sg.replace('<g class="seg"', '<g class="seg locked"') : sg;
       });
     } else if (mode === "work" || mode === "commute") {
       s += seg("work", "Shifts", "var(--surface-2)", 0, 360, "Open my shifts", true);
@@ -780,6 +785,8 @@ function createH(root) {
       // the whole circle is the Awake button (drawn with the center, below)
     } else if (napIndex(mode) >= 0) {
       s += napWedges(mode, st);
+    } else if (mode === "meals") {
+      s += seg("stop", "Stop\nMeal prep", COL.meals, 270, 450, "Stop Meal prep", false, true) + seg("startedit", "Change\nstart", "var(--surface-2)", 90, 270, "Change start time", true, true);
     } else {
       s += seg("stop", "Stop\n" + (mode === "exercise" ? exNow() : NAME[mode]), COL[mode], 0, 360, "Stop " + (mode === "exercise" ? exNow() : NAME[mode]));
     }
@@ -791,18 +798,14 @@ function createH(root) {
       s += '<path d="' + arc(R_OUT0, R_OUT1, 3, 87) + '" style="fill:' + trk + '"/>';
       if (f > 0) s += '<path d="' + arc(R_OUT0, R_OUT1, 3, 3 + 84 * f) + '" style="fill:' + weekColor(ww) + '"/>';
       [WK_LO, WK_HI].forEach(function (hh) { var wa = 3 + 84 * hh / WK_MAX, w1 = pt(R_OUT0 - 2, wa).split(","), w2 = pt(R_OUT1 + 2, wa).split(","); s += '<line x1="' + w1[0] + '" y1="' + w1[1] + '" x2="' + w2[0] + '" y2="' + w2[1] + '" stroke="var(--ink)" stroke-width="2"/>'; });
-      s += napPips(93, 84, st, 1.6, "t1") + napPips(183, 84, st, 1.2, "t2");
-      // sleep gauge: 7-night average on a 0 to 10 hour scale, with a tick at the "good" mark (7h)
-      s += '<path d="' + arc(R_OUT0, R_OUT1, 273, 357) + '" style="fill:' + trk + '"/>';
-      if (st.avg != null) {
-        var sf = Math.min(1, st.avg / (10 * H));
-        s += '<path d="' + arc(R_OUT0, R_OUT1, 273, 273 + 84 * sf) + '" style="fill:' + ratingColor(sleepRate(st.avg)) + '"/>';
-      }
-      var ic1 = pt((R_OUT0 + R_OUT1) / 2, 315).split(","), ic2 = pt((R_OUT0 + R_OUT1) / 2, 45).split(",");
-      var slOk = st.avg != null && st.avg >= state.config.sleepGood * H, wkOk = (function () { var iv = shiftOf(td); return !!iv && now >= iv.b; })();
-      s += ico("dump", +ic1[0], +ic1[1], slOk ? "var(--surface)" : "var(--icon-off)", trk) + ico("bean", +ic2[0], +ic2[1], wkOk ? "var(--surface)" : "var(--icon-off)", trk, .74 * 1.1);
-      var sa = 273 + 84 * Math.min(1, state.config.sleepGood / 10), s1 = pt(R_OUT0 - 2, sa).split(","), s2 = pt(R_OUT1 + 2, sa).split(",");
-      s += '<line x1="' + s1[0] + '" y1="' + s1[1] + '" x2="' + s2[0] + '" y2="' + s2[1] + '" stroke="var(--ink)" stroke-width="2"/>';
+      s += napPips(93, 174, st, 1.2, "t2");   // all 15 napkin boxes, across Napkin and Meal prep
+      // Cafecito's two lights, right outside its button: lit by any amount in the last 7 days
+      [["cal", st.plan7, "Plan Time"], ["book", st.lord7, "Lord Time"]].forEach(function (c, q) {
+        var a0 = 273 + q * 42.8, a1 = a0 + 41.2, m = pt((R_OUT0 + R_OUT1) / 2, (a0 + a1) / 2).split(","), bg = c[1] ? "var(--lord)" : trk;
+        s += '<g role="img" aria-label="' + c[2] + (c[1] ? ": done in the last 7 days" : ": not in the last 7 days") + '"><path d="' + arc(R_OUT0, R_OUT1, a0, a1) + '" style="fill:' + bg + '"/>' + ico(c[0], +m[0], +m[1], c[1] ? "var(--seg-ink)" : "var(--ink-2)", bg) + '</g>';
+      });
+      var ic2 = pt((R_OUT0 + R_OUT1) / 2, 45).split(","), wkOk = (function () { var iv = shiftOf(td); return !!iv && now >= iv.b; })();
+      s += ico("bean", +ic2[0], +ic2[1], wkOk ? "var(--surface)" : "var(--icon-off)", trk, .74 * 1.1);
     } else {
       var col = COL[mode];
       if (mode === "work" || mode === "break") {
@@ -838,10 +841,9 @@ function createH(root) {
         '<text x="10" y="317" class="ot-n" style="font-size:14px;fill:' + (nx ? "var(--in)" : "var(--ink-2)") + '">' + (nx || "\u2013") + '</text>' +
         '<text x="22" y="328" class="ot-l" style="font-size:7px">NEXT SHIFT</text></g>';
     }
-    // workout light, bottom left just above NEXT SHIFT: lit once she has logged more than 5 minutes of exercise today
+    // Meal prep light, bottom left just above NEXT SHIFT: lit once today's Meal prep box is ticked (by either of us) or she has timed 5 minutes of it
     if (state.ready) {
-      var exLit = actTotals(td, now).exercise > 5 * M;
-      s += '<g class="hud" role="img" aria-label="' + (exLit ? "Worked out today" : "No workout yet today") + '">' + ico("gazf", 27, 281, exLit ? "var(--move)" : "var(--icon-off)", "var(--surface)", 1.1) + '</g>';
+      s += '<g class="hud" role="img" aria-label="' + (st.mealsLit ? "Meal prep done today" : "No meal prep yet today") + '">' + ico("dump", 27, 281, st.mealsLit ? "var(--tier1)" : "var(--icon-off)", "var(--surface)", 1.1) + '</g>';
     }
     // meds, top left: a pill, tap to mark today taken (a tier-1 box; Daily G)
     if (state.ready) {
@@ -853,12 +855,10 @@ function createH(root) {
       s += '<g class="hud"><g class="seg" data-do="vit" tabindex="0" role="button" aria-label="' + (vt ? "Vitamins taken, tap to undo" : "Mark vitamins taken") + '"><circle cx="72" cy="20" r="18" fill="transparent"/>' +
         '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", 72, 20, vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
     }
-    // sleep hours under the meds pill, work hours under the water dots
+    // work hours under the water dots
     if (state.ready) {
-      var lastNight = sleepAvg(tk, 7), shr = lastNight == null ? "–" : (lastNight / H).toFixed(1), sclr = lastNight == null ? "var(--ink-2)" : ratingColor(sleepRate(lastNight));
       var wwk = weekWorked(now), wclr = weekColor(wwk);
-      s += '<g class="hud" role="img" aria-label="Sleep 7 day average ' + shr + ' hours. Worked in the last 7 days ' + (wwk / H).toFixed(1) + ' hours.">' +
-        '<text x="27" y="55" text-anchor="middle" class="ot-n hd-n" style="fill:' + sclr + '">' + shr + (lastNight == null ? "" : '<tspan class="ot-u">h</tspan>') + '</text>' +
+      s += '<g class="hud" role="img" aria-label="Worked in the last 7 days ' + (wwk / H).toFixed(1) + ' hours.">' +
         '<text x="290" y="47" text-anchor="middle" class="ot-n hd-n" style="fill:' + wclr + '">' + (wwk / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text></g>';
     }
     // productive time HUD: 7-day average share of the day, bottom-right (mirrors the overtime HUD)
@@ -875,7 +875,7 @@ function createH(root) {
       '<text id="dial-sub" x="' + C + '" y="' + (C + 26) + '" text-anchor="middle" class="c-sub"></text>';
     if (mode === "sleep") {
       s += '<g class="seg" data-do="awake" tabindex="0" role="button" aria-label="I\'m awake"><circle cx="' + C + '" cy="' + C + '" r="' + (R_OUT1 + 4) + '" fill="transparent"/>' +
-        '<circle cx="' + C + '" cy="' + C + '" r="' + R_IN1 + '" style="fill:' + (napStatus(tk, now).avg != null && napStatus(tk, now).avg < state.config.sleepGood * H ? "var(--wine)" : "var(--slp)") + '"/>' +
+        '<circle cx="' + C + '" cy="' + C + '" r="' + R_IN1 + '" style="fill:var(--slp)"/>' +
         '<text id="dial-state" x="' + C + '" y="' + (C - 62) + '" text-anchor="middle" class="sl-lab"></text>' +
         '<text x="' + C + '" y="' + (C - 18) + '" text-anchor="middle" class="sl-big">Awake</text>' +
         '<text id="dial-timer" x="' + C + '" y="' + (C + 24) + '" text-anchor="middle" class="sl-t"></text>' +
@@ -901,36 +901,27 @@ function createH(root) {
     if (run.mode === "idle" && ui.sub) {
       st.textContent = "Back"; el.textContent = "…"; sub.textContent = "tap here to go back";
     } else if (run.mode === "idle") {
-      st.textContent = "Momentum"; el.textContent = Math.round((ui.prod || 0) * 100) + "%"; sub.textContent = "Level " + napStatus(dayKey(now), now).count;
+      st.textContent = "Momentum"; el.textContent = ui.prod == null ? "–" : Math.round(ui.prod * 100) + "%"; sub.textContent = "Level " + napStatus(dayKey(now), now).count;
     } else {
       st.textContent = run.mode === "exercise" ? exNow() : RUNNAME[run.mode]; el.textContent = fmtClock(now - run.start);
       var nti0 = napIndex(run.mode);
-      sub.textContent = nti0 >= 0 ? napSubText(nti0, now) : run.mode === "work" ? "until " + fmtTime(run.end) : run.mode === "sleep" ? "tap anywhere to wake up" : run.mode === "commute" ? "driving" : run.mode === "house" || run.mode === "logistics" ? "max 2h" : run.mode === "future" ? "30 min minimum · max 2h" : run.mode === "peace" ? "30 min minimum" : run.mode === "sched" ? "60 min for the check" : "";
+      sub.textContent = nti0 >= 0 ? napSubText(nti0, now) : run.mode === "work" ? "until " + fmtTime(run.end) : run.mode === "sleep" ? "tap anywhere to wake up" : run.mode === "commute" ? "driving" : run.mode === "house" || run.mode === "logistics" ? "max 2h" : run.mode === "future" ? "30 min minimum · max 2h" : run.mode === "peace" ? "30 min minimum" : run.mode === "meals" ? fmtHM(Math.max(0, MEAL_LIM - (actTotals(state.days[dayKey(now)], now).meals || 0))) + " left" : run.mode === "sched" ? "review the year" : "";
     }
-  }
-
-  function saveConfig() {
-    var sg = parseFloat($("set-sgood").value), so = parseFloat($("set-sok").value);
-    if (!(sg > 0) || !(so > 0)) return;
-    var cf = state.config, next = { goal: 8, cap: 9, sleepGood: sg, sleepOk: Math.min(so, sg), slots: cf.slots };
-    if (next.sleepGood === cf.sleepGood && next.sleepOk === cf.sleepOk) return;
-    state.config = next; renderAll();
-    if (configRef) configRef.set(state.config)["catch"](function () { toast("Could not save"); });
   }
 
   /* ---------- rendering ---------- */
   // every napkin task has its own daily limit; hitting it ends the task and moves on, but does not tick it off
   function enforceCap(now) {
     var a = findOpenAct(); if (!a) return;
-    var ti = napIndex(a.k); if (ti < 0 || NAPT[ti].lim == null) return;
-    var lim = NAPT[ti].lim, d = state.days[a.key], act = d.acts[a.j], prior = 0;
+    var ti = napIndex(a.k), lim = a.k === "meals" ? MEAL_LIM : ti < 0 ? null : NAPT[ti].lim; if (lim == null) return;
+    var d = state.days[a.key], act = d.acts[a.j], prior = 0;
     d.acts.forEach(function (x, i) { if (i !== a.j && x.k === a.k && x.out != null) prior += x.out - x["in"]; });
     if (prior + (now - act["in"]) < lim) return;
     tx(function (get) {
       var da = get(a.key), end = da.acts[a.j]["in"] + Math.max(0, lim - prior);
       if (end <= da.acts[a.j]["in"]) da.acts.splice(a.j, 1); else da.acts[a.j].out = end;
     });
-    napAdvance(a.k, "time limit reached");
+    if (a.k === "meals") toast("Meal prep time limit reached"); else napAdvance(a.k, "time limit reached");
   }
   function renderStepPanel(run, td) {
     var el = $("step-panel"), h = "", i = napIndex(run.mode);
@@ -945,8 +936,12 @@ function createH(root) {
       } else {
         var key = t.box || t.k, on2 = !!lc[key], locked = !!t.min && !on2 && used < t.min;
         h = '<div class="sp-h"><span class="label">' + t.n + '</span><span class="num note">' + cap + '</span></div>' +
-          '<button type="button" class="room' + (on2 ? " on" : "") + '"' + (locked ? " disabled" : "") + ' data-do="chk-' + key + '" aria-pressed="' + on2 + '"><span class="bx">' + (on2 ? "✓" : "") + '</span>' + (locked ? "Tick off after 30 min" : "Done: " + t.n) + '</button>';
+          '<button type="button" class="room' + (on2 ? " on" : "") + '"' + (locked ? " disabled" : "") + ' data-do="chk-' + key + '" aria-pressed="' + on2 + '"><span class="bx">' + (on2 ? "✓" : "") + '</span>' + (locked ? "Tick off after 30 min" : "Done: " + t.n + (t.hint ? " (" + t.hint + ")" : "")) + '</button>';
       }
+    } else if (run.mode === "meals") {   // Meal prep has its own button; its napkin box is ticked here
+      var mOn = !!(td.chk || {}).meals;
+      h = '<div class="sp-h"><span class="label">Meal prep</span><span class="num note">max ' + fmtHM(MEAL_LIM) + '</span></div>' +
+        '<button type="button" class="room' + (mOn ? " on" : "") + '" data-do="chk-meals" aria-pressed="' + mOn + '"><span class="bx">' + (mOn ? "✓" : "") + '</span>Done: Meal prep</button>';
     }
     el.hidden = !h; el.innerHTML = h;
   }
@@ -1010,7 +1005,7 @@ function createH(root) {
     if (now >= ws && now <= we) s += '<line x1="' + X(now).toFixed(1) + '" x2="' + X(now).toFixed(1) + '" y1="1" y2="29" stroke="var(--ink)" stroke-width="2"/>';
     el.innerHTML = s;
     ui.prod = prodFrac(iv, ws, now);
-    $("today-prod").textContent = Math.round(ui.prod * 100) + "%";
+    $("today-prod").textContent = ui.prod == null ? "–" : Math.round(ui.prod * 100) + "%";
     $("today-worked").textContent = fmtHM(prodMs(iv, ws));
   }
   function renderTop() {
@@ -1028,8 +1023,6 @@ function createH(root) {
     tile("Worked", fmtHM(t.worked), "var(--in)");
     if (t.breaks > 0) tile("Break", fmtHM(t.breaks), "var(--brk)");
     tile("Napkin", nst.count + "/" + NAP_TOT, "var(--nap)");
-    if (sl != null) tile("Sleep", fmtHM(sl), ratingColor(sleepRate(sl)));
-    if (ex.exercise) tile("Exercise", fmtHM(ex.exercise));
     if (ex.lord) tile("Lord Time", fmtHM(ex.lord));
     if (ex.house) tile("House", fmtHM(ex.house));
     if (ex.peace) tile("Peace", fmtHM(ex.peace));
@@ -1040,7 +1033,6 @@ function createH(root) {
     if (ex.create) tile("Create", fmtHM(ex.create));
     if (ex.future) tile("Future", fmtHM(ex.future));
     if (ex.sched) tile("Plan Time", fmtHM(ex.sched));
-    var mv = moved7(now); if (mv.days > 0) tile("Moved · 7 days", mv.days + (mv.days === 1 ? " day" : " days"), "var(--move)");
     var cmm = commuteMs(td, now);
     if (cmm > 0) tile("Commute", fmtHM(cmm));
     $("tiles").innerHTML = tl.join("");
@@ -1072,7 +1064,7 @@ function createH(root) {
       total += c.v; if (c.v > 0) workedDays++;
     });
     var lo = 4, hi = 25;
-    var L = 34, R = 8, T = 8, B = 118, W = 340, Ht = 272, Hb = 252, pw = W - L - R, ph = Ht - T - B;
+    var L = 34, R = 8, T = 8, B = 98, W = 340, Ht = 252, Hb = 252, pw = W - L - R, ph = Ht - T - B;
     function y(h) { return T + (h - lo) / (hi - lo) * ph; }
     function hl(h) { var hh = h % 24, ap = hh >= 12 ? "p" : "a", h12 = hh % 12 === 0 ? 12 : hh % 12; return h12 + ap; }
     var step = 3, s = "";
@@ -1088,8 +1080,8 @@ function createH(root) {
       var today = c.k === tk;
       s += '<text x="' + cx + '" y="' + (Hb - 82) + '" text-anchor="middle"' + (today ? ' style="fill:var(--ink);font-weight:600"' : "") + '>' + c.d.toLocaleDateString([], { weekday: "short" }).slice(0, 3) + '</text>';
     });
-    s += ico("bean", L - 14, Hb - 70, "var(--ink-2)", "var(--surface)") + ico("dump", L - 14, Hb - 50, "var(--ink-2)", "var(--surface)") + ico("star", L - 14, Hb - 30, "var(--ink-2)", "var(--surface)") + ico("gazf", L - 14, Hb + 10, "var(--ink-2)", "var(--surface)");
-    s += '<text x="' + (L - 5) + '" y="' + (Hb - 6.5) + '" text-anchor="end">%</text>';
+    s += ico("bean", L - 14, Hb - 70, "var(--ink-2)", "var(--surface)") + ico("star", L - 14, Hb - 50, "var(--ink-2)", "var(--surface)") + ico("dump", L - 14, Hb - 10, "var(--ink-2)", "var(--surface)");
+    s += '<text x="' + (L - 5) + '" y="' + (Hb - 26.5) + '" text-anchor="end">%</text>';
     // one coloured box per day for each row: filled with a value, dashed when there is nothing to show
     function cell(cx, row, val, fill) {
       var bx = cx - bw / 2 - 4, y0 = Hb - 78 + row * 20;
@@ -1100,19 +1092,16 @@ function createH(root) {
       var cx = L + pw / 7 * (i + .5), day = state.days[c.k];
       // hours worked that day
       s += cell(cx, 0, c.v > 0 ? (c.v / H).toFixed(1) : null, "var(--in)");
-      // sleep: that night's hours, red at 5.5h or less, purple at 8.5h or more
-      var sn = sleepOf(day), sv = sn == null ? null : sn / H;
-      s += cell(cx, 1, sv == null ? null : sv.toFixed(1), sv == null ? "" : redPurple(sv, 5.5, 8.5));
       // napkin level: boxes reached that day, red at 1, purple at the last box
-      var nc = day ? napStatus(c.k, now).count : 0;
-      s += cell(cx, 2, nc ? nc : null, nc ? redPurple(nc, 1, NAP_TOT) : "");
-      // progress %: that day's 9pm-to-9pm window, red at 50%, purple at 90%
+      var ns = day ? napStatus(c.k, now) : null, nc = ns ? ns.count : 0;
+      s += cell(cx, 1, nc ? nc : null, nc ? redPurple(nc, 1, NAP_TOT) : "");
+      // progress %: that day's 6am to 9pm, red at 50%, purple at 90%
       var pws = c.s + 21 * H - 24 * H, piv = ivalsForKeys(keysAround(c.s + 12 * H, 1, 1), now).filter(function (x) { return x.b > pws && x.a < pws + 24 * H; });
-      var pv = day || piv.length ? prodFrac(piv, pws, now) * 100 : null;
-      s += cell(cx, 3, pv == null || pws > now ? null : Math.round(pv), pv == null ? "" : rainbow(pv, 50, 90));
-      // exercise: on (hot pink) when she logged more than 5 minutes, otherwise off
-      var exOn = day && actTotals(day, now).exercise > 5 * M, ey = Hb - 78 + 4 * 20;
-      s += exOn ? '<rect x="' + (cx - bw / 2 - 4) + '" y="' + ey + '" width="' + (bw + 8) + '" height="16" rx="3" fill="var(--move)"/>' + ico("gazf", cx, ey + 8, "#fff", "var(--move)", .6)
+      var pvf = day || piv.length ? prodFrac(piv, pws, now) : null, pv = pvf == null ? null : pvf * 100;
+      s += cell(cx, 2, pv == null || pws > now ? null : Math.round(pv), pv == null ? "" : rainbow(pv, 50, 90));
+      // meal prep: a dumpling when that day's box is ticked or she timed 5 minutes of it
+      var mOn = ns && ns.mealsLit, ey = Hb - 78 + 3 * 20;
+      s += mOn ? '<rect x="' + (cx - bw / 2 - 4) + '" y="' + ey + '" width="' + (bw + 8) + '" height="16" rx="3" fill="var(--tier1)"/>' + ico("dump", cx, ey + 8, "var(--seg-ink)", "var(--tier1)", .5)
         : '<rect x="' + (cx - bw / 2 - 4) + '" y="' + ey + '" width="' + (bw + 8) + '" height="16" rx="3" fill="none" stroke="var(--line)" stroke-dasharray="2 2"/>';
     });
     // current time marker on today's column
@@ -1199,7 +1188,8 @@ function createH(root) {
   /* ---------- edit sheet ---------- */
   var editing = null;
   // every kind of entry one drop-down can hold
-  var TYPE_OPTS = [["", [["sleep", "Sleep"], ["napkin", "Napkin"], ["lord", "Lord Time"], ["exercise", "Exercise"]]]];
+  var TYPE_OPTS = [["", [["napkin", "Napkin"], ["lord", "Lord Time"]]]];
+  var OLD_TYPE = { "break": "Break", sleep: "Sleep", exercise: "Exercise" };   // no longer offered (Dec 31 2026), but an old entry keeps its type
   var TYPE_NAME = {}; TYPE_OPTS.forEach(function (g) { g[1].forEach(function (o) { TYPE_NAME[o[0]] = o[1]; }); });
   var NAP_OWN = { house: 1, peace: 1, logistics: 1, future: 1, uplan: 1, budget: 1, meals: 1, create: 1, sched: 1 };   // napkin steps the wheel can record; they stay as they were
   function openSheet(key) {
@@ -1233,7 +1223,7 @@ function createH(root) {
     var rows = order.map(function (i) {
       var x = e.rows[i];
       var opts = TYPE_OPTS.map(function (g) {
-        var os = g[1].concat(g[0] === "" && x.t === "break" ? [["break", "Break"]] : []).map(function (o) { return '<option value="' + o[0] + '"' + (x.t === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("");
+        var os = g[1].concat(g[0] === "" && OLD_TYPE[x.t] ? [[x.t, OLD_TYPE[x.t]]] : []).map(function (o) { return '<option value="' + o[0] + '"' + (x.t === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("");
         return g[0] ? '<optgroup label="' + g[0] + '">' + os + '</optgroup>' : os;
       }).join("");
       return '<div class="erow' + (rowDone(x) ? "" : " missing") + '"><select class="sel etype" data-rt="' + i + '" aria-label="Entry type"><option value=""' + (x.t ? "" : " selected") + '>Type</option>' + opts + '</select>' +
@@ -1336,8 +1326,6 @@ function createH(root) {
   $("step-panel").addEventListener("click", function (ev) { var g = ev.target.closest("[data-do]"); if (g) doAction(g.getAttribute("data-do")); });
   $("dial").addEventListener("click", function (ev) { var g = ev.target.closest("[data-do]"); if (g) doAction(g.getAttribute("data-do")); });
   $("dial").addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { var g = ev.target.closest("[data-do]"); if (g) { ev.preventDefault(); doAction(g.getAttribute("data-do")); } } });
-  $("set-sgood").addEventListener("change", saveConfig);
-  $("set-sok").addEventListener("change", saveConfig);
   $("add-day").addEventListener("click", function () {
     var now = Date.now();
     editing = { key: dayKey(now), isNew: true, picking: true, punches: [], breaks: [] };
@@ -1390,8 +1378,6 @@ function createH(root) {
   /* ---------- boot ---------- */
   function showBanner(msg) { var b = $("banner"); b.textContent = msg; b.hidden = false; }
   function syncSettingsInputs() {
-    if (document.activeElement !== $("set-sgood")) $("set-sgood").value = state.config.sleepGood;
-    if (document.activeElement !== $("set-sok")) $("set-sok").value = state.config.sleepOk;
   }
 
   var napRef = null, shared = {}, sharedReady = false, rawDays = {}, rawReady = false, seeded = false;
@@ -1427,20 +1413,24 @@ function createH(root) {
     });
   }
   function startSync() {
+    var run = runNo;
     daysRef = state.db.doc(state.base).collection("days");
     configRef = state.db.doc(state.base + "/config/main");
     napRef = state.db.doc(state.napBase).collection("napkin");
     napRef.limit(1000).onSnapshot(function (snap) {
+      if (run !== runNo) return;
       var nx = {};
       snap.docs.forEach(function (d) { var v = d.data(); if (v) nx[d.id] = v; });
       shared = nx; sharedReady = true; mergeDays(); seedShared();
     }, function () { sharedReady = true; mergeDays(); });
     daysRef.orderBy("date", "desc").limit(1000).onSnapshot(function (snap) {
+      if (run !== runNo) return;
       var next = {};
       snap.docs.forEach(function (d) { var v = d.data(); if (v) next[d.id] = v; });
       rawDays = next; rawReady = true; mergeDays(); seedShared();
     }, function (e) { showBanner("Sync stopped (" + (e && e.code) + "). Reload the page to reconnect."); });
     configRef.onSnapshot(function (snap) {
+      if (run !== runNo) return;
       var v = snap.exists && snap.data();
       if (v) state.config = { goal: 8, cap: 9, sleepGood: v.sleepGood > 0 ? v.sleepGood : 7, sleepOk: v.sleepOk > 0 ? v.sleepOk : 6, slots: Array.isArray(v.slots) && v.slots.length >= 1 && v.slots.length <= 12 ? v.slots : defaultSlots() };
       if (false) state.config = { goal: v.goal, cap: v.cap, sleepGood: v.sleepGood > 0 ? v.sleepGood : 7, sleepOk: v.sleepOk > 0 ? v.sleepOk : 6, otWeek: v.otWeek > 0 ? v.otWeek : 42, otYellow: v.otYellow > 0 ? v.otYellow : 30, otRed: v.otRed > 0 ? v.otRed : 40, bankStart: v.bankStart || null, bankBase: typeof v.bankBase === "number" ? v.bankBase : 0 };
@@ -1448,11 +1438,20 @@ function createH(root) {
     }, function () { state.cfgLoaded = true; });
   }
 
+  // practice mode (the Both tab, Jensen, Dec 31 2026): the wheel runs on db, a throwaway copy, with its locks open.
+  // Nothing of it is kept: on the way out the real data is read again and the undo list and any open sheet are dropped.
+  function setPractice(on, db) {
+    runNo++; state.practice = !!on; state.db = db;
+    state.ready = false; state.cfgLoaded = false; rawReady = false; sharedReady = false; shared = {}; rawDays = {};   // nothing can be tapped or saved until the other copy is in
+    ui.undo = []; ui.sub = null; ui.sig = ""; ui.measure = null; editing = null; planning = null; $("sheet-root").innerHTML = ""; $("toast").hidden = true;
+    startSync();
+  }
+
   syncSettingsInputs(); renderAll();
   setInterval(renderTop, 1000);
   setInterval(function () { renderWeek(); renderRecent(); }, 60000);
 
 
-  return { start: function (env) { state.db = env.db; state.uid = env.uid; state.base = env.base; state.napBase = env.napBase; startSync();  }, banner: showBanner };
+  return { start: function (env) { state.db = env.db; state.uid = env.uid; state.base = env.base; state.napBase = env.napBase; startSync();  }, banner: showBanner, setPractice: setPractice };
 
 }

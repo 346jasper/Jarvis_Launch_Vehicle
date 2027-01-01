@@ -85,8 +85,8 @@
       <div class="label">Last 7 days</div>
       <div class="num" id="week-total"></div>
     </div>
-    <svg class="chart" id="week-chart" viewBox="0 0 340 272" role="img" aria-label="When you worked each day over the last 7 days, by time of day"></svg>
-    <details class="key"><summary>Key</summary><div class="note" id="chart-note">Each day is one column from 4am down to 1am the next morning, so a night's sleep shows as a purple bar at the end of one day and another at the start of the next. Colored like the wheel: green work, orange exercise (bike-only commutes too), purple Lord Time, taupe commute (with 10 orange minutes at each end of a bike + train trip), blue napkin. Rows under the chart: the wrench row is hours worked that day. Sleep is that night's hours (red at 5.5h, purple at 8.5h). Level is the napkin box reached (red at 1, purple at the top). % is that day's momentum (red at 50%, purple at 90%). Dashed means nothing logged. The bar under the stats is today from 9pm yesterday to 9pm today (deep purple sleep, amber breaks).</div></details>
+    <svg class="chart" id="week-chart" viewBox="0 0 340 252" role="img" aria-label="When you worked each day over the last 7 days, by time of day"></svg>
+    <details class="key"><summary>Key</summary><div class="note" id="chart-note">Each day is one column from 4am down to 1am the next morning. Colored like the wheel: amber work, khaki commute, brown napkin and meal prep, green Lord Time. Rows under the chart: the bean row is hours worked that day. The star row is how many of the 15 napkin boxes were ticked (red at 1, purple at 15). % is that day's momentum, 6am to 9pm (red at 50%, purple at 90%). A dumpling means meal prep was done. Dashed means nothing logged. The bar under the stats is today from 9pm yesterday to 9pm today.</div></details>
     <div class="today-head dash-top">
       <div>
         <div class="label">Productive hours</div>
@@ -106,16 +106,6 @@
       <button class="link-btn" id="add-day">+ Add or fix a day</button>
     </div>
     <div id="recent"></div>
-  </section>
-  <section class="panel p-rest">
-    <details>
-      <summary>Sleep goals</summary>
-      <div class="settings">
-        <div class="field"><label class="label" for="set-sgood">Good sleep from (hrs)</label><input id="set-sgood" type="number" step="0.25" min="3" max="12"></div>
-        <div class="field"><label class="label" for="set-sok">Ok sleep from (hrs)</label><input id="set-sok" type="number" step="0.25" min="2" max="12"></div>
-      </div>
-      <p class="note">Sleep under the "ok" line is bad, between the lines is ok, above is good. Shifts are set from the Work button on the wheel.</p>
-    </details>
   </section>
     <div id="sheet-root"></div><div id="toast" class="toast" hidden></div>
   </div>

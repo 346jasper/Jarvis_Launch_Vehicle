@@ -130,6 +130,22 @@ function minutesOf(r){                                // Time Log row -> minutes
   const a = p(r[3]), b = p(r[4]); if (isFinite(a) && isFinite(b) && b >= a) return (b - a) / 6e4;
   const f = num(r[5]); return isFinite(f) ? f*60 : 0;
 }
+// A Time Log time -> minutes: '2026-12-04 07:02', or a bare serial number where the cell has no date format
+function clockOf(x){
+  const m = String(x||'').match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{1,2}):(\d{2})/); if (m) return Date.UTC(+m[1], m[2]-1, +m[3], +m[4], +m[5]) / 6e4;
+  const n = num(x); return n > 40000 && n < 80000 ? (n - 25569) * 1440 : NaN;
+}
+// Bike commutes count as exercise (Jensen, Dec 31), the same as on his wheel (engine-j.js actTotals): a Bike commute is all
+// exercise; a finished Bike + train leg is 20 minutes, once per leg. A leg that Lord Time (While riding) cut in two, or that
+// went on after a pause, is still one leg. rides = the end times of this person's While riding rows.
+const TRAIN_RIDE_MIN = 20;
+function rideMinutes(r, rides){
+  const type = String(r[7]||'').trim(), leg = String(r[9]||'').trim();
+  if (type === 'Bike') return minutesOf(r);
+  if (type !== 'Bike + train' || /^Continued/.test(leg) || String(r[4] ?? '').trim() === '') return 0;
+  const a = clockOf(r[3]);
+  return rides.some(b => Math.abs(b - a) < 1.5) ? 0 : TRAIN_RIDE_MIN;
+}
 const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return isoOf(d); };
 function orbitMonths(monthly, now){
   const cur = isoOf(now).slice(0,7), out = [];
@@ -146,12 +162,14 @@ function orbitMonths(monthly, now){
 function orbitWeeks(timeLog, napkinLog, s, now){
   const today = isoOf(now), start = toISO(s.start); if (!start || start >= today) return [];
   const nap = new Map(); for (const r of napkinLog){ const d = toISO(r[0]), q = num(r[16]); if (d) nap.set(d, isFinite(q) ? q : 0); }
-  const work = new Map(), ex = new Map();
+  const work = new Map(), ex = new Map(), rides = {};
+  for (const r of timeLog) if (String(r[7]||'').trim() === 'While riding'){ const p = String(r[1]||'').trim(); (rides[p] = rides[p] || []).push(clockOf(r[4])); }
   for (const r of timeLog){
     const d = toISO(r[0]); if (!d || d < start || d >= today) continue;
     const act = String(r[2]||'').trim(), who = String(r[1]||'').trim(), min = minutesOf(r);
     if (act === s.workName) work.set(d, (work.get(d) || 0) + min);
-    if (act === 'Exercise') ex.set(d + '|' + who, (ex.get(d + '|' + who) || 0) + min);
+    const exMin = act === 'Exercise' ? min : act === 'Commute' ? rideMinutes(r, rides[who] || []) : 0;
+    if (exMin) ex.set(d + '|' + who, (ex.get(d + '|' + who) || 0) + exMin);
   }
   const weeks = new Map();
   for (let d = start; d < today; d = addDays(d, 1)){     // finished days only; today waits until it ends
@@ -166,7 +184,7 @@ function orbitWeeks(timeLog, napkinLog, s, now){
     ex: w.exYes / (2 * w.days)}));
 }
 async function readOrbit(S, now = new Date()){
-  const [monthly, set, tl, nl, tg, em] = await Promise.all([S.getRange('Monthly!A2:W'), S.getRange('Settings!B7:B9'), S.getRange('Time Log!A2:F'), S.getRange('Napkin Log!A2:Q'), S.getRange('Settings!B27:B29'), S.getRange('Settings!B38:B39')]);
+  const [monthly, set, tl, nl, tg, em] = await Promise.all([S.getRange('Monthly!A2:W'), S.getRange('Settings!B7:B9'), S.getRange('Time Log!A2:J'), S.getRange('Napkin Log!A2:Q'), S.getRange('Settings!B27:B29'), S.getRange('Settings!B38:B39')]);
   const cell = (g, i) => g[i] && g[i][0] !== undefined ? g[i][0] : '';
   const s = {workName: String(cell(set,0)).trim(), p1: String(cell(set,1)).trim(), p2: String(cell(set,2)).trim(), start: cell(tg,0), target: (num(cell(tg,1)) || 0) + (num(cell(tg,2)) || 0)};
   // daily exercise minimums: Settings B38 (person 1, Jensen) and B39 (person 2, Haley). A blank or non-number cell means that person's days never count.

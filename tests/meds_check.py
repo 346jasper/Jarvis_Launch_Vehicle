@@ -1,6 +1,6 @@
 """meds_check.py: Haley's meds and vitamins (Dec 1, 2026). Also: her water dots glow blue (--wtr). The pill in the top-left corner of her wheel
-toggles today's meds: Daily G on her row ("Yes" or blank), a fourth tier-1 box that gates her
-napkin. The antelope (exercise light) moved to the bottom left, just above NEXT SHIFT. Checks the
+toggles today's meds: Daily G on her row ("Yes" or blank), her one tier-1 box, which gates her
+napkin. The Meal prep dumpling is at the bottom left, just above NEXT SHIFT. Checks the
 sheet writes, reading back, untick, the day editor's checkbox, Jensen's phone being blocked, the
 layout at 360 and 390 px, and that no formula column is written.
 
@@ -146,12 +146,12 @@ def water_glow(page):
     return page.evaluate("""() => { var d = document.querySelector('#app-h #dial .hud-dot'); if (!d) return null; d.classList.add('on'); var c = getComputedStyle(d).fill; d.classList.remove('on'); return c; }""")
 def pill(page, w="h"):
     return page.evaluate("(w) => { var g = document.querySelector('#app-' + w + ' #dial [data-do=\"med\"]'); return g ? g.getAttribute('aria-label') : null; }", w)
-def tier1_on(page):   # the four tier-1 pips: count the ones filled with the tier-1 color
-    return page.evaluate("() => Array.from(document.querySelectorAll('#app-h #dial path')).filter(p => (p.getAttribute('style') || '').indexOf('fill:var(--tier1)') >= 0).length")
+def tier1_on(page):   # meds are her whole tier 1 (Dec 31, 2026): 1 when her napkin is unlocked
+    return page.evaluate("() => document.querySelector('#app-h #dial .seg.locked[data-do=\"napkin\"]') ? 0 : 1")
 def boxes(page):
     return page.evaluate("""() => { var d = document.querySelector('#app-h #dial');
       function bb(e) { var r = e.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; }
-      var pill = d.querySelector('[data-do="med"]'), ante = d.querySelector('[aria-label*="orked out"], [aria-label*="workout"]'),
+      var pill = d.querySelector('[data-do="med"]'), ante = d.querySelector('[aria-label*="eal prep done"], [aria-label*="o meal prep"]'),
           ns = Array.from(d.querySelectorAll('text')).filter(t => t.textContent === 'NEXT SHIFT')[0], shift = ns && ns.previousElementSibling, db = bb(d);
       return { dial: db, pill: pill && bb(pill), ante: ante && bb(ante), ns: ns && bb(ns), shift: shift && bb(shift), vw: window.innerWidth, sw: document.documentElement.scrollWidth }; }""")
 
@@ -183,7 +183,7 @@ with sync_playwright() as p:
     check(g_of(TODAY) == "Yes", "tap: Haley's Daily row for today has G = Yes (%r)" % (hrow(TODAY),))
     check((hrow(TODAY) or [None, None, ""])[2] == water_before, "her water (C) is unchanged (%r)" % ((hrow(TODAY) or [])[2:3],))
     check(pill(page) == "Meds taken, tap to undo", "the pill shows taken")
-    check(tier1_on(page) == on0 + 1, "one more tier-1 box is filled (%d -> %d)" % (on0, tier1_on(page)))
+    check(tier1_on(page) == on0 + 1, "her napkin unlocks (%d -> %d)" % (on0, tier1_on(page)))
     wrote = log["appends"][n_app:] + [("upd",) + u for u in log["updates"][n_upd:]]
     check(len(wrote) == 1, "exactly one write: %s" % wrote)
     check(not toast(page, "h"), "no error toast (%r)" % toast(page, "h"))
@@ -273,12 +273,12 @@ with sync_playwright() as p:
                   "%d %s: water is two slots side by side, tap areas don't touch (gap %.1f px), centers as far apart as the pill and slice" % (width, theme, gaps["hit"]))
             check(gaps["sw1"] > gaps["tall"] + 4 and abs(gaps["tall"] - gaps["dotw"]) < 0.6, "%d %s: each slot is wider than tall and as tall as the old dots (%.1f px)" % (width, theme, gaps["tall"]))
             ok = bx["pill"] and bx["ante"] and bx["ns"] and bx["shift"]
-            check(ok, "%d %s: pill, antelope and next shift all drawn" % (width, theme))
+            check(ok, "%d %s: pill, dumpling and next shift all drawn" % (width, theme))
             if ok:
                 top_left = bx["pill"]["t"] - bx["dial"]["t"] < 40 and bx["pill"]["l"] - bx["dial"]["l"] < 40
                 check(top_left, "%d %s: the pill is in the top-left corner" % (width, theme))
                 check(bx["ante"]["b"] <= bx["shift"]["t"] + 0.5 and bx["ante"]["t"] > bx["dial"]["t"] + (bx["dial"]["b"] - bx["dial"]["t"]) * 0.6,
-                      "%d %s: the antelope sits just above the next shift time, bottom left (antelope bottom %.1f, shift top %.1f)" % (width, theme, bx["ante"]["b"], bx["shift"]["t"]))
+                      "%d %s: the dumpling sits just above the next shift time, bottom left (dumpling bottom %.1f, shift top %.1f)" % (width, theme, bx["ante"]["b"], bx["shift"]["t"]))
                 check(bx["shift"]["t"] - bx["ante"]["b"] < 20, "%d %s: and close to it (gap %.1f px)" % (width, theme, bx["shift"]["t"] - bx["ante"]["b"]))
             check(bx["sw"] <= bx["vw"], "%d %s: nothing wider than the screen" % (width, theme))
             page.screenshot(path=SHOTS + "/med-h-%d-%s.png" % (width, theme))

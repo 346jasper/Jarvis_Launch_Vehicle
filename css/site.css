@@ -17,3 +17,5 @@
 #shell:not([data-view="j"]) .lv-store { display: none; }
 .lv-review, .lv-hold { font-size: 14px; color: var(--ink); background: var(--surface); border: 1px solid var(--warn); border-left-width: 4px; border-radius: 6px; padding: 10px 12px; }
 .lv-hold { border-color: var(--over); }
+/* practice mode (the Both tab) */
+.lv-practice { font-size: 14px; color: var(--ink); background: var(--surface); border: 2px dashed var(--warn); border-radius: 6px; padding: 10px 12px; }

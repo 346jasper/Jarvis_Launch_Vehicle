@@ -17,6 +17,22 @@
     shell.querySelectorAll(".tabs button").forEach(function (b) { var on = b.getAttribute("data-view") === cv; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
     shell.querySelector(".dashtoggle .sw").setAttribute("aria-checked", cd === "both" ? "true" : "false");
     store("jv-view", cv); store("jv-dash", cd);
+    paintPractice();
+  }
+  /* ---------- practice mode: the Both tab (Jensen, Dec 31 2026) ---------- */
+  // Both wheels can be tapped there by either of us, and nothing is saved: each wheel runs on practiceDb, a copy made when
+  // the tab opens that has no way to the writer. Leaving the tab throws the copy away and the wheels read the real data again.
+  var started = false, practicing = false;
+  function paintPractice() {
+    var on = started && shell.getAttribute("data-view") === "both";
+    if (on === practicing) return;
+    practicing = on; $("lv-practice").hidden = !on;
+    var use = db;
+    if (on) {
+      use = SheetDb.createDb({ onWrite: function () { return Promise.resolve(); } });
+      Object.keys(db._docs).forEach(function (p) { use.put(p, db._docs[p]); });
+    }
+    jApp.setPractice(on, use); hApp.setPractice(on, use);
   }
   var v0 = store("jv-view"), d0 = store("jv-dash");
   setView(v0 === "h" || v0 === "both" ? v0 : "j", d0 === "both" ? "both" : "me");
@@ -43,14 +59,14 @@
   }
   ["j", "h"].forEach(function (w) {
     appEl[w].addEventListener("click", function (ev) {
-      if (canEdit(w)) return;
+      if (practicing || canEdit(w)) return;
       var t = ev.target.closest(BLOCK);
       if (!t || !appEl[w].contains(t)) return;
       ev.preventDefault(); ev.stopPropagation();
       showToast(w, viewOnlyNote(w));
     }, true);
     appEl[w].addEventListener("keydown", function (ev) {
-      if (canEdit(w) || (ev.key !== "Enter" && ev.key !== " ")) return;
+      if (practicing || canEdit(w) || (ev.key !== "Enter" && ev.key !== " ")) return;
       if (ev.target.closest && ev.target.closest(BLOCK)) { ev.preventDefault(); ev.stopPropagation(); showToast(w, viewOnlyNote(w)); }
     }, true);
   });
@@ -64,7 +80,7 @@
 
   /* ---------- sign-in and the sheet ---------- */
   var jApp = createJ(appEl.j), hApp = createH(appEl.h);
-  var people = { j: "Jensen", h: "Haley" }, started = false, sync = null;
+  var people = { j: "Jensen", h: "Haley" }, sync = null;
   var writer = null;
   var db = SheetDb.createDb({
     waitForSheet: true,
@@ -100,6 +116,7 @@
       var env = { db: db, uid: email, napBase: "household/main" };
       jApp.start(Object.assign({ base: "household/main/profiles/j" }, env));
       hApp.start(Object.assign({ base: "household/main/profiles/h" }, env));
+      paintPractice();
     }
     ["j", "h"].forEach(function (w) {
       var p = info.wheels[w].problems.concat(w === "j" ? info.problems : []);

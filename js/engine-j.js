@@ -4,7 +4,7 @@ function createJ(root) {
   var H = 3600000, M = 60000;
 
   var state = { db: null, uid: null, days: {}, config: { goal: 8, cap: 9, sleepGood: 7, sleepOk: 6, otWeek: 42, otYellow: 30, otRed: 40 }, ready: false, cfgLoaded: false };
-  var daysRef = null, configRef = null;
+  var daysRef = null, configRef = null, runNo = 0;   // runNo: goes up each time the wheel switches between the real data and practice
   var queue = {};
 
   /* ---------- time helpers ---------- */
@@ -242,10 +242,13 @@ function createJ(root) {
 
   /* ---------- persistence ---------- */
   function writeDay(key, data) {
-    var prev = queue[key] || Promise.resolve();
+    var prev = queue[key] || Promise.resolve(), run = runNo, practice = state.practice, days = daysRef;
     var next = prev.then(function () {
-      var ref = daysRef.doc(key);
-      var nsp = napSync(key, data);
+      // saves wait in line, so each remembers which copy of the data it belongs to: a tap in practice mode never reaches the
+      // real one, and a real tap still saves if the Both tab is opened before its turn comes
+      if (run !== runNo && practice) return;
+      var ref = days.doc(key);
+      if (run === runNo) napSync(key, data);
       if (isEmptyDay(data)) return ref["delete"]();
       return ref.set({ date: key, punches: data.punches || [], breaks: data.breaks || [], nap: data.nap || [], acts: data.acts || [], leftHome: data.leftHome == null ? null : data.leftHome, backHome: data.backHome == null ? null : data.backHome, bed: data.bed == null ? null : data.bed, sleeps: data.sleeps || [], wake: data.wake == null ? null : data.wake, water: data.water || 0, chk: data.chk || {}, napItem: data.napItem == null ? null : data.napItem, rooms: data.rooms || {}, cpause: data.cpause || null, bankSpent: data.bankSpent || 0, updatedAt: Date.now() });
     })["catch"](function (e) { toast("Could not save: " + ((e && e.message) || "sync problem")); });
@@ -343,7 +346,10 @@ function createJ(root) {
     if (name === "napprev" || name === "napnext") { napNav(name === "napnext" ? 1 : -1); return; }
     if (name === "napend") { doAction("stop"); return; }
     if (name === "napnone") { toast("No other task is available"); return; }
-    if (name === "napkin") { var ns0 = nextStep(napStatus(dayKey(Date.now()), Date.now())); if (!ns0) return; name = ns0; }
+    if (name === "napkin") {
+      var ns1 = napStatus(dayKey(Date.now()), Date.now()), ns0 = nextStep(ns1); if (!ns0) return; name = ns0;
+      if (!ns1.unlocked) toast("Practice: normally locked until self care is done");
+    }
     if (name.indexOf("room:") === 0) {
       var ri = parseInt(name.slice(5), 10), adv = null;
       tx(function (get, now) {
@@ -356,6 +362,7 @@ function createJ(root) {
       return;
     }
     if (name === "exercise") { ui.sub = "exercise"; ui.sig = ""; renderTop(); return; }   // pick the type first
+    if (name === "meals" && (actTotals(state.days[dayKey(Date.now())], Date.now()).meals || 0) >= MEAL_LIM) { toast("Meal prep's " + fmtHM(MEAL_LIM) + " are used up today"); return; }
     var extype = null;
     if (name.indexOf("exercise:") === 0) { extype = name.slice(9); name = "exercise"; ui.sub = null; }
     if (name === "commute") { ui.sub = "commute"; ui.sig = ""; renderTop(); return; }
@@ -391,7 +398,7 @@ function createJ(root) {
         if (dc.chk[ck]) delete dc.chk[ck];
         else { dc.chk[ck] = true; var oa = findOpenAct(); if (oa && NAPBOXK[ck] && oa.k === NAPBOXK[ck]) { get(oa.key).acts[oa.j].out = now; adv2 = oa.k; } }
       }, "Check toggled");
-      if (adv2) napAdvance(adv2, "done");
+      if (adv2 === "meals") toast("Meal prep done"); else if (adv2) napAdvance(adv2, "done");
       return;
     }
     if (name.indexOf("water:") === 0) {
@@ -530,12 +537,13 @@ function createJ(root) {
   var ROOMS = ["Bedroom Check", "Kitchen Check", "Bathroom / Hall Check", "Living Room Check", "Boystown Check", "Car Check", "Balcony Check", "Garage Check"];
   var LOGI = [["sched", "Schedule"], ["budget", "Budget"], ["meals", "Meal prep"], ["logistics", "Logistics"]];
   var NAPBOX = LOGI.concat([["create", "Create"], ["future", "Future"]]);
+  // Meal prep is still a napkin box (one of the 15) but not in this list: both wheels time it with their own button (Dec 31 2026)
+  var MEAL_LIM = 3 * 3600000;   // at most 3 h a day (Jensen, Dec 31 2026)
   // the napkin task list, in order. lim = most time per day (null = no limit); min = time needed before it can be ticked off
   var NAPT = [
     { k: "house", n: "House check", s: "House", lim: 3 * 3600000 },   // 3 h since Dec 12 2026 (was 1 h; Jensen, both wheels)
-    { k: "uplan", n: "Schedule", s: "Schedule", lim: 0.5 * 3600000, box: "sched" },
+    { k: "uplan", n: "Schedule", s: "Schedule", lim: 0.5 * 3600000, box: "sched", hint: "plan the week" },
     { k: "budget", n: "Budget", s: "Budget", lim: 0.5 * 3600000, box: "budget" },
-    { k: "meals", n: "Meal prep", s: "Meals", lim: 1 * 3600000, box: "meals" },
     { k: "logistics", n: "Logistics", s: "Logistics", lim: 2 * 3600000, box: "logistics" },
     { k: "create", n: "Create", s: "Create", lim: null, min: 30 * 60000 },
     { k: "future", n: "Future", s: "Future", lim: 2 * 3600000, min: 30 * 60000 }
@@ -614,14 +622,14 @@ function createJ(root) {
     });
     // Create and Future open once 10 of the 13 earlier tier-2 boxes are ticked, or once every earlier task that is still unfinished has run out of time
     var t2done = 0; for (var q2 = NAP_T1; q2 < NAP_N - 2; q2++) if (done[q2]) t2done++;
-    var finalOpen = t2done >= 10 || tasks.slice(0, 5).every(function (t) { return !t.avail; });
+    var finalOpen = t2done >= 10 || tasks.slice(0, 4).every(function (t) { return !t.avail; });
     tasks.forEach(function (t) { if (t.k === "create" || t.k === "future") { t.locked = !finalOpen; if (!finalOpen) t.avail = false; } });
     var t1left = []; for (var q = 0; q < NAP_T1; q++) if (!done[q]) t1left.push(NAP_ITEMS[q]);
     return { finalOpen: finalOpen, t2done: t2done, done: done, count: done.slice(NAP_T1).filter(Boolean).length, avg: avg, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
   }
   // the napkin list runs in order; ticked tasks and tasks that used up their time are skipped
   function nextStep(st) {
-    if (!st.unlocked) return null;
+    if (!st.unlocked && !state.practice) return null;
     for (var i = 0; i < st.tasks.length; i++) if (st.tasks[i].avail) return st.tasks[i].k;
     return null;
   }
@@ -708,12 +716,12 @@ function createJ(root) {
         seg("commute:drive", "Drive", COL.commute, 180, 270, "Start commute by driving", false, true) +
         seg("back", "Back", "var(--surface-2)", 270, 360, "Back to main menu", true, true);
     } else if (mode === "idle") {
-      var items = [["work", "Work"], ["napkin", "Napkin"], ["commute", "Commute"], ["lord", "Lord\nTime"], ["exercise", "Exercise"], ["sleep", "Sleep"]];
+      var items = [["work", "Work"], ["napkin", "Napkin"], ["meals", "Meal\nprep"], ["commute", "Commute"], ["lord", "Lord\nTime"], ["exercise", "Exercise"], ["sleep", "Sleep"]];
       var stp = 360 / items.length;
       var nstep = nextStep(st);
       items.forEach(function (it, i) {
         var lbl = it[1], aria = "Start " + it[1].replace("\n", " ");
-        if (it[0] === "napkin") { aria = nstep ? "Napkin: next is " + NAME[nstep] : st.unlocked ? "Napkin complete" : "Napkin locked until self care is done"; if (st.unlocked && !nstep) lbl = st.tasks.every(function (t) { return t.done; }) ? "Napkin\n✓ done" : "Napkin\nno time left"; }
+        if (it[0] === "napkin") { aria = nstep ? "Napkin: next is " + NAME[nstep] : st.unlocked ? "Napkin complete" : "Napkin locked until self care is done"; if (st.unlocked && !nstep) lbl = st.count === NAP_TOT ? "Napkin\n✓ done" : st.tasks.every(function (t) { return t.done; }) ? "Napkin\nmeals left" : "Napkin\nno time left"; }
         var sg = seg(it[0], lbl, it[0] === "napkin" ? "var(--nap)" : it[0] === "sleep" ? (st.avg != null && st.avg < state.config.sleepGood * H ? "var(--wine)" : "var(--slp)") : COL[it[0]], i * stp, i * stp + stp, aria);
         s += (it[0] === "napkin" && !st.unlocked) ? lockWrap(st, sg) : sg;
       });
@@ -734,6 +742,8 @@ function createJ(root) {
       s += seg("cresume", "Resume", COL.commute, 270, 450, "Resume commute") + seg("cend", "End", COL.out, 90, 270, "End commute", "out");
     } else if (napIndex(mode) >= 0) {
       s += napWedges(mode, st);
+    } else if (mode === "meals") {
+      s += seg("stop", "Stop\nMeal prep", COL.meals, 270, 450, "Stop Meal prep", false, true) + seg("startedit", "Change\nstart", "var(--surface-2)", 90, 270, "Change start time", true, true);
     } else {
       s += seg("stop", "Stop\n" + (mode === "exercise" ? exNow() : NAME[mode]), COL[mode], 0, 360, "Stop " + (mode === "exercise" ? exNow() : NAME[mode]));
     }
@@ -857,7 +867,7 @@ function createJ(root) {
     } else {
       st.textContent = run.mode === "exercise" ? exNow() : RUNNAME[run.mode]; el.textContent = fmtClock(now - run.start);
       var nti0 = napIndex(run.mode);
-      sub.textContent = nti0 >= 0 ? napSubText(nti0, now) : run.mode === "work" ? fmtHM(t.worked) + " worked today" : run.mode === "sleep" ? "tap anywhere to wake up" : run.mode === "commute" ? (findOpenSide() ? "Lord Time " + fmtHM(now - findOpenSide().in) : commuteLabel(findOpenAct())) : run.mode === "cpause" ? "paused" : run.mode === "house" || run.mode === "logistics" ? "max 2h" : run.mode === "future" ? "30 min minimum · max 2h" : run.mode === "peace" ? "30 min minimum" : "";
+      sub.textContent = nti0 >= 0 ? napSubText(nti0, now) : run.mode === "work" ? fmtHM(t.worked) + " worked today" : run.mode === "sleep" ? "tap anywhere to wake up" : run.mode === "commute" ? (findOpenSide() ? "Lord Time " + fmtHM(now - findOpenSide().in) : commuteLabel(findOpenAct())) : run.mode === "cpause" ? "paused" : run.mode === "house" || run.mode === "logistics" ? "max 2h" : run.mode === "future" ? "30 min minimum · max 2h" : run.mode === "peace" ? "30 min minimum" : run.mode === "meals" ? fmtHM(Math.max(0, MEAL_LIM - (actTotals(state.days[dayKey(now)], now).meals || 0))) + " left" : "";
     }
   }
 
@@ -878,15 +888,15 @@ function createJ(root) {
   // every napkin task has its own daily limit; hitting it ends the task and moves on, but does not tick it off
   function enforceCap(now) {
     var a = findOpenAct(); if (!a) return;
-    var ti = napIndex(a.k); if (ti < 0 || NAPT[ti].lim == null) return;
-    var lim = NAPT[ti].lim, d = state.days[a.key], act = d.acts[a.j], prior = 0;
+    var ti = napIndex(a.k), lim = a.k === "meals" ? MEAL_LIM : ti < 0 ? null : NAPT[ti].lim; if (lim == null) return;
+    var d = state.days[a.key], act = d.acts[a.j], prior = 0;
     d.acts.forEach(function (x, i) { if (i !== a.j && x.k === a.k && x.out != null) prior += x.out - x["in"]; });
     if (prior + (now - act["in"]) < lim) return;
     tx(function (get) {
       var da = get(a.key), end = da.acts[a.j]["in"] + Math.max(0, lim - prior);
       if (end <= da.acts[a.j]["in"]) da.acts.splice(a.j, 1); else da.acts[a.j].out = end;
     });
-    napAdvance(a.k, "time limit reached");
+    if (a.k === "meals") toast("Meal prep time limit reached"); else napAdvance(a.k, "time limit reached");
   }
   function renderStepPanel(run, td) {
     var el = $("step-panel"), h = "", i = napIndex(run.mode);
@@ -900,8 +910,12 @@ function createJ(root) {
       } else {
         var key = t.box || t.k, on2 = !!lc[key], locked = !!t.min && !on2 && used < t.min;
         h = '<div class="sp-h"><span class="label">' + t.n + '</span><span class="num note">' + cap + '</span></div>' +
-          '<button type="button" class="room' + (on2 ? " on" : "") + '"' + (locked ? " disabled" : "") + ' data-do="chk-' + key + '" aria-pressed="' + on2 + '"><span class="bx">' + (on2 ? "✓" : "") + '</span>' + (locked ? "Tick off after 30 min" : "Done: " + t.n) + '</button>';
+          '<button type="button" class="room' + (on2 ? " on" : "") + '"' + (locked ? " disabled" : "") + ' data-do="chk-' + key + '" aria-pressed="' + on2 + '"><span class="bx">' + (on2 ? "✓" : "") + '</span>' + (locked ? "Tick off after 30 min" : "Done: " + t.n + (t.hint ? " (" + t.hint + ")" : "")) + '</button>';
       }
+    } else if (run.mode === "meals") {   // Meal prep has its own button; its napkin box is ticked here
+      var mOn = !!(td.chk || {}).meals;
+      h = '<div class="sp-h"><span class="label">Meal prep</span><span class="num note">max ' + fmtHM(MEAL_LIM) + '</span></div>' +
+        '<button type="button" class="room' + (mOn ? " on" : "") + '" data-do="chk-meals" aria-pressed="' + mOn + '"><span class="bx">' + (mOn ? "✓" : "") + '</span>Done: Meal prep</button>';
     }
     el.hidden = !h; el.innerHTML = h;
   }
@@ -1332,24 +1346,37 @@ function createJ(root) {
     });
   }
   function startSync() {
+    var run = runNo;
     daysRef = state.db.doc(state.base).collection("days");
     configRef = state.db.doc(state.base + "/config/main");
     napRef = state.db.doc(state.napBase).collection("napkin");
     napRef.limit(1000).onSnapshot(function (snap) {
+      if (run !== runNo) return;
       var nx = {};
       snap.docs.forEach(function (d) { var v = d.data(); if (v) nx[d.id] = v; });
       shared = nx; sharedReady = true; mergeDays(); seedShared();
     }, function () { sharedReady = true; mergeDays(); });
     daysRef.orderBy("date", "desc").limit(1000).onSnapshot(function (snap) {
+      if (run !== runNo) return;
       var next = {};
       snap.docs.forEach(function (d) { var v = d.data(); if (v) next[d.id] = v; });
       rawDays = next; rawReady = true; mergeDays(); seedShared();
     }, function (e) { showBanner("Sync stopped (" + (e && e.code) + "). Reload the page to reconnect."); });
     configRef.onSnapshot(function (snap) {
+      if (run !== runNo) return;
       var v = snap.exists && snap.data();
       if (v && v.goal > 0 && v.cap > 0) state.config = { goal: v.goal, cap: v.cap, sleepGood: v.sleepGood > 0 ? v.sleepGood : 7, sleepOk: v.sleepOk > 0 ? v.sleepOk : 6, otWeek: v.otWeek > 0 ? v.otWeek : 42, otYellow: v.otYellow > 0 ? v.otYellow : 30, otRed: v.otRed > 0 ? v.otRed : 40, bankStart: v.bankStart || null, bankBase: typeof v.bankBase === "number" ? v.bankBase : 0 };
       state.cfgLoaded = true; syncSettingsInputs(); renderAll();
     }, function () { state.cfgLoaded = true; });
+  }
+
+  // practice mode (the Both tab, Jensen, Dec 31 2026): the wheel runs on db, a throwaway copy, with its locks open.
+  // Nothing of it is kept: on the way out the real data is read again and the undo list and any open sheet are dropped.
+  function setPractice(on, db) {
+    runNo++; state.practice = !!on; state.db = db;
+    state.ready = false; state.cfgLoaded = false; rawReady = false; sharedReady = false; shared = {}; rawDays = {};   // nothing can be tapped or saved until the other copy is in
+    ui.undo = []; ui.sub = null; ui.sig = ""; ui.measure = null; editing = null; $("sheet-root").innerHTML = ""; $("toast").hidden = true;
+    startSync();
   }
 
   syncSettingsInputs(); renderAll();
@@ -1373,6 +1400,6 @@ function createJ(root) {
     } catch (e) { toast("Could not copy your history: " + ((e && e.message) || "error")); }
   }
 
-  return { start: function (env) { state.db = env.db; state.uid = env.uid; state.base = env.base; state.napBase = env.napBase; startSync(); migrateOld(); }, banner: showBanner };
+  return { start: function (env) { state.db = env.db; state.uid = env.uid; state.base = env.base; state.napBase = env.napBase; startSync(); migrateOld(); }, banner: showBanner, setPractice: setPractice };
 
 }

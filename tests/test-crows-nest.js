@@ -120,11 +120,11 @@ const cellsWritten = sh => writesOf(sh).map(e => e[0] === "append" ? e[1] + " ro
   const all = [sh, sh3, sh4, sh5, sh6, sh7].flatMap(s => writesOf(s).map(e => e[0] === "append" ? e[1] : e[1]));
   check(all.every(a => allowed.test(a)), "no Refresh ever writes outside VTI History, Settings B5/B6/B31 and Monthly G");
 
-  // ---------- 9. Orbit weeks: start at B27, minimums from B38:B39, commutes never count ----------
+  // ---------- 9. Orbit weeks: start at B27, minimums from B38:B39; bike commutes count (Dec 31) ----------
   const sh9 = makeSheet(), TL = sh9.tabs["Time Log"];
   TL.push(["2026-11-28", "Jensen", "Exercise", "2026-11-28 07:00", "2026-11-28 07:25", "0.42"], ["2026-11-28", "Jensen", "Exercise", "2026-11-28 18:00", "2026-11-28 18:20", "0.33"],
           ["2026-11-28", "Haley", "Exercise", "2026-11-28 08:00", "2026-11-28 08:04", "0.07"],
-          ["2026-11-29", "Jensen", "Commute", "2026-11-29 07:00", "2026-11-29 08:00", "1"], ["2026-11-29", "Haley", "Exercise", "2026-11-29 08:00", "2026-11-29 08:06", "0.1"],
+          ["2026-11-29", "Jensen", "Commute", "2026-11-29 07:00", "2026-11-29 08:00", "1", "", "Drive"], ["2026-11-29", "Haley", "Exercise", "2026-11-29 08:00", "2026-11-29 08:06", "0.1"],
           ["2026-11-29", "Jensen", "Work", "2026-11-29 09:00", "2026-11-29 15:00", "6"],
           ["2026-11-30", "Jensen", "Exercise", "2026-11-30 07:00", "2026-11-30 08:00", "1"],
           ["2026-11-20", "Jensen", "Exercise", "2026-11-20 07:00", "2026-11-20 08:00", "1"]);
@@ -132,9 +132,21 @@ const cellsWritten = sh => writesOf(sh).map(e => e[0] === "append" ? e[1] + " ro
   const o9 = await C.readOrbit(sh9, NOW);
   const wk = o9.weeks;
   check(wk.length === 1 && wk[0].start === "2026-11-23" && wk[0].days === 2 && wk[0].partial, "one short week (Mon Nov 23) with 2 finished days: Nov 28 and 29 (today waits; Nov 20 is before B27)");
-  check(near(wk[0].ex, 2 / 4, 1e-9), "exercise: Jensen Nov 28 (25 + 20 min ≥ 40, split adds up), Haley Nov 29 (6 ≥ 5); Haley 4 min and Jensen's commute don't count → 2 of 4 = 50%");
+  check(near(wk[0].ex, 2 / 4, 1e-9), "exercise: Jensen Nov 28 (25 + 20 min ≥ 40, split adds up), Haley Nov 29 (6 ≥ 5); Haley 4 min and Jensen's hour of driving don't count → 2 of 4 = 50%");
   check(near(wk[0].nap, 6 / 30, 1e-9), "napkin: 6 on Nov 28, no row on Nov 29 counts 0 → 6 / (15 × 2)");
   check(near(wk[0].work, 6 / ((42 + 35) * 2 / 7), 1e-9), "work: 6 h over (B28 + B29) × 2/7");
+  // bike commutes, as on the wheel: Bike in full, a finished Bike + train leg 20 min once
+  const ride = async (...rows) => { const s = makeSheet(); s.tabs["Time Log"].push(...rows.map(r => ["2026-11-29", "Jensen", ...r])); return (await C.readOrbit(s, NOW)).weeks[0].ex * 4; };
+  const c = (a, b, type, leg) => ["Commute", "2026-11-29 " + a, b, "1", "", type, "", leg || ""], D = "2026-11-29 ";
+  check(await ride(c("07:00", D + "07:45", "Bike")) === 1, "a 45 min Bike commute counts in full");
+  check(await ride(c("07:00", D + "07:30", "Bike")) === 0, "30 min of Bike alone is under 40");
+  check(await ride(c("07:00", D + "08:00", "Bike + train")) === 0, "one Bike + train leg is 20 min: not enough alone");
+  check(await ride(c("07:00", D + "08:00", "Bike + train"), c("17:00", D + "18:00", "Bike + train")) === 1, "two Bike + train legs make 40");
+  const lord = ["Lord Time", D + "07:10", String(46355 + (7 * 60 + 15.4) / 1440), "0.1", "", "While riding"];
+  check(await ride(c("07:00", D + "07:10", "Bike + train"), lord, c("07:15", D + "08:00", "Bike + train")) === 0, "a leg cut by Lord Time (end shown as a bare number) is still one leg");
+  check(await ride(c("07:00", D + "07:10", "Bike + train", "Paused"), c("07:30", D + "08:00", "Bike + train", "Continued")) === 0, "a paused and continued leg is still one leg");
+  check(await ride(c("07:00", D + "08:00", "Bike + train"), c("17:00", "", "Bike + train")) === 0, "a leg still running doesn't count yet");
+  check(await ride(c("07:00", D + "08:30", "Drive")) === 0, "driving never counts");
   sh9.tabs.Settings[37][1] = "50";
   check(near((await C.readOrbit(sh9, NOW)).weeks[0].ex, 1 / 4, 1e-9), "B38 raised to 50: Jensen's 45-min day no longer counts (1 of 4), so the line reads B38, not a constant");
   sh9.tabs.Settings[38][1] = "";
