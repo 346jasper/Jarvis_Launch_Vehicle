@@ -518,9 +518,10 @@ with sync_playwright() as p:
     check(pl["habits"] == 80000 and pl["allowed"] == 160000 and pl["left"] == 80000 and pl["meets"], "goal 50%: $4,000 − $2,400 = $1,600 allowed, $800 budgeted, $800 to spare")
     check(txt(page, "#h-month") == "January 2027" and txt(page, "#h-monthnote") == "The plan for next month", "header: January 2027, the plan for next month")
     check(txt(page, "#h-goal") == "50%" and "$8,000" in txt(page, "#h-goalnote") and "$4,000" in txt(page, "#h-goalnote"), "goal card: 50% of $8,000 = $4,000")
+    check(txt(page, ".h-goal + p") and "The 50% includes our 10% tithe, so 40% is left to invest" in txt(page, "#h-goalnote"), "and it says the tithe is part of the savings rate (%r)" % txt(page, "#h-goalnote"))
     rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
-    check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the math rows (%s)" % rows)
-    check("Under the goal by $800 a month" in txt(page, "#h-gap") and "under" in page.get_attribute("#h-gap", "class"), "under the goal: says so, by how much")
+    check(rows == ["Spending limit", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the math rows (%s)" % rows)
+    check("Under the limit by $800 a month" in txt(page, "#h-gap") and "under" in page.get_attribute("#h-gap", "class"), "under the goal: says so, by how much")
     segs = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => getComputedStyle(s).backgroundColor)")
     check(segs == ["rgb(230, 167, 0)", "rgb(221, 43, 34)", "rgb(239, 122, 18)"], "simple bar in each group's Groups color: Reoccurring, Surprises, Habits (%s)" % segs)
     page.click(".h-mode [data-mode=detailed]"); wait(page, 100)
@@ -539,7 +540,7 @@ with sync_playwright() as p:
     rm = by["Room"]
     check(abs(rm["y"]) < 1 and abs(rm["h"] - H) < 1 and abs(rm["x"] + rm["w"] - W) < 1 and abs(rm["w"] / W - 0.6) < 0.005, "Room left is a full-height strip down the right, 60%% wide (%s)" % rm)
     gl = page.evaluate("() => { var b = document.getElementById('h-blocks').getBoundingClientRect(), g = document.querySelector('#h-blocks .h-goalline'); if (!g) return null; var r = g.getBoundingClientRect(); return [(r.left + r.width / 2 - b.left) / b.width, g.textContent]; }")
-    check(gl and abs(gl[0] - 0.5) < 0.01 and gl[1] == "Goal 50%", "the dashed goal line crosses at goal / paychecks: $4,000 of $8,000, inside Room left since we're under (%s)" % gl)
+    check(gl and abs(gl[0] - 0.5) < 0.01 and gl[1] == "Save 50%", "the dashed goal line crosses at goal / paychecks: $4,000 of $8,000, inside Room left since we're under (%s)" % gl)
     def together(names):
         bs = [by[n] for n in names]; x0 = min(b["x"] for b in bs); y0 = min(b["y"] for b in bs); x1 = max(b["x"] + b["w"] for b in bs); y1 = max(b["y"] + b["h"] for b in bs)
         return abs((x1 - x0) * (y1 - y0) - sum(area(b) for b in bs)) < 2
@@ -553,7 +554,7 @@ with sync_playwright() as p:
     page.click("#h-blocks .h-blk[aria-label^='Utilities']"); wait(page, 50)
     check(txt(page, "#h-blocksnote") == "" and not page.query_selector("#h-blocks .h-blk.on"), "tap it again: cleared")
     rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
-    check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the rows stay as in Simple (%s)" % rows)
+    check(rows == ["Spending limit", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the rows stay as in Simple (%s)" % rows)
     page.screenshot(path=SHOTS + "/chartroom-habits-detailed-390-light.png", full_page=True)
     page.reload(); wait(page, 900)
     check(page.get_attribute(".h-mode [data-mode=detailed]", "aria-pressed") == "true" and len(page.query_selector_all("#h-blocks .h-blk")) == 6, "the phone remembers Detailed")
@@ -572,23 +573,23 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS + "/chartroom-habits-390-light.png", full_page=True)
     # the goal: 5% a tap, stepped from a fresh read
     n = len(log["updates"])
-    page.click("#h-minus"); wait(page, 600)
-    check(log["updates"][n:] == [("Settings!B40", [[0.45]])] and txt(page, "#h-goal") == "45%", "− writes Settings B40 = 45%, read back")
+    page.click("#h-plus"); wait(page, 600)
+    check(log["updates"][n:] == [("Settings!B40", [[0.45]])] and txt(page, "#h-goal") == "55%", "+ saves 5% more: writes Settings B40 = 45%, read back")
     TABS["Settings"][39][1] = 0.40   # the other phone moved it meanwhile
-    page.click("#h-minus"); wait(page, 600)
+    page.click("#h-plus"); wait(page, 600)
     check(log["updates"][-1] == ("Settings!B40", [[0.35]]), "the step starts from the cell as it is now (40% on the sheet → 35%)")
-    page.click("#h-minus"); wait(page, 600)
-    check(txt(page, "#h-goal") == "30%" and "Over the goal by $800 a month" in txt(page, "#h-gap") and "alone use" not in txt(page, "#h-gap"), "goal 30%: over by $800, room for Habits exactly $0")
-    page.click("#h-minus"); wait(page, 600)
-    check(txt(page, "#h-goal") == "25%", "goal now 25%")
-    check("Over the goal by $1,200 a month" in txt(page, "#h-gap") and "Reoccurring and Surprises alone use 30%" in txt(page, "#h-gap") and "we'd meet a 40% goal" in txt(page, "#h-gap"),
+    page.click("#h-plus"); wait(page, 600)
+    check(txt(page, "#h-goal") == "70%" and "Over the limit by $800 a month" in txt(page, "#h-gap") and "alone use" not in txt(page, "#h-gap"), "goal 30%: over by $800, room for Habits exactly $0")
+    page.click("#h-plus"); wait(page, 600)
+    check(txt(page, "#h-goal") == "75%", "savings rate now 75%")
+    check("Over the limit by $1,200 a month" in txt(page, "#h-gap") and "Reoccurring and Surprises alone use 30%" in txt(page, "#h-gap") and "we'd save 60%" in txt(page, "#h-gap"),
           "over the goal: by $1,200, what Reoccurring + Surprises alone take, and the goal these budgets meet (%s)" % txt(page, "#h-gap"))
     check("over" in page.get_attribute("#h-gap", "class") and "scold" not in txt(page, "#h-gap").lower(), "over: an orange edge, plain words")
     page.screenshot(path=SHOTS + "/chartroom-habits-over-390-light.png", full_page=True)
     TABS["Settings"][39][1] = 1.0
     page.reload(); wait(page, 900)
-    n = len(log["updates"]); page.click("#h-plus"); wait(page, 600)
-    check(len(log["updates"]) == n and "stays at 100%" in txt(page, "#c-msg"), "+ at 100% writes nothing")
+    n = len(log["updates"]); page.click("#h-minus"); wait(page, 600)
+    check(len(log["updates"]) == n and "stays at 0%" in txt(page, "#c-msg"), "− at a 0% savings rate writes nothing")
     TABS["Settings"][39][1] = 0.5
     # our VTI shares (Dec 27): Webull B41, Schwab B42, whole shares; saving also writes this month's Monthly F
     check(page.input_value("#h-webull") == "20" and page.input_value("#h-schwab") == "0" and "20 shares in all" in txt(page, "#h-sharesnote") and "$50,000" in txt(page, "#h-sharesnote"),
@@ -635,7 +636,7 @@ with sync_playwright() as p:
     check(hd["ym"] == "2027-01" and txt(page, "#h-monthnote") == "This month", "on Jan 15 the tab is this month's")
     check(hd["plan"]["reoccurring"] == 200000 and hd["plan"]["allowed"] == 170000 and "Reoccurring · starting numbers" in txt(page, "#h-rows"), "Reoccurring starts from Categories H: $2,000, so the pot is 4,000 - 2,000 - 300 = $1,700 (%s)" % hd["plan"]["allowed"])
     check(sh() == [["Groceries", "$150 of $1,020", "60%"], ["Restaurants", "$300 of $340", "20%"], ["Productivity", "$0 of $0", "0%"], ["Beauty", "$0 of $340", "20%"]], "the saved budgets (600, 200, 0, 200) give the shares, fitted to the pot (%s)" % sh())
-    check(visible(page, "#h-savebar") and "Saved budgets add up to $1,000; the goal leaves $1,700. Save to fit" in txt(page, "#h-savenote") and not visible(page, "#h-undo"), "says the saved budgets don't fit the goal (%r)" % txt(page, "#h-savenote"))
+    check(visible(page, "#h-savebar") and "Saved budgets add up to $1,000; our savings rate leaves $1,700. Save to fit" in txt(page, "#h-savenote") and not visible(page, "#h-undo"), "says the saved budgets don't fit the goal (%r)" % txt(page, "#h-savenote"))
     n = len(log["structural"])
     check(page.locator(".h-panel").count() == 0, "no panel until a ring is tapped")
     tap("Beauty", "+"); tap("Beauty", "+"); tap("Beauty", "+"); tap("Beauty", "+")
@@ -673,7 +674,7 @@ with sync_playwright() as p:
     b2 = [x[:4] for x in TABS["Budgets"][1:]]
     check([(x[1], x[2]) for x in b2] == list(zip(["Groceries", "Restaurants", "Productivity", "Beauty"], want)) and sum(want) == 1700 and all(x[0] == d(2027, 1, 1) and x[3] == "Changed on The Chartroom by Jensen, 2027-01-15." for x in b2),
           "Save writes one January row per category, adding up to the pot (%s)" % b2)
-    check(all(x[0] == "Budgets" for x in log["structural"]) and "now add up to $1,700. Saved and read back" in txt(page, "#c-msg") and not visible(page, "#h-savebar") and "Under the goal by $0" in txt(page, "#h-gap"), "only the Budgets tab; read back; the plan sits on the goal (%r)" % txt(page, "#h-gap"))
+    check(all(x[0] == "Budgets" for x in log["structural"]) and "now add up to $1,700. Saved and read back" in txt(page, "#c-msg") and not visible(page, "#h-savebar") and "Under the limit by $0" in txt(page, "#h-gap"), "only the Budgets tab; read back; the plan sits on the goal (%r)" % txt(page, "#h-gap"))
     tap("Beauty", "-"); check("can't go lower" in txt(page, "#c-msg"), "a category can't give money it already spent")
     tap("Groceries", "-"); page.click("#h-save"); wait(page, 900)
     check(len(TABS["Budgets"]) == 5 and abs(sum(x[2] for x in TABS["Budgets"][1:]) - 1700) < 0.001, "saving again updates the same four rows, still $1,700")

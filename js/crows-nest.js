@@ -80,7 +80,7 @@ function render(res){
     <dt>Bottom: ${pc(rt[1])}</dt><dd>The 4% rule for retirement: a year of overhead is 4% of what we hold. Target = overhead ÷ ${pc(rt[1])} = <b>${N('Target, conservative rate')}</b>. The rule comes from mixed stock and bond savings lasting about 30 years; a longer retirement needs a little more.</dd>
     <dt>Years and date</dt><dd>Saving the pace each year, with what we hold growing ${pc(b4)} a year after inflation, until it reaches each target; counted from the start of this month, in today's dollars.</dd>
     <dt>Rate needed now</dt><dd>Overhead ÷ invested = <b>${N('Rate needed now')}</b>: the return that would cover us today.</dd>` + (markOf(cn) ? `
-    <dt>High-water mark</dt><dd>${goalPct(cn)} of our average paychecks (his last 6 checks, her last 12; ${N('Average monthly paychecks')}/mo) = <b>${N('High-water mark')}/mo</b>: the overhead we aim to stay under.</dd>` : '');
+    <dt>High-water mark</dt><dd>${goalPct(cn)} of our average paychecks (his last 6 checks, her last 12; ${N('Average monthly paychecks')}/mo) = <b>${N('High-water mark')}/mo</b>: the overhead we aim to stay under (a ${100 - parseInt(goalPct(cn), 10)}% savings rate on the Chartroom).</dd>` : '');
   series = res.series; drawVti();
   orbit = res.orbit || null; mark = markOf(cn) ? {v: markOf(cn), pct: goalPct(cn)} : null; oPick = null; orbitChips(); drawOrbit();
 }

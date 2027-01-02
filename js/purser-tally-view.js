@@ -282,7 +282,7 @@
       row.appendChild(btn("Cancel", "t-btn", function () { ui.pop = null; paint(); }));
       var sv = btn(ui.saving ? "Saving…" : "Save", "t-btn t-save", function () { saveBudget(p); }); sv.disabled = ui.saving; row.appendChild(sv);
       pop.appendChild(row);
-      pop.appendChild(el("div", "t-mut t-small", (p.ym >= B.RULES_FROM ? "To keep the total on the goal, use the Chartroom's shares instead. " : "") + "Writes one row on the Budgets tab. The Cover's rings and Scribe's \"of $…\" line follow it."));
+      pop.appendChild(el("div", "t-mut t-small", (p.ym >= B.RULES_FROM ? "To keep the total on our savings rate, use the Chartroom's shares instead. " : "") + "Writes one row on the Budgets tab. The Cover's rings and Scribe's \"of $…\" line follow it."));
       inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") saveBudget(p); });
       setTimeout(function () { if (document.activeElement !== note) { inp.focus(); inp.select(); } }, 0);
     }
