@@ -853,14 +853,20 @@ function createH(root) {
         '<text x="' + C + '" y="' + (C - (R_OUT0 + R_OUT1) / 2) + '" text-anchor="middle" dominant-baseline="central" class="pill-t">' + pillText + '</text>';
     }
     // water HUD: two slots along the ring, upper right, one per bottle (on the ring since Jan 2 2027, mirroring the pill and the
-    // orange slice). Each is 36 by 24 and turned to follow the curve; their tap areas leave a gap. Tap one to set the count.
+    // orange slice). Each is a slim bar bent to the ring's curve, 11 clear of it; their tap areas leave a gap. Tap one to set the count.
     if (state.ready) {
       var wl = td.water || 0;
+      // a bar bent along the ring: mid and half are degrees up from the right, r0 to r1 its thickness, cap the radius of its round ends
+      var bar = function (mid, half, r0, r1, cap) {
+        function at(r, deg) { var x = deg * Math.PI / 180; return (C + r * Math.cos(x)).toFixed(1) + " " + (C - r * Math.sin(x)).toFixed(1); }
+        function end(to) { return cap ? " A" + cap + " " + cap + " 0 0 1 " + to : " L" + to; }
+        return "M" + at(r1, mid + half) + " A" + r1 + " " + r1 + " 0 0 1 " + at(r1, mid - half) + end(at(r0, mid - half)) + " A" + r0 + " " + r0 + " 0 0 0 " + at(r0, mid + half) + end(at(r1, mid + half)) + " Z";
+      };
       s += '<g class="hud">';
       for (var q = 0; q < 2; q++) {   // her bottle is double size: each slot is two of the usual four
-        var wr = (53 - 16 * q) * Math.PI / 180, wx0 = (C + 168 * Math.cos(wr)).toFixed(1), wy0 = (C - 168 * Math.sin(wr)).toFixed(1), on = wl > 2 * q, full = wl >= 2 * (q + 1);
-        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '" transform="translate(' + wx0 + ' ' + wy0 + ') rotate(' + (37 + 16 * q) + ')"><rect x="-20" y="-17" width="40" height="34" fill="transparent"/>' +
-          '<rect x="-18" y="-12" width="36" height="24" rx="12" class="hud-dot' + (on ? " on" : "") + '"/></g>';
+        var wm = 56.5 - 23 * q, on = wl > 2 * q, full = wl >= 2 * (q + 1);
+        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '">' +
+          '<path d="' + bar(wm, 10.9, 152, 187, 0) + '" fill="transparent"/><path d="' + bar(wm, 7.5, 161.5, 174.5, 6.5) + '" class="hud-dot' + (on ? " on" : "") + '"/></g>';
       }
       s += '</g>';
     }
