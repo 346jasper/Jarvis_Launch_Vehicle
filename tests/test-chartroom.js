@@ -131,6 +131,20 @@ check(c0.colorId === "2" && c0.series === "s1" && !c0.invite && c0.title === "Sw
 var wkE = [ce({ summary: "HJ-Swim-2" }), ce({ summary: "J-Dinner" }), K.calEvent({ id: "y", summary: "H-Trip-3", start: { date: "2027-01-10" }, end: { date: "2027-01-13" } })];
 var wb = K.weekBeans(wkE, "2027-01-04"), wb2 = K.weekBeans(wkE, "2027-01-11");
 check(wb.total === 7 && wb.unscored === 1 && wb2.total === 0, "a week's beans: each event once, in the week it starts (a trip Sun to Tue counts in the first week) (" + wb.total + ", " + wb2.total + ")");
+var rt = function (t, p) { var x = K.readCode(t, p); return [x.who, x.name, x.beans, x.coded]; };
+check(eq(rt("Swim", { lvWho: "HJ", lvBeans: "2" }), ["HJ", "Swim", 2, true]) && eq(rt("Swim", { lvWho: "jh", lvBeans: "" }), ["HJ", "Swim", null, true]) && eq(rt("Car", { lvWho: "none", lvBeans: "3" }), ["", "Car", null, false]),
+  "hidden tags: lvWho and lvBeans (jh reads as HJ; not scored = empty; nobody's has no beans)");
+check(eq(rt("HJ-Swim-2", { lvWho: "J", lvBeans: "" }), ["J", "HJ-Swim-2", null, true]) && eq(rt("HJ-Swim-2", { lvKind: "event" }), ["HJ", "Swim", 2, true]) && eq(rt("HJ-Swim-2", null), ["HJ", "Swim", 2, true]),
+  "tags win over a title code; without lvWho the old title code is read");
+check(eq(K.tagsFor("HJ", 2), { lvWho: "HJ", lvBeans: "2" }) && eq(K.tagsFor("", 2), { lvWho: "none", lvBeans: "" }) && eq(K.tagsFor("J", null), { lvWho: "J", lvBeans: "" }), "tags written: who, beans (none for nobody, empty when not scored)");
+var fb = { kind: "event", name: " Swim  laps ", who: "HJ", allDay: false, startDate: "2027-01-04", endDate: "2027-01-04", startTime: "07:00", endTime: "08:00", beans: 2, colorId: "2", repeat: "weekly" };
+var bb = K.eventBody(fb, true);
+check(bb.summary === "Swim laps" && eq(bb.extendedProperties["private"], { lvWho: "HJ", lvBeans: "2", lvKind: "event" }) && eq(bb.recurrence, ["RRULE:FREQ=WEEKLY"]) && bb.start.dateTime === "2027-01-04T07:00:00",
+  "the card writes a plain title and the tags");
+var br = K.eventBody(Object.assign({}, fb, { kind: "reminder", who: "H" }), true);
+check(br.start.date === "2027-01-04" && br.end.date === "2027-01-05" && eq(br.extendedProperties["private"], { lvWho: "H", lvBeans: "", lvKind: "reminder" }) && br.summary === "Swim laps", "a reminder: one all-day day, no beans");
+var back = K.calEvent(Object.assign({ id: "q", htmlLink: "" }, bb)); var ff = K.formOf(back, bb.recurrence);
+check(ff.who === "HJ" && ff.beans === 2 && ff.name === "Swim laps" && ff.startTime === "07:00" && ff.endTime === "08:00", "written and read back into the card: same who, beans, name, times");
 var rc = K.readCats([["Fitness", "Sage"], ["Fun", " lavender "], [], ["Teal thing", "Teal"], ["Again", "Sage"], ["", "Banana"]]);
 check(rc.list.length === 2 && rc.byId["2"].name === "Fitness" && rc.byId["1"].hex === "#7986cb" && rc.problems.length === 3, "Calendar Categories: a name per Google color; unknown colors, doubles and nameless rows pointed out (" + rc.problems.join(" | ") + ")");
 check(K.GCOLORS.length === 11 && K.gcolor(11).name === "Tomato" && K.gcolor("12") === null, "Google's 11 event colors");

@@ -78,6 +78,7 @@ CAL = [
     {"id": "e9", "summary": "HJ-Poker-3", "organizer": {"email": "friend@example.com", "self": False}, "start": {"dateTime": iso(2027, 1, 6, 19)}, "end": {"dateTime": iso(2027, 1, 6, 22)}, "htmlLink": "https://www.google.com/calendar/event?eid=e9"},
     {"id": "e10", "summary": "H-Brunch-3", "colorId": "7", "start": {"dateTime": iso(2026, 12, 22, 10)}, "end": {"dateTime": iso(2026, 12, 22, 11)}},
     {"id": "e12", "summary": "HJ-Piano-1", "recurringEventId": "s1", "originalStartTime": {"dateTime": iso(2027, 1, 7, 18)}, "start": {"dateTime": iso(2027, 1, 7, 18)}, "end": {"dateTime": iso(2027, 1, 7, 19)}, "htmlLink": "https://www.google.com/calendar/event?eid=e12"},
+    {"id": "e13", "summary": "Yoga", "extendedProperties": {"private": {"lvWho": "H", "lvBeans": "1", "lvKind": "event"}}, "start": {"dateTime": iso(2027, 1, 8, 9)}, "end": {"dateTime": iso(2027, 1, 8, 10)}, "htmlLink": "https://www.google.com/calendar/event?eid=e13"},
     {"id": "e11", "summary": "Car service", "colorId": "8", "start": {"dateTime": iso(2027, 1, 5, 14)}, "end": {"dateTime": iso(2027, 1, 5, 15)}, "htmlLink": "https://www.google.com/calendar/event?eid=e11"},
 ]
 cal_state = {"status": 200}
@@ -260,8 +261,8 @@ with sync_playwright() as p:
           "invites and shifts open Google Calendar in a new tab")
     # event codes (Jan 1 2027)
     wb = page.evaluate("() => Object.fromEntries([...document.querySelectorAll('#c-agenda .c-week')].map(w => [w.querySelector('.c-weekh span').textContent, w.querySelector('.c-beans').textContent]))")
-    check(wb["Week of Dec 21"] == "3 beans" and wb["Week of Dec 28"] == "0 beans" and wb["Week of Jan 4"] == "6 beans",
-          "week headings: beans for each person (Swim HJ-2 = 4, Piano HJ-1 = 2; not scored, reminders, invites and nobody's events 0); this week counts Tuesday's Brunch, before today (%s)" % wb)
+    check(wb["Week of Dec 21"] == "3 beans" and wb["Week of Dec 28"] == "0 beans" and wb["Week of Jan 4"] == "7 beans",
+          "week headings: beans for each person (Swim HJ-2 = 4, Piano HJ-1 = 2, Yoga tagged H 1 = 1; not scored, reminders, invites and nobody's events 0); this week counts Tuesday's Brunch, before today (%s)" % wb)
     jan = page.evaluate("""() => { var w = [...document.querySelectorAll('#c-agenda .c-week')].find(w => w.querySelector('.c-weekh span').textContent === 'Week of Jan 4');
       return [...w.querySelectorAll('.c-ev, .c-rem')].map(e => ({ cls: e.className, name: e.querySelector('.c-evn').firstChild.textContent, who: [...e.querySelectorAll('.c-who i')].map(i => i.textContent).join(''),
         meta: (e.querySelector('.c-evl') || {}).textContent || '', bn: (e.querySelector('.c-bn') || {}).textContent || '', left: getComputedStyle(e).borderLeftColor, label: e.getAttribute('aria-label') })); }""")
@@ -276,6 +277,8 @@ with sync_playwright() as p:
     pk = by.get("Poker", {})
     check("invite" in pk.get("meta", "") and pk.get("bn") == "" and pk.get("who") == "JH", "an invite from another calendar is marked and never scored")
     check('row 4: "Teal" isn\'t one of Google\'s 11 event colors' in txt(page, ".c-catnote"), "a category row with an unknown color is pointed out (%s)" % txt(page, ".c-catnote"))
+    yg = by.get("Yoga", {})
+    check(yg.get("who") == "H" and yg.get("bn") == "1", "an event with hidden tags (lvWho H, lvBeans 1) and a plain title: Haley's, 1 bean (%s)" % yg)
     cs = by.get("Car service", {})
     check(cs.get("who") == "" and cs.get("bn") == "" and cs.get("meta") == "" and cs.get("left") == "rgb(97, 97, 97)", "no code: nobody's, no beans; a color with no category name shows just the color (%s)" % cs)
 
@@ -290,12 +293,12 @@ with sync_playwright() as p:
     check(visible(page, "#e-form") and page.input_value("#e-name") == "Dentist" and page.get_attribute("#e-who [data-v='']", "aria-checked") == "true" and not visible(page, "#e-beansrow") and txt(page, "#e-formh") == "Edit event",
           "tap Dentist: the card opens with its name, nobody's, no beans row")
     pick("e-who", "HJ"); page.click("#e-bplus"); page.click("#e-bplus"); page.click("#e-cats [data-c='2']"); wait(page, 50)
-    check(txt(page, "#e-prev") == "On Google Calendar: HJ-Dentist-2 · Sage" and txt(page, "#e-beans") == "2", "Both, 2 beans, Fitness: the title it will write shows (%s)" % txt(page, "#e-prev"))
+    check(txt(page, "#e-prev") == "On Google Calendar: Dentist · Sage (LV only: both, 2 beans)" and txt(page, "#e-beans") == "2", "Both, 2 beans, Fitness: Google gets the plain name, who and beans stay in LV (%s)" % txt(page, "#e-prev"))
     n = len(log_calw); page.click("#e-save"); wait(page, 500)
     w = calw_since(n)
-    check(len(w) == 1 and w[0][0] == "PATCH" and w[0][1] == "e1" and w[0][3] == "cal@example.com" and body()["summary"] == "HJ-Dentist-2" and body()["colorId"] == "2" and body()["extendedProperties"] == {"private": {"lvKind": "event"}}
+    check(len(w) == 1 and w[0][0] == "PATCH" and w[0][1] == "e1" and w[0][3] == "cal@example.com" and body()["summary"] == "Dentist" and body()["colorId"] == "2" and body()["extendedProperties"] == {"private": {"lvKind": "event", "lvWho": "HJ", "lvBeans": "2"}}
           and body()["start"]["dateTime"] == "2026-12-28T09:00:00" and body()["end"]["dateTime"] == "2026-12-28T10:30:00" and body()["start"]["timeZone"] == "America/Los_Angeles",
-          "Save: one change to that event on the B11 calendar, title HJ-Dentist-2, Sage, times kept (%s)" % w)
+          "Save: one change to that event on the B11 calendar, title Dentist, hidden tags both and 2, Sage, times kept (%s)" % w)
     check(not visible(page, "#e-form") and "Saved Dentist." in txt(page, "#c-msgtext") and sum(1 for mm, uu in log["cal"] if mm == "GET") > reads0, "the card closes, says so, and the calendar is read again")
     page.click("#e-new"); wait(page, 100)
     check(visible(page, "#e-form") and txt(page, "#e-formh") == "New event" and page.get_attribute("#e-who [data-v='J']", "aria-checked") == "true" and page.input_value("#e-sdate") == "2026-12-27" and page.input_value("#e-stime") == "17:00" and page.input_value("#e-etime") == "18:00",
@@ -308,12 +311,12 @@ with sync_playwright() as p:
     check(not visible(page, "#e-stime"), "All day hides the times")
     page.click("#e-save"); wait(page, 500)
     w = calw_since(n)
-    check(len(w) == 1 and w[0][0] == "POST" and w[0][1] is None and body()["summary"] == "J-Swim laps" and body()["start"]["date"] == "2026-12-27" and body()["end"]["date"] == "2026-12-28" and body()["recurrence"] == ["RRULE:FREQ=WEEKLY"] and body()["colorId"] is None,
-          "Add: J-Swim laps (not scored), all day today, weekly (%s)" % w)
+    check(len(w) == 1 and w[0][0] == "POST" and w[0][1] is None and body()["summary"] == "Swim laps" and body()["extendedProperties"]["private"]["lvWho"] == "J" and body()["extendedProperties"]["private"]["lvBeans"] == "" and body()["start"]["date"] == "2026-12-27" and body()["end"]["date"] == "2026-12-28" and body()["recurrence"] == ["RRULE:FREQ=WEEKLY"] and body()["colorId"] is None,
+          "Add: Swim laps, tagged Jensen, not scored, all day today, weekly (%s)" % w)
     page.click("#e-new"); wait(page, 100); pick("e-kind", "reminder"); pick("e-who", "H"); page.fill("#e-name", "Call the vet"); page.fill("#e-sdate", "2027-01-08"); wait(page, 50)
-    check(not visible(page, "#e-beansrow") and not visible(page, "#e-endrow") and not visible(page, "#e-reprow") and txt(page, "#e-prev") == "On Google Calendar: H-Call the vet · reminder", "a Reminder: one day, no beans, no repeat")
+    check(not visible(page, "#e-beansrow") and not visible(page, "#e-endrow") and not visible(page, "#e-reprow") and txt(page, "#e-prev") == "On Google Calendar: Call the vet · reminder (LV only: Haley)", "a Reminder: one day, no beans, no repeat")
     n = len(log_calw); page.click("#e-save"); wait(page, 500)
-    check(len(calw_since(n)) == 1 and body()["start"]["date"] == "2027-01-08" and body()["end"]["date"] == "2027-01-09" and body()["extendedProperties"]["private"]["lvKind"] == "reminder" and body()["summary"] == "H-Call the vet",
+    check(len(calw_since(n)) == 1 and body()["start"]["date"] == "2027-01-08" and body()["end"]["date"] == "2027-01-09" and body()["extendedProperties"]["private"] == {"lvKind": "reminder", "lvWho": "H", "lvBeans": ""} and body()["summary"] == "Call the vet",
           "Add a reminder: all day Jan 8, hidden tag reminder (%s)" % calw_since(n))
     card_open("Car service"); page.click("#e-del"); wait(page, 50)
     check(visible(page, "#e-scope") and txt(page, "#e-scopeq") == "Delete Car service? You can undo it for a few seconds." and not visible(page, "#e-btns"), "Delete asks first")
@@ -332,11 +335,11 @@ with sync_playwright() as p:
           "saving a day of a series asks: just this one, this and following, all of them")
     page.click("#e-scope [data-scope='following']"); wait(page, 600)
     w = calw_since(n)
-    check(len(w) == 2 and w[0][:2] == ("PATCH", "s1") and w[0][2] == {"recurrence": ["RRULE:FREQ=WEEKLY;UNTIL=20270108T015959Z"]} and w[1][0] == "POST" and w[1][2]["summary"] == "HJ-Piano-2" and w[1][2]["recurrence"] == ["RRULE:FREQ=WEEKLY"] and w[1][2]["start"]["dateTime"] == "2027-01-07T18:00:00",
+    check(len(w) == 2 and w[0][:2] == ("PATCH", "s1") and w[0][2] == {"recurrence": ["RRULE:FREQ=WEEKLY;UNTIL=20270108T015959Z"]} and w[1][0] == "POST" and w[1][2]["summary"] == "Piano" and w[1][2]["extendedProperties"]["private"]["lvBeans"] == "2" and w[1][2]["recurrence"] == ["RRULE:FREQ=WEEKLY"] and w[1][2]["start"]["dateTime"] == "2027-01-07T18:00:00",
           "This and following: the series ends the day before, a new one starts here with 2 beans (%s)" % w)
     card_open("Piano"); wait(page, 300); page.fill("#e-name", "Piano recital"); n = len(log_calw); page.click("#e-save"); wait(page, 100); page.click("#e-scope [data-scope='this']"); wait(page, 500)
     w = calw_since(n)
-    check(len(w) == 1 and w[0][:2] == ("PATCH", "e12") and w[0][2]["summary"] == "HJ-Piano recital-1" and "recurrence" not in w[0][2], "Just this one: only that day changes (%s)" % w)
+    check(len(w) == 1 and w[0][:2] == ("PATCH", "e12") and w[0][2]["summary"] == "Piano recital" and w[0][2]["extendedProperties"]["private"]["lvWho"] == "HJ" and w[0][2]["extendedProperties"]["private"]["lvBeans"] == "1" and "recurrence" not in w[0][2], "Just this one: only that day changes (%s)" % w)
     card_open("Piano"); wait(page, 300); page.fill("#e-stime", "18:30"); page.fill("#e-etime", "19:30"); n = len(log_calw); page.click("#e-save"); wait(page, 100); page.click("#e-scope [data-scope='all']"); wait(page, 500)
     w = calw_since(n)
     check(len(w) == 1 and w[0][:2] == ("PATCH", "s1") and w[0][2]["start"]["dateTime"] == "2026-12-31T18:30:00" and w[0][2]["end"]["dateTime"] == "2026-12-31T19:30:00" and w[0][2]["recurrence"] == ["RRULE:FREQ=WEEKLY"],
