@@ -254,6 +254,28 @@ with sync_playwright() as p:
         check(page.evaluate("(w) => !document.querySelector('#app-' + w + ' #cs-in')", w) and abs(acts(who, "Meal prep")[0][3] - n0) < 1e-7, "%s: Save with the time unchanged just closes, no false overlap" % who)
         check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
 
+    # Recent days: shifts picked ahead don't push the past days off Haley's list (Jan 1 2027)
+    reset(0, [(day(n), "Haley", "Lord Time", 20) for n in range(1, 6)])
+    for n in range(1, 21): TABS["Shifts"].append([key_ser(day(-n)), "Haley", "Mid 1", key_ser(day(-n)) + 8 / 24, key_ser(day(-n)) + 16 / 24])
+    ctx, page = open_as(Hy); ks = page.evaluate("() => Array.from(document.querySelectorAll('#app-h #recent [data-edit]')).map(b => b.getAttribute('data-edit'))")
+    check(all(day(n) in ks for n in range(1, 6)) and max(ks) <= TODAY and len(ks) <= 14, "20 shifts ahead: Recent days still lists the past 5 and nothing later than today (%s)" % ks)
+    check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
+
+    # Jensen's exercise box follows Settings B38
+    def lit(page): return page.evaluate("() => Array.from(document.querySelectorAll('#app-j #dial path')).filter(p => (p.getAttribute('style') || '').indexOf('fill:var(--tier1)') >= 0).length")
+    got = {}
+    for v in ("", 40, 30, 50):
+        reset(0, [(day(0), "Jensen", "Exercise", 42 if v == 50 else 35 if v else 41)])
+        while len(TABS["Settings"]) < 38: TABS["Settings"].append(["Setting %d" % (len(TABS["Settings"]) + 1), ""])
+        TABS["Settings"][37][1] = v; ctx, page = open_as(J); got[v] = lit(page)
+        if v == 30:
+            page.evaluate("() => { document.querySelectorAll('#app-j details').forEach(d => d.open = true); }"); page.fill("#app-j #set-cap", "10"); page.evaluate("() => document.querySelector('#app-j #set-cap').dispatchEvent(new Event('change', { bubbles: true }))"); settle(page, 1)
+            check(lit(page) == got[v], "and it stays lit right after another setting is changed"); settle(page, 8)
+            check(TABS["Settings"][12][1] == 10 and TABS["Settings"][37][1] == 30, "that change writes B13 only, never B38")
+        check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
+    check(got[30] == got[40] + 1 and got[""] == got[40] + 1 and got[50] == got[40], "35 min lights the box at B38 = 30, not at 40; 42 min doesn't at 50; blank means 40 (%s)" % got)
+    check(log["appends"] and not any(c == "" for _, _, cells in log["appends"] for c in cells), "new rows skip their blank cells, so the sheet keeps its date format there")
+
     def pct(page): return page.evaluate("() => [document.querySelector('#app-h #dial-timer').textContent, document.querySelector('#app-h #today-prod').textContent]")
     at = lambda h, m=0: NOW.replace(hour=h, minute=m)
     for acts0, when, want in (([(day(0), "Haley", "Lord Time", 75)], at(8, 30), "50%"),   # 6:00 to 7:15 of 6:00 to 8:30

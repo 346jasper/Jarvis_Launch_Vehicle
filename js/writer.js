@@ -179,7 +179,7 @@
         });
         return (data.length ? sheets.batchUpdate(data) : Promise.resolve()).then(function () {
           return plan.appends.reduce(function (p, cells) {
-            return p.then(function () { return sheets.appendRow("Napkin Log", "P", cells); });
+            return p.then(function () { return sheets.appendRow("Napkin Log", "P", skipBlanks(cells)); });
           }, Promise.resolve());
         }).then(function () { return data.length + plan.appends.length; });
       });
@@ -202,6 +202,9 @@
         });
       });
     }
+    // a new row's blank cells go as null, which the Sheets API skips: an empty string wipes the cell's date format, so an End
+    // filled in later showed as a bare number (Jan 1 2027)
+    function skipBlanks(cells) { return cells.map(function (c) { return c === "" ? null : c; }); }
     function apply(updates, appends, deletes) {
       var data = [];
       updates.forEach(function (u) {
@@ -216,7 +219,7 @@
         // new rows, one at a time, each straight after the last row
         return appends.reduce(function (p, a) {
           return p.then(function () {
-            return sheets.appendRow(a.tab, LAST[a.tab], a.cells).then(function (r) { var c = a.cells.slice(); c._row = r; tabRows(a.tab).push(c); });
+            return sheets.appendRow(a.tab, LAST[a.tab], skipBlanks(a.cells)).then(function (r) { var c = a.cells.slice(); c._row = r; tabRows(a.tab).push(c); });
           });
         }, Promise.resolve());
       }).then(function () {

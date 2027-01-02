@@ -3,7 +3,7 @@ function createJ(root) {
   var $ = function (id) { return root.querySelector("#" + id); };
   var H = 3600000, M = 60000;
 
-  var state = { db: null, uid: null, days: {}, config: { goal: 8, cap: 9, sleepGood: 7, sleepOk: 6, otWeek: 42, otYellow: 30, otRed: 40 }, ready: false, cfgLoaded: false };
+  var state = { db: null, uid: null, days: {}, config: { goal: 8, cap: 9, sleepGood: 7, sleepOk: 6, otWeek: 42, otYellow: 30, otRed: 40, exMin: 40 }, ready: false, cfgLoaded: false };
   var daysRef = null, configRef = null, runNo = 0;   // runNo: goes up each time the wheel switches between the real data and practice
   var queue = {};
 
@@ -617,7 +617,7 @@ function createJ(root) {
     var avg = n ? tot / n : null;
     var rm = d.rooms || {}, done = [
       avg != null && avg >= state.config.sleepGood * H,
-      ex.exercise >= 40 * M,
+      ex.exercise >= (state.config.exMin || 40) * M,   // Settings B38, the same number the Crow's Nest reads
       !!chk.plants,
       ex.lord >= 5 * M
     ];
@@ -634,7 +634,7 @@ function createJ(root) {
     var t2done = 0; for (var q2 = NAP_T1; q2 < NAP_N - 2; q2++) if (done[q2]) t2done++;
     var finalOpen = t2done >= 10 || tasks.slice(0, 4).every(function (t) { return !t.avail; });
     tasks.forEach(function (t) { if (t.k === "create" || t.k === "future") { t.locked = !finalOpen; if (!finalOpen) t.avail = false; } });
-    var t1left = []; for (var q = 0; q < NAP_T1; q++) if (!done[q]) t1left.push(NAP_ITEMS[q]);
+    var t1left = []; for (var q = 0; q < NAP_T1; q++) if (!done[q]) t1left.push(q === 1 ? "Workout " + (state.config.exMin || 40) + " min" : NAP_ITEMS[q]);
     return { finalOpen: finalOpen, t2done: t2done, done: done, count: done.slice(NAP_T1).filter(Boolean).length, avg: avg, unlocked: t1left.length === 0, houseMs: ex.house, logMs: ex.logistics, tasks: tasks };
   }
   // the napkin list runs in order; ticked tasks and tasks that used up their time are skipped
@@ -886,7 +886,7 @@ function createJ(root) {
     var sg = parseFloat($("set-sgood").value), so = parseFloat($("set-sok").value);
     var ow = parseFloat($("set-otw").value), oy = parseFloat($("set-oty").value), orr = parseFloat($("set-otr").value);
     if (!(g > 0) || !(c > 0) || !(sg > 0) || !(so > 0) || !(ow > 0) || !(oy > 0) || !(orr > 0)) return;
-    var next = { goal: g, cap: Math.max(c, g), sleepGood: sg, sleepOk: Math.min(so, sg), otWeek: ow, otYellow: Math.min(oy, orr), otRed: orr, bankStart: $("set-bstart").value || state.config.bankStart || null, bankBase: isNaN(parseFloat($("set-bbase").value)) ? (state.config.bankBase || 0) : parseFloat($("set-bbase").value) };
+    var next = { goal: g, exMin: state.config.exMin, cap: Math.max(c, g), sleepGood: sg, sleepOk: Math.min(so, sg), otWeek: ow, otYellow: Math.min(oy, orr), otRed: orr, bankStart: $("set-bstart").value || state.config.bankStart || null, bankBase: isNaN(parseFloat($("set-bbase").value)) ? (state.config.bankBase || 0) : parseFloat($("set-bbase").value) };
     var cf = state.config;
     if (next.goal === cf.goal && next.cap === cf.cap && next.sleepGood === cf.sleepGood && next.sleepOk === cf.sleepOk && next.otWeek === cf.otWeek && next.otYellow === cf.otYellow && next.otRed === cf.otRed && next.bankStart === cf.bankStart && next.bankBase === cf.bankBase) return;
     state.config = next;
@@ -1387,7 +1387,7 @@ function createJ(root) {
     configRef.onSnapshot(function (snap) {
       if (run !== runNo) return;
       var v = snap.exists && snap.data();
-      if (v && v.goal > 0 && v.cap > 0) state.config = { goal: v.goal, cap: v.cap, sleepGood: v.sleepGood > 0 ? v.sleepGood : 7, sleepOk: v.sleepOk > 0 ? v.sleepOk : 6, otWeek: v.otWeek > 0 ? v.otWeek : 42, otYellow: v.otYellow > 0 ? v.otYellow : 30, otRed: v.otRed > 0 ? v.otRed : 40, bankStart: v.bankStart || null, bankBase: typeof v.bankBase === "number" ? v.bankBase : 0 };
+      if (v && v.goal > 0 && v.cap > 0) state.config = { goal: v.goal, cap: v.cap, sleepGood: v.sleepGood > 0 ? v.sleepGood : 7, sleepOk: v.sleepOk > 0 ? v.sleepOk : 6, otWeek: v.otWeek > 0 ? v.otWeek : 42, otYellow: v.otYellow > 0 ? v.otYellow : 30, otRed: v.otRed > 0 ? v.otRed : 40, bankStart: v.bankStart || null, bankBase: typeof v.bankBase === "number" ? v.bankBase : 0, exMin: v.exMin > 0 ? v.exMin : 40 };
       state.cfgLoaded = true; syncSettingsInputs(); renderAll();
     }, function () { state.cfgLoaded = true; });
   }

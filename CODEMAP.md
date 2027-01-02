@@ -10,7 +10,7 @@ The Purser (money entry, its own page `purser.html`) is described in **The Purse
 
 ```
 Google Sheet "2027 and Beyond"
-   │  js/sync.js        reads Settings B1:B36, Activities, Shift Types, the last 8 days of 3 log tabs (Daily A:H), Shifts from 30 days back
+   │  js/sync.js        reads Settings B1:B38, Activities, Shift Types, the last 8 days of 3 log tabs (Daily A:H), Shifts from 30 days back
    ▼  js/translate.js   sheet rows → day records (fromSheet); day records → rows (toSheet side, for saving)
 js/sheetdb.js           in-memory version of the small db the engines were written for
    │  every engine write → js/writer.js → js/plan.js + js/shifts.js (which cells/rows change) → js/sheetapi.js (Sheets API)
@@ -109,6 +109,7 @@ Times: the sheet holds serial numbers in its own time zone (America/Los_Angeles)
 - **Bike commutes count as exercise** on Jensen's wheel (`actTotals`) and on the Crow's Nest line (`rideMinutes` in crows-nest-core.js): Bike in full, a finished Bike + train leg 20 min. Keep the two in step.
 - **Hour bank shares (Jan 1, 2027):** `bankShare` in plan.js and engine-j.js (word for word the same; test-plan.js checks): from Mon Jan 4, 2027, 1 h a weekend day and the rest of Settings B18 over the weekdays (42 h = 8 a weekday); before that B18 / 7. Older lines that say B18/7 mean those days.
 - **Day editor rounding (Jan 1, 2027):** `upFive` / `downFive` in both engines: a start rounds up and an end down to 5 minutes, only in the time picker; a picker saved with nothing moved keeps the exact times. Live taps are never rounded. tests/editor_check.py.
+- **Small fixes (Jan 1, 2027):** Jensen's exercise box reads Settings B38 (`config.exMin`, 40 if blank; never written by the page). Haley's Recent days shows today and earlier only. New Time Log, Daily, Shifts and Napkin Log rows send blank cells as null (`skipBlanks` in writer.js), so they keep the sheet's date format.
 
 ## Notes for the next milestones
 

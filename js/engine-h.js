@@ -1113,7 +1113,8 @@ function createH(root) {
   }
 
   function renderRecent() {
-    var now = Date.now(), keys = Object.keys(state.days).sort().reverse().slice(0, 14), el = $("recent");
+    // today and earlier only: shifts picked ahead are days too, and would push the past ones off the list (Jan 1 2027)
+    var now = Date.now(), tk = dayKey(now), keys = Object.keys(state.days).filter(function (k) { return k <= tk; }).sort().reverse().slice(0, 14), el = $("recent");
     if (!keys.length) { el.innerHTML = '<div class="empty">Nothing logged yet. Tap Work on the wheel to plan your shifts.</div>'; return; }
     var cap = state.config.cap * H;
     el.innerHTML = keys.map(function (k) {

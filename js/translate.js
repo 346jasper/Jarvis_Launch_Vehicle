@@ -356,7 +356,7 @@
     // Daily F and hands it over as bank {start, base}; without it the bank shows "not started" (the engine never
     // gets an empty start, or it would invent one: see CODEMAP quirk 1)
     return { goal: b(12), cap: b(13), sleepGood: b(14), sleepOk: b(15), otWeek: b(18), bankStart: bank && bank.start ? bank.start : "9999-12-31",
-      bankBase: bank && isNum(bank.base) ? bank.base : 0, otYellow: b(21), otRed: b(22) };
+      bankBase: bank && isNum(bank.base) ? bank.base : 0, otYellow: b(21), otRed: b(22), exMin: b(38) };
   }
 
   // Haley's drive windows ("startMs-endMs" -> true): the 15 minutes before and after each shift, and around
