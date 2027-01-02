@@ -639,7 +639,7 @@ with sync_playwright() as p:
     n = len(log["structural"])
     check(page.locator(".h-panel").count() == 0, "no panel until a ring is tapped")
     tap("Beauty", "+"); tap("Beauty", "+"); tap("Beauty", "+"); tap("Beauty", "+")
-    check(pcts() == ["56%", "20%", "0%", "24%"] and page.locator(".h-panel").count() == 1 and txt(page, ".h-ppct") == "24%", "four 1%% taps on Beauty's + come from what the others haven't spent (%s)" % pcts())
+    check(pcts() == ["56%", "20%", "0%", "24%"] and page.locator(".h-panel").count() == 1 and "left" in txt(page, ".h-panel") and "%" not in txt(page, ".h-panel"), "four 1%% taps on Beauty's + come from what the others haven't spent (%s)" % pcts())
     page.screenshot(path=SHOTS + "/chartroom-dial-390-light.png", full_page=True)
     kids = page.evaluate("() => [...document.querySelectorAll('#h-tiles > *')].map(e => e.dataset.cat || 'panel')")
     check(kids == ["Groceries", "Restaurants", "Productivity", "Beauty", "panel"], "the panel sits under the tapped ring's row, the ring stays in its place (%s)" % kids)
@@ -695,6 +695,16 @@ with sync_playwright() as p:
             small = page.evaluate("() => [...document.querySelectorAll('#c-tab-habits button')].filter(b => !b.closest('[hidden]') && !b.closest('.h-blocks')).filter(b => { var h = b.getBoundingClientRect().height; return h > 0 && h < 44; }).map(b => b.textContent)")
             check(over <= 0 and not small, "%d px %s, a ring open: no sideways scroll, every button 44 px or more (%s, %s)" % (width, theme, over, small))
             page.locator("#h-tiles").screenshot(path=SHOTS + "/chartroom-dial-%d-%s.png" % (width, theme)); page.context.close()
+    # nine categories: with a panel open, all nine rings and the panel fit on a small phone's screen
+    keep = copy.deepcopy(TABS["Categories"]); TABS["Categories"] += [[x, "Habits", "Expense", 100, "", "", d(2027, 1, 1)] for x in ("Coffee", "Amazon", "Other Stores", "Entertainment", "Travel")]
+    for width, height in ((360, 640), (390, 760)):
+        for k in (0, 4, 8):
+            page = new_page(width=width, **JAN); page.set_viewport_size({"width": width, "height": height}); page.locator("#h-tiles .h-tile").nth(k).click(); wait(page, 1200)
+            g = page.evaluate("() => { var r = document.getElementById('h-tiles').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight, document.querySelectorAll('#h-tiles .h-tile').length]; }")
+            check(g[3] == 9 and g[0] >= 0 and g[1] <= g[2], "%d x %d, ring %d open: all nine rings and the panel in sight (%s)" % (width, height, k + 1, g))
+            if width == 390 and k == 4: page.screenshot(path=SHOTS + "/chartroom-nine.png")
+            page.context.close()
+    TABS["Categories"] = keep
     # a real month joins only when every account's statements cover it
     TABS["Ledger"] += [lrow(d(2027, 1, 3), "Landlord", 2500)]; TABS["Statements"] += [["Chk", d(2026, 12, 20), d(2027, 1, 30), ""]]
     page = new_page(tab="habits", now=datetime(2027, 2, 15, 12, 0, tzinfo=LA))

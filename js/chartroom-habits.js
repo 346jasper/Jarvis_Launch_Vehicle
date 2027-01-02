@@ -223,7 +223,7 @@
   }
   // a small ring: how much of the budget is spent (a darker inner lap past 100%, as on the Cover), with text in the middle
   function ringSvg(p, text, color) {
-    var s = svgEl("svg", { width: 84, height: 84, viewBox: "0 0 84 84", "aria-hidden": "true" }); arcs(s, 42, 32, 10, p, color);
+    var s = svgEl("svg", { width: 76, height: 76, viewBox: "0 0 84 84", "aria-hidden": "true" }); arcs(s, 42, 32, 10, p, color);
     var tx = svgEl("text", { x: 42, y: 47, "text-anchor": "middle", class: "h-rpct" + (text.length > 4 ? " long" : "") }); tx.textContent = text; s.appendChild(tx);
     return s;
   }
@@ -244,33 +244,35 @@
     if (v.can) {
       r.type = "button"; r.setAttribute("data-k", "r" + i); r.setAttribute("aria-expanded", on ? "true" : "false");
       r.setAttribute("aria-label", t.name + ": " + v.shares[i] + "% of the Habits money, " + dollars(a.spent) + " spent of " + dollars(a.avail) + (on ? ". Close" : ". Change its share"));
-      r.addEventListener("click", function () { open = open === t.name ? null : t.name; paint(); if (panel) panel.el.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+      // scroll to the whole grid, so all nine rings stay in sight with the panel open
+      r.addEventListener("click", function () { open = open === t.name ? null : t.name; paint(); if (panel) $("h-tiles").scrollIntoView({ block: "nearest", behavior: "smooth" }); });
     }
     return r;
   }
-  // the slim panel under a row (Jensen, Jan 2): name and what's left, − share +, Cover, Close
+  // the slim panel under a row (Jensen, Jan 2), in four corners: what's left or over, × / − and +, Cover. The ring above it
+  // shows the name and share, so the panel doesn't repeat them
   function makePanel(name) {
-    var p = { name: name, el: el("div", "h-panel") }, top = el("div", "h-ptop"), row = el("div", "h-prow"), txt = el("div", "h-ptxt");
+    var p = { name: name, el: el("div", "h-panel") }, row = el("div", "h-prow"), txt = el("div", "h-ptxt");
     p.el.setAttribute("role", "group"); p.el.setAttribute("aria-label", name + "'s share");
-    p.title = el("span", "h-tn"); p.left = el("span", "num h-pleft"); p.note = el("span", "h-tm"); txt.appendChild(p.title); txt.appendChild(p.left); txt.appendChild(p.note); top.appendChild(txt);
-    var x = el("button", "c-btn h-close", "Close"); x.type = "button"; x.addEventListener("click", function () { open = null; paint(); }); top.appendChild(x);
-    p.minus = stepBtn(name, "−", -1); p.pct = el("span", "num h-ppct"); p.pct.setAttribute("aria-live", "polite"); p.plus = stepBtn(name, "+", 1);
+    p.left = el("span", "num h-pleft"); p.left.setAttribute("aria-live", "polite"); p.note = el("span", "h-tm"); txt.appendChild(p.left); txt.appendChild(p.note);
+    var x = el("button", "c-btn h-close", "×"); x.type = "button"; x.setAttribute("aria-label", "Close"); x.addEventListener("click", function () { open = null; paint(); });
+    p.minus = stepBtn(name, "−", -1); p.plus = stepBtn(name, "+", 1);
     p.cover = el("button", "c-btn h-cover", "Cover"); p.cover.type = "button"; p.cover.addEventListener("click", function () { var v = view(data), i = indexOf(v, name); setShare(i, v.floor[i], true); });
-    [p.minus, p.pct, p.plus, p.cover].forEach(function (e) { row.appendChild(e); }); p.el.appendChild(top); p.el.appendChild(row);
+    row.appendChild(p.minus); row.appendChild(p.plus); [txt, x, row, p.cover].forEach(function (e) { p.el.appendChild(e); });
     return p;
   }
   function indexOf(v, name) { return v.list.map(function (t) { return t.name; }).indexOf(name); }
   function fillPanel(v, i) {
     var t = v.list[i], a = amounts(t, i, v), p = panel, give = v.shares.reduce(function (s, x, j) { return s + (j === i ? 0 : Math.max(0, x - v.floor[j])); }, 0);
-    p.title.textContent = t.name; p.left.textContent = a.over ? dollars(-a.left) + " over" : dollars(Math.max(0, a.left)) + " left"; p.left.classList.toggle("over", a.over);
+    p.left.textContent = a.over ? dollars(-a.left) + " over" : dollars(Math.max(0, a.left)) + " left"; p.left.classList.toggle("over", a.over);
     p.note.textContent = t.carry ? "includes " + dollars(Math.abs(t.carry)) + (t.carry > 0 ? " saved up" : " behind") : ""; p.note.hidden = !t.carry;
-    p.pct.textContent = v.shares[i] + "%"; p.cover.hidden = !(a.over && give > 0 && v.floor[i] > v.shares[i]);
+    p.cover.hidden = !(a.over && give > 0 && v.floor[i] > v.shares[i]);
     p.cover.setAttribute("aria-label", "Cover " + t.name + " from what the others haven't spent");
     p.el.style.setProperty("--at", ((i % COLS) + 0.5) / COLS * 100 + "%");   // the notch points at its ring
   }
   // one tap = 1%; held down, it keeps going until let go or nothing more can move
   function stepBtn(name, sign, dir) {
-    var b = el("button", "c-btn h-sbtn", sign), held = false; b.type = "button"; b.setAttribute("aria-label", (dir > 0 ? "Raise " : "Lower ") + name + " by 1%");
+    var b = el("button", "c-btn h-sbtn " + (dir > 0 ? "plus" : "minus"), sign), held = false; b.type = "button"; b.setAttribute("aria-label", (dir > 0 ? "Raise " : "Lower ") + name + " by 1%");
     var go = function () { var v = view(data), i = indexOf(v, name), was = v.shares[i]; if (i < 0 || ctx.busy()) return false; setShare(i, was + dir); return view(data).shares[i] !== was; };
     b.addEventListener("pointerdown", function (e) { if (e.button) return; held = false; stopHold(); hold = setTimeout(function rep() { held = true; if (go()) hold = setTimeout(rep, 110); else stopHold(); }, 450); });
     ["pointerup", "pointercancel", "pointerleave"].forEach(function (x) { b.addEventListener(x, stopHold); });
