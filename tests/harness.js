@@ -10,6 +10,10 @@
   if (window.__seedDays) {   // render check: start from given days instead of an empty week
     ["j", "h"].forEach(function (w) { db.putCollection("household/main/profiles/" + w + "/days", window.__seedDays[w]); });
     db.putCollection("household/main/napkin", window.__seedNapkin || {});
+    // her percentage uses his sleep (Jan 2 2027); the site gets it from sync.js
+    var sleep = [], jd = window.__seedDays.j;
+    Object.keys(jd).sort().forEach(function (k) { if (jd[k].bed != null) sleep.push([jd[k].bed, jd[k].wake]); (jd[k].sleeps || []).forEach(function (x) { sleep.push([x.bed, x.wake]); }); });
+    db.put("household/main/profiles/h/meta/mate", { sleep: sleep });
   }
   (window.__seedH || []).forEach(function (s) { db.put("household/main/profiles/h/days/" + s[0], { date: s[0], punches: [], breaks: [], nap: [], acts: [], chk: {}, rooms: {}, shift: s[1] }); });
   var apps = { j: document.getElementById("app-j"), h: document.getElementById("app-h") };
