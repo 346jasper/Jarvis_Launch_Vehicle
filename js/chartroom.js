@@ -1,25 +1,31 @@
 /* chartroom.js: the Chartroom page (P4, P5 and P7, Dec 27 2026): tabs Calendar / Bounty / Wish list (js/chartroom-wish.js, Dec 31) / Habits (js/chartroom-habits.js). The page opens on the tab
    this phone used last (localStorage "lv-chart-tab"), Calendar the first time. The Calendar tab lists our Google Calendar
-   (Settings B11) for the next 2 months, read only; events are added and changed in Google's own app.
+   (Settings B11) for the next 2 months. Since Jan 1 2027 + Add and a tap on one of our events open the event card
+   (chartroom-events.js), which writes to that calendar; invites and Haley's shifts still open in Google Calendar. Also since then
+   each title can carry a code, WHO-Name-BEANS ("HJ-Swim-2", ChartroomCore.parseTitle): the tab hides the code and shows J / H
+   badges and the beans, each week's heading the week's beans (each person's, days already past included), the event's
+   Google color as its category (Calendar Categories tab), reminders (hidden tag lvKind=reminder) as notes at the top of the
+   day, and invites from other calendars marked and never scored.
    Signs in with the site's Google sign-in (google.js; the token is shared with the other pages), reads Settings and the
    Bounty tab (sheetapi.js), and saves through one queue: one save at a time, a card's row is read again and compared
    before it is changed, and every save writes only the cells that change. The rules are in chartroom-core.js. */
 (function () {
   "use strict";
-  var K = window.ChartroomCore, Habits = window.ChartroomHabits, Wish = window.ChartroomWish;
+  var K = window.ChartroomCore, Habits = window.ChartroomHabits, Wish = window.ChartroomWish, Events = window.ChartroomEvents;
   var sheets = HelmSheets.make(Google.api);
   var $ = function (id) { return document.getElementById(id); };
   var RANGES = ["Settings!B1:B26", K.RANGE];
   var REREAD_MS = 60000;   // the other phone's posts show within a minute while the page is open
 
   var cards = [], who = null, person = "", readAt = 0, loaded = false, calId = "";
-  var cal = { events: null, at: 0, err: "", busy: false };
+  var cal = { events: null, at: 0, err: "", busy: false, cats: K.readCats([]) };
   var TABS = ["calendar", "bounty", "wish", "habits"], TAB_KEY = "lv-chart-tab";
   var tab = (function () { try { var t = localStorage.getItem(TAB_KEY); return TABS.indexOf(t) >= 0 ? t : "calendar"; } catch (e) { return "calendar"; } })(), editing = null, form = blank(), showDone = false, busy = false, undo = null;
   var chain = Promise.resolve();
 
   function blank() { return { title: "", desc: "", urgency: K.DEFAULT_URGENCY }; }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function num(text) { return el("span", "num", text); }
 
   /* ---------- messages ---------- */
   function say(text, kind, undoFn) {
@@ -170,8 +176,10 @@
         return j.nextPageToken && n < 10 ? page(j.nextPageToken, n + 1) : null;
       });
     }
-    return page(null, 0).then(function () {
-      cal.events = got; cal.win = win; cal.at = Date.now(); cal.err = "";
+    // category names (Jan 1 2027): the Calendar Categories tab, read with the events; missing tab = colors without names
+    var cats = sheets.batchGet([K.CATS_RANGE]).then(function (v) { return K.readCats(v[0]); }, function () { return K.readCats([]); });
+    return Promise.all([page(null, 0), cats]).then(function (both) {
+      cal.events = got; cal.win = win; cal.at = Date.now(); cal.err = ""; cal.cats = both[1];
     }, function (e) {
       if (e && (e.code === 401 || /signed out/.test(e.message))) { fail(e); cal.err = "Sign-in ran out: tap Reconnect to see the calendar."; }
       else if (e && (e.code === 403 || e.code === 404)) cal.err = "This Google account can't read the calendar in Settings B11. It needs to be shared with you (\"Make changes to events\"); see LV Foundations.";
@@ -184,25 +192,62 @@
     if (!cal.events) { box.innerHTML = ""; if (!cal.err) box.appendChild(el("p", "c-empty", "Loading the calendar…")); return; }
     box.innerHTML = "";
     var now = Date.now(), today = K.dayKey(now), weeks = K.agenda(cal.events, cal.win);
+    if (cal.cats.problems.length) box.appendChild(el("p", "c-catnote", "Calendar Categories tab: " + cal.cats.problems.map(function (x) { return x.replace(/^Calendar Categories /, ""); }).join("; ") + "."));
     weeks.forEach(function (w) {
       var s = el("section", "c-week");
-      s.appendChild(el("h2", "c-weekh", K.weekLabel(w.monday)));
+      var h = el("h2", "c-weekh"); h.appendChild(el("span", null, K.weekLabel(w.monday)));
+      h.appendChild(el("span", "c-beans", w.beans.total + (w.beans.total === 1 ? " bean" : " beans"))); s.appendChild(h);
       if (!w.days.length) s.appendChild(el("p", "c-free", "Nothing on the calendar."));
       w.days.forEach(function (d) {
         var day = el("div", "c-day" + (d.key === today ? " today" : ""));
         day.appendChild(el("h3", "c-dayh", K.dayLabel(d.key, now)));
-        d.items.forEach(function (it) {
-          var a = el(it.ev.link ? "a" : "div", "c-ev" + (it.ev.shift ? " shift" : "") + (it.first ? "" : " cont"));
-          if (it.ev.link) { a.href = it.ev.link; a.target = "_blank"; a.rel = "noopener"; }
-          a.appendChild(el("span", "c-evt", K.timeLabel(it)));
-          var n = el("span", "c-evn", it.ev.title);
-          if (it.ev.location && it.first) n.appendChild(el("span", "c-evl", it.ev.location));
-          a.appendChild(n); day.appendChild(a);
-        });
+        d.items.forEach(function (it) { day.appendChild(evRow(it)); });
         s.appendChild(day);
       });
       box.appendChild(s);
     });
+  }
+
+  // one event on a day: a reminder is a shaded note at the top; an event has its time, name, a line with its category, who
+  // (J / H badges) and where, and its beans on the right ("not scored" when coded with no number). The code itself is hidden.
+  function badges(who) {
+    var b = el("span", "c-who");
+    if (who.indexOf("J") >= 0) b.appendChild(el("i", "c-j", "J"));
+    if (who.indexOf("H") >= 0) b.appendChild(el("i", "c-h", "H"));
+    return b;
+  }
+  function evRow(it) {
+    var ev = it.ev, cat = ev.colorId ? cal.cats.byId[ev.colorId] || null : null, g = ev.colorId ? K.gcolor(ev.colorId) : null;
+    // ours: tap opens the card (Jan 1 2027); invites and Haley's shifts: open in Google Calendar
+    var mine = Events.editable(ev), a = el(mine ? "button" : ev.link ? "a" : "div", (ev.reminder ? "c-rem" : "c-ev") + (ev.shift ? " shift" : "") + (it.first ? "" : " cont"));
+    if (mine) { a.type = "button"; a.addEventListener("click", function () { Events.openEdit(ev); }); }
+    else if (ev.link) { a.href = ev.link; a.target = "_blank"; a.rel = "noopener"; }
+    if (g && !ev.shift) a.style.borderLeftColor = g.hex;
+    a.setAttribute("aria-label", evLabel(it, cat));
+    if (ev.reminder) {
+      a.appendChild(el("span", "c-remi", "Reminder")); a.appendChild(el("span", "c-evn", ev.title));
+      if (ev.who) a.appendChild(badges(ev.who));
+      return a;
+    }
+    a.appendChild(el("span", "c-evt", K.timeLabel(it)));
+    var n = el("span", "c-evn", ev.title), meta = el("span", "c-evl");
+    if (cat || g) { var dot = el("i", "c-dot"); dot.style.background = g.hex; meta.appendChild(dot); if (cat) meta.appendChild(document.createTextNode(cat.name)); }
+    if (ev.who) meta.appendChild(badges(ev.who));
+    if (ev.invite) meta.appendChild(el("span", "c-tag", "invite"));
+    if (ev.location && it.first) meta.appendChild(el("span", "c-loc", ev.location));
+    if (meta.childNodes.length) n.appendChild(meta);
+    a.appendChild(n);
+    var b = el("span", "c-bn");
+    if (it.first && ev.coded && ev.beans != null && !ev.shift && !ev.invite) b.appendChild(num(String(ev.beans)));
+    else if (it.first && K.unscored(ev)) { b.textContent = "not scored"; b.classList.add("ns"); }
+    a.appendChild(b);
+    return a;
+  }
+  function evLabel(it, cat) {
+    var ev = it.ev, who = ev.who === "HJ" ? "both of us" : ev.who === "J" ? "Jensen" : ev.who === "H" ? "Haley" : "";
+    return [ev.reminder ? "Reminder" : K.timeLabel(it), ev.title, cat ? cat.name : "", who,
+      ev.invite ? "invite" : "", ev.coded && ev.beans != null && !ev.invite ? ev.beans + (ev.beans === 1 ? " bean" : " beans") + (ev.who === "HJ" ? " each" : "") : K.unscored(ev) ? "not scored" : "",
+      ev.location && it.first ? ev.location : ""].filter(Boolean).join(", ");
   }
 
   /* ---------- the form ---------- */
@@ -287,6 +332,8 @@
   sheets.onWait(function (left) { waitLeft = left; paintBusy(); });
   var ctx = { sheets: sheets, run: run, say: say, fail: fail, person: function () { return person; }, busy: function () { return busy; }, paintBusy: paintBusy };
   Habits.init(ctx); Wish.init(ctx);
+  Events.init(Object.assign({}, ctx, { who: function () { return who; }, calId: function () { return calId; }, cats: function () { return cal.cats; },
+    reload: function () { return loadCal(true); } }));
 
   window.__chartroom = { cards: function () { return cards; }, person: function () { return person; }, tab: function () { return tab; }, cal: function () { return cal; }, habits: function () { return Habits.data(); }, wishes: function () { return Wish.cards(); } };   // tests and console
 

@@ -53,7 +53,8 @@ def fresh_tabs(cards=None):
          "Groups": [["Group", "Color", "Order"]] + copy.deepcopy(GROUPS), "Monthly": [["Month"]] + copy.deepcopy(MONTHLY),
          "Budgets": [["Month", "Category", "Budget", "Notes"]], "Crow's Nest": copy.deepcopy(NEST),
          "Wish List": [["Title", "Vendor", "Price", "Need", "Posted by", "Posted", "Got", "Got by"]],
-         "Surprises History": [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]}
+         "Surprises History": [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]],
+         "Calendar Categories": [["Category", "Google color", "Notes"], ["Fitness", "Sage", ""], ["Fun", "lavender", ""], ["Oops", "Teal", ""]]}
     return t
 SHEET_IDS = {}
 TABS = fresh_tabs()
@@ -70,8 +71,19 @@ CAL = [
     {"id": "e3", "summary": "Haley: Night", "start": {"dateTime": iso(2026, 12, 29, 19)}, "end": {"dateTime": iso(2026, 12, 30, 7, 30)}, "extendedProperties": {"private": {"lvShift": "1"}}, "htmlLink": "https://www.google.com/calendar/event?eid=e3"},
     {"id": "e4", "summary": "Baby shower", "start": {"dateTime": iso(2027, 2, 13, 14)}, "end": {"dateTime": iso(2027, 2, 13, 17)}, "htmlLink": "https://www.google.com/calendar/event?eid=e4"},
     {"id": "e5", "summary": "Cancelled lunch", "status": "cancelled", "start": {"dateTime": iso(2026, 12, 28, 12)}},
+    # event codes (Jan 1 2027): WHO-Name-BEANS; Brunch is earlier this week (fetched from Monday, not shown, counted)
+    {"id": "e6", "summary": "HJ-Swim-2", "colorId": "2", "start": {"dateTime": iso(2027, 1, 4, 7)}, "end": {"dateTime": iso(2027, 1, 4, 8)}, "htmlLink": "https://www.google.com/calendar/event?eid=e6"},
+    {"id": "e7", "summary": "J-Game night", "colorId": "1", "start": {"dateTime": iso(2027, 1, 4, 20)}, "end": {"dateTime": iso(2027, 1, 4, 22)}, "htmlLink": "https://www.google.com/calendar/event?eid=e7"},
+    {"id": "e8", "summary": "H-Call the vet", "start": {"date": "2027-01-05"}, "end": {"date": "2027-01-06"}, "extendedProperties": {"private": {"lvKind": "reminder"}}, "htmlLink": "https://www.google.com/calendar/event?eid=e8"},
+    {"id": "e9", "summary": "HJ-Poker-3", "organizer": {"email": "friend@example.com", "self": False}, "start": {"dateTime": iso(2027, 1, 6, 19)}, "end": {"dateTime": iso(2027, 1, 6, 22)}, "htmlLink": "https://www.google.com/calendar/event?eid=e9"},
+    {"id": "e10", "summary": "H-Brunch-3", "colorId": "7", "start": {"dateTime": iso(2026, 12, 22, 10)}, "end": {"dateTime": iso(2026, 12, 22, 11)}},
+    {"id": "e12", "summary": "HJ-Piano-1", "recurringEventId": "s1", "originalStartTime": {"dateTime": iso(2027, 1, 7, 18)}, "start": {"dateTime": iso(2027, 1, 7, 18)}, "end": {"dateTime": iso(2027, 1, 7, 19)}, "htmlLink": "https://www.google.com/calendar/event?eid=e12"},
+    {"id": "e11", "summary": "Car service", "colorId": "8", "start": {"dateTime": iso(2027, 1, 5, 14)}, "end": {"dateTime": iso(2027, 1, 5, 15)}, "htmlLink": "https://www.google.com/calendar/event?eid=e11"},
 ]
 cal_state = {"status": 200}
+# the series e12 belongs to (read by the card) and what the card writes (method, event id, body)
+MASTERS = {"s1": {"id": "s1", "summary": "HJ-Piano-1", "start": {"dateTime": iso(2026, 12, 31, 18), "timeZone": "America/Los_Angeles"}, "end": {"dateTime": iso(2026, 12, 31, 19), "timeZone": "America/Los_Angeles"}, "recurrence": ["RRULE:FREQ=WEEKLY"], "colorId": "9"}}
+log_calw = []
 
 def colnum(s):
     n = 0
@@ -116,7 +128,19 @@ def handle(route, request):
     if "oauth2/v3/userinfo" in u: return ok({"email": state["email"]})
     if "/calendar/v3/" in u:
         log["cal"].append((request.method, u))
-        if request.method != "GET": return route.fulfill(status=400, headers=cors, body="{}")
+        path = urllib.parse.urlparse(u).path; m = re.match(r"^/calendar/v3/calendars/([^/]+)/events(?:/([^/]+))?$", path)
+        if not m: return route.fulfill(status=400, headers=cors, body="{}")
+        eid = urllib.parse.unquote(m.group(2)) if m.group(2) else None
+        if request.method != "GET" or eid:
+            body = json.loads(request.post_data) if request.post_data else None
+            if request.method != "GET": log_calw.append((request.method, eid, body, urllib.parse.unquote(m.group(1))))
+            if request.method == "GET":
+                e = MASTERS.get(eid) or next((x for x in CAL if x["id"] == eid), None)
+                return ok(e) if e else route.fulfill(status=404, headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "Not Found"}}))
+            if request.method == "POST": return ok(dict(body, id="new%d" % len(log_calw)))
+            if request.method == "PATCH": return ok(dict(body or {}, id=eid))
+            if request.method == "DELETE": return route.fulfill(status=204, headers=cors, body="")
+            return route.fulfill(status=400, headers=cors, body="{}")
         if cal_state["status"] != 200: return route.fulfill(status=cal_state["status"], headers=cors, content_type="application/json", body=json.dumps({"error": {"message": "Not Found"}}))
         q = urllib.parse.parse_qs(urllib.parse.urlparse(u).query)
         if "pageToken" not in q: return ok({"items": CAL[:2], "nextPageToken": "p2"})
@@ -217,12 +241,13 @@ with sync_playwright() as p:
     check(len(urls) == 2 and all(u.startswith("https://www.googleapis.com/calendar/v3/calendars/cal%40example.com/events?") for u in urls) and "pageToken=p2" in urls[1],
           "reads the Settings B11 calendar, both pages of events (%d calls)" % len(urls))
     tmin = urllib.parse.parse_qs(urllib.parse.urlparse(urls[0]).query)
-    check(tmin["timeMin"] == ["2026-12-27T08:00:00.000Z"] and tmin["timeMax"] == ["2027-02-28T08:00:00.000Z"], "window: today to 2 months on (%s to %s)" % (tmin["timeMin"], tmin["timeMax"]))
-    weeks = page.evaluate("() => [...document.querySelectorAll('#c-agenda .c-week')].map(w => [w.querySelector('.c-weekh').textContent, [...w.querySelectorAll('.c-day')].map(d => [d.querySelector('.c-dayh').textContent, [...d.querySelectorAll('.c-ev')].map(e => [e.querySelector('.c-evt').textContent, e.querySelector('.c-evn').firstChild.textContent, e.className, e.getAttribute('href')])]), !!w.querySelector('.c-free')])")
+    check(tmin["timeMin"] == ["2026-12-21T08:00:00.000Z"] and tmin["timeMax"] == ["2027-02-28T08:00:00.000Z"], "window: read from this week's Monday (for its beans) to 2 months on (%s to %s)" % (tmin["timeMin"], tmin["timeMax"]))
+    check("colorId" in tmin["fields"][0] and "organizer" in tmin["fields"][0] and "recurringEventId" in tmin["fields"][0], "asks for each event's color, organizer and series")
+    weeks = page.evaluate("() => [...document.querySelectorAll('#c-agenda .c-week')].map(w => [w.querySelector('.c-weekh span').textContent, [...w.querySelectorAll('.c-day')].map(d => [d.querySelector('.c-dayh').textContent, [...d.querySelectorAll('.c-ev')].map(e => [e.querySelector('.c-evt').textContent, e.querySelector('.c-evn').firstChild.textContent, e.className, e.getAttribute('href')])]), !!w.querySelector('.c-free')])")
     check(weeks[0][0] == "Week of Dec 21" and weeks[0][1] == [] and weeks[0][2], "this week (from Monday Dec 21): nothing on the calendar, said so")
     w1 = weeks[1]
     check(w1[0] == "Week of Dec 28" and [d[0] for d in w1[1]] == ["Tomorrow · Mon, Dec 28", "Tue, Dec 29", "Wed, Dec 30", "Thu, Dec 31", "Fri, Jan 1"], "next week's days with events (%s)" % [d[0] for d in w1[1]])
-    check(w1[1][0][1] == [["9 am – 10:30 am", "Dentist", "c-ev", "https://www.google.com/calendar/event?eid=e1"]], "an event: time, title, a link to it in Google Calendar")
+    check(w1[1][0][1] == [["9 am – 10:30 am", "Dentist", "c-ev", None]], "an event: time, title; ours open the card, not Google (Jan 1 2027)")
     check("Main St" in txt(page, "#c-agenda"), "its location shows")
     check(w1[1][1][1] == [["from 7 pm", "Haley: Night", "c-ev shift", "https://www.google.com/calendar/event?eid=e3"]] and w1[1][2][1][1][:3] == ["until 7:30 am", "Haley: Night", "c-ev shift cont"],
           "Haley's shift is marked as a shift and shows on both days of the night")
@@ -231,7 +256,108 @@ with sync_playwright() as p:
     feb = [w for w in weeks if w[0] == "Week of Feb 8"]
     check(feb and feb[0][1][0][0] == "Sat, Feb 13" and feb[0][1][0][1][0][1] == "Baby shower", "an event 7 weeks out shows")
     check(len(weeks) == 10 and weeks[-1][0] == "Week of Feb 22", "ten weeks, through Feb 27")
-    check(page.evaluate("() => [...document.querySelectorAll('#c-agenda a.c-ev')].every(a => a.target === '_blank')"), "events open in a new tab")
+    check(page.evaluate("() => [...document.querySelectorAll('#c-agenda a.c-ev')].every(a => a.target === '_blank')") and page.evaluate("() => [...document.querySelectorAll('#c-agenda a.c-ev')].map(a => a.querySelector('.c-evn').firstChild.textContent)").count("Poker") == 1,
+          "invites and shifts open Google Calendar in a new tab")
+    # event codes (Jan 1 2027)
+    wb = page.evaluate("() => Object.fromEntries([...document.querySelectorAll('#c-agenda .c-week')].map(w => [w.querySelector('.c-weekh span').textContent, w.querySelector('.c-beans').textContent]))")
+    check(wb["Week of Dec 21"] == "3 beans" and wb["Week of Dec 28"] == "0 beans" and wb["Week of Jan 4"] == "6 beans",
+          "week headings: beans for each person (Swim HJ-2 = 4, Piano HJ-1 = 2; not scored, reminders, invites and nobody's events 0); this week counts Tuesday's Brunch, before today (%s)" % wb)
+    jan = page.evaluate("""() => { var w = [...document.querySelectorAll('#c-agenda .c-week')].find(w => w.querySelector('.c-weekh span').textContent === 'Week of Jan 4');
+      return [...w.querySelectorAll('.c-ev, .c-rem')].map(e => ({ cls: e.className, name: e.querySelector('.c-evn').firstChild.textContent, who: [...e.querySelectorAll('.c-who i')].map(i => i.textContent).join(''),
+        meta: (e.querySelector('.c-evl') || {}).textContent || '', bn: (e.querySelector('.c-bn') || {}).textContent || '', left: getComputedStyle(e).borderLeftColor, label: e.getAttribute('aria-label') })); }""")
+    by = dict((x["name"], x) for x in jan)
+    sw = by.get("Swim", {})
+    check(sw.get("who") == "JH" and sw.get("bn") == "2" and sw.get("meta", "").startswith("Fitness") and sw.get("left") == "rgb(51, 182, 121)" and "HJ-" not in txt(page, "#c-agenda"),
+          "HJ-Swim-2 shows as Swim with J and H badges, 2 beans, its Sage color named Fitness; the code is hidden (%s)" % sw)
+    check("both of us" in sw.get("label", "") and "2 beans each" in sw.get("label", ""), "read aloud: both of us, 2 beans each (%s)" % sw.get("label"))
+    check(by.get("Game night", {}).get("bn") == "not scored" and by["Game night"]["who"] == "J" and by["Game night"]["meta"].startswith("Fun"), "J-Game night: Jensen's, not scored; Lavender named Fun (case doesn't matter)")
+    rem = by.get("Call the vet", {})
+    check(rem.get("cls") == "c-rem" and rem.get("who") == "H" and jan.index(rem) == 2, "a reminder is a note at the top of its day, with its badge (%s)" % [x["name"] for x in jan])
+    pk = by.get("Poker", {})
+    check("invite" in pk.get("meta", "") and pk.get("bn") == "" and pk.get("who") == "JH", "an invite from another calendar is marked and never scored")
+    check('row 4: "Teal" isn\'t one of Google\'s 11 event colors' in txt(page, ".c-catnote"), "a category row with an unknown color is pointed out (%s)" % txt(page, ".c-catnote"))
+    cs = by.get("Car service", {})
+    check(cs.get("who") == "" and cs.get("bn") == "" and cs.get("meta") == "" and cs.get("left") == "rgb(97, 97, 97)", "no code: nobody's, no beans; a color with no category name shows just the color (%s)" % cs)
+
+    # ---------- the event card (Jan 1 2027) ----------
+    def calw_since(n): return log_calw[n:]
+    def card_open(name):
+        page.evaluate("(n) => [...document.querySelectorAll('#c-agenda button.c-ev, #c-agenda button.c-rem')].find(b => b.querySelector('.c-evn').firstChild.textContent === n).click()", name); wait(page, 300)
+    def pick(box, v): page.click("#%s [data-v='%s']" % (box, v)); wait(page, 50)
+    def body(i=-1): return log_calw[i][2]
+    reads0 = sum(1 for mm, uu in log["cal"] if mm == "GET")
+    card_open("Dentist")
+    check(visible(page, "#e-form") and page.input_value("#e-name") == "Dentist" and page.get_attribute("#e-who [data-v='']", "aria-checked") == "true" and not visible(page, "#e-beansrow") and txt(page, "#e-formh") == "Edit event",
+          "tap Dentist: the card opens with its name, nobody's, no beans row")
+    pick("e-who", "HJ"); page.click("#e-bplus"); page.click("#e-bplus"); page.click("#e-cats [data-c='2']"); wait(page, 50)
+    check(txt(page, "#e-prev") == "On Google Calendar: HJ-Dentist-2 · Sage" and txt(page, "#e-beans") == "2", "Both, 2 beans, Fitness: the title it will write shows (%s)" % txt(page, "#e-prev"))
+    n = len(log_calw); page.click("#e-save"); wait(page, 500)
+    w = calw_since(n)
+    check(len(w) == 1 and w[0][0] == "PATCH" and w[0][1] == "e1" and w[0][3] == "cal@example.com" and body()["summary"] == "HJ-Dentist-2" and body()["colorId"] == "2" and body()["extendedProperties"] == {"private": {"lvKind": "event"}}
+          and body()["start"]["dateTime"] == "2026-12-28T09:00:00" and body()["end"]["dateTime"] == "2026-12-28T10:30:00" and body()["start"]["timeZone"] == "America/Los_Angeles",
+          "Save: one change to that event on the B11 calendar, title HJ-Dentist-2, Sage, times kept (%s)" % w)
+    check(not visible(page, "#e-form") and "Saved Dentist." in txt(page, "#c-msgtext") and sum(1 for mm, uu in log["cal"] if mm == "GET") > reads0, "the card closes, says so, and the calendar is read again")
+    page.click("#e-new"); wait(page, 100)
+    check(visible(page, "#e-form") and txt(page, "#e-formh") == "New event" and page.get_attribute("#e-who [data-v='J']", "aria-checked") == "true" and page.input_value("#e-sdate") == "2026-12-27" and page.input_value("#e-stime") == "17:00" and page.input_value("#e-etime") == "18:00",
+          "+ Add: a new card for the one signed in (Jensen), today at the next hour (%s %s)" % (page.input_value("#e-sdate"), page.input_value("#e-stime")))
+    n = len(log_calw); page.click("#e-save"); wait(page, 100)
+    check(txt(page, "#e-err") == "Say what it is." and len(log_calw) == n, "saving with no name says so and writes nothing")
+    page.fill("#e-name", "HJ-Swim"); page.click("#e-save"); wait(page, 100)
+    check("Leave the J / H code off" in txt(page, "#e-err") and len(log_calw) == n, "a code typed into the name is refused: pick who instead")
+    page.fill("#e-name", "Swim laps"); page.check("#e-allday"); page.select_option("#e-repeat", "weekly"); wait(page, 50)
+    check(not visible(page, "#e-stime"), "All day hides the times")
+    page.click("#e-save"); wait(page, 500)
+    w = calw_since(n)
+    check(len(w) == 1 and w[0][0] == "POST" and w[0][1] is None and body()["summary"] == "J-Swim laps" and body()["start"]["date"] == "2026-12-27" and body()["end"]["date"] == "2026-12-28" and body()["recurrence"] == ["RRULE:FREQ=WEEKLY"] and body()["colorId"] is None,
+          "Add: J-Swim laps (not scored), all day today, weekly (%s)" % w)
+    page.click("#e-new"); wait(page, 100); pick("e-kind", "reminder"); pick("e-who", "H"); page.fill("#e-name", "Call the vet"); page.fill("#e-sdate", "2027-01-08"); wait(page, 50)
+    check(not visible(page, "#e-beansrow") and not visible(page, "#e-endrow") and not visible(page, "#e-reprow") and txt(page, "#e-prev") == "On Google Calendar: H-Call the vet · reminder", "a Reminder: one day, no beans, no repeat")
+    n = len(log_calw); page.click("#e-save"); wait(page, 500)
+    check(len(calw_since(n)) == 1 and body()["start"]["date"] == "2027-01-08" and body()["end"]["date"] == "2027-01-09" and body()["extendedProperties"]["private"]["lvKind"] == "reminder" and body()["summary"] == "H-Call the vet",
+          "Add a reminder: all day Jan 8, hidden tag reminder (%s)" % calw_since(n))
+    card_open("Car service"); page.click("#e-del"); wait(page, 50)
+    check(visible(page, "#e-scope") and txt(page, "#e-scopeq") == "Delete Car service? You can undo it for a few seconds." and not visible(page, "#e-btns"), "Delete asks first")
+    page.click("#e-scopeback"); wait(page, 50)
+    check(not visible(page, "#e-scope") and visible(page, "#e-btns"), "Back: nothing deleted")
+    page.click("#e-del"); n = len(log_calw); page.click("#e-scope [data-scope='all']"); wait(page, 500)
+    w = calw_since(n)
+    check([x[:2] for x in w] == [("DELETE", "e11")] and visible(page, "#c-undo") and "Deleted Car service." in txt(page, "#c-msgtext"), "Delete: the event goes, with Undo (%s)" % w)
+    n = len(log_calw); page.click("#c-undo"); wait(page, 500)
+    w = calw_since(n)
+    check(len(w) == 1 and w[0][0] == "POST" and w[0][2]["summary"] == "Car service" and w[0][2]["colorId"] == "8" and "id" not in w[0][2], "Undo writes it back from the copy read before deleting (%s)" % w)
+    card_open("Piano"); wait(page, 300)
+    check(page.input_value("#e-repeat") == "weekly", "a day of a series: the card reads the series, Repeat shows Weekly")
+    page.click("#e-bplus"); n = len(log_calw); page.click("#e-save"); wait(page, 100)
+    check(visible(page, "#e-scope") and len(log_calw) == n and [b.get_attribute("data-scope") for b in page.query_selector_all("#e-scope [data-scope]") if b.is_visible()] == ["this", "following", "all"],
+          "saving a day of a series asks: just this one, this and following, all of them")
+    page.click("#e-scope [data-scope='following']"); wait(page, 600)
+    w = calw_since(n)
+    check(len(w) == 2 and w[0][:2] == ("PATCH", "s1") and w[0][2] == {"recurrence": ["RRULE:FREQ=WEEKLY;UNTIL=20270108T015959Z"]} and w[1][0] == "POST" and w[1][2]["summary"] == "HJ-Piano-2" and w[1][2]["recurrence"] == ["RRULE:FREQ=WEEKLY"] and w[1][2]["start"]["dateTime"] == "2027-01-07T18:00:00",
+          "This and following: the series ends the day before, a new one starts here with 2 beans (%s)" % w)
+    card_open("Piano"); wait(page, 300); page.fill("#e-name", "Piano recital"); n = len(log_calw); page.click("#e-save"); wait(page, 100); page.click("#e-scope [data-scope='this']"); wait(page, 500)
+    w = calw_since(n)
+    check(len(w) == 1 and w[0][:2] == ("PATCH", "e12") and w[0][2]["summary"] == "HJ-Piano recital-1" and "recurrence" not in w[0][2], "Just this one: only that day changes (%s)" % w)
+    card_open("Piano"); wait(page, 300); page.fill("#e-stime", "18:30"); page.fill("#e-etime", "19:30"); n = len(log_calw); page.click("#e-save"); wait(page, 100); page.click("#e-scope [data-scope='all']"); wait(page, 500)
+    w = calw_since(n)
+    check(len(w) == 1 and w[0][:2] == ("PATCH", "s1") and w[0][2]["start"]["dateTime"] == "2026-12-31T18:30:00" and w[0][2]["end"]["dateTime"] == "2026-12-31T19:30:00" and w[0][2]["recurrence"] == ["RRULE:FREQ=WEEKLY"],
+          "All of them: the series moves half an hour, from its first day (%s)" % w)
+    card_open("Piano"); wait(page, 300); page.select_option("#e-repeat", "2weeks"); page.click("#e-save"); wait(page, 100)
+    check(not page.is_visible("#e-scope [data-scope='this']"), "changing the repeat can't be 'just this one'")
+    page.click("#e-scopeback"); page.click("#e-del"); wait(page, 50)
+    check(txt(page, "#e-scopeq") == "This event repeats. Delete…", "deleting a day of a series asks which")
+    n = len(log_calw); page.click("#e-scope [data-scope='this']"); wait(page, 500)
+    w = calw_since(n)
+    check([x[:2] for x in w] == [("DELETE", "e12")] and visible(page, "#c-undo"), "delete just this one: that day goes")
+    n = len(log_calw); page.click("#c-undo"); wait(page, 500)
+    check([x[:2] for x in calw_since(n)] == [("PATCH", "e12")] and calw_since(n)[0][2] == {"status": "confirmed"}, "Undo restores that day in place")
+    card_open("Piano"); wait(page, 300); page.click("#e-del"); n = len(log_calw); page.click("#e-scope [data-scope='following']"); wait(page, 500)
+    w = calw_since(n)
+    check([x[:2] for x in w] == [("PATCH", "s1")] and w[0][2] == {"recurrence": ["RRULE:FREQ=WEEKLY;UNTIL=20270108T015959Z"]}, "delete this and following: the series ends the day before")
+    n = len(log_calw); page.click("#c-undo"); wait(page, 500)
+    check([x[:2] for x in calw_since(n)] == [("PATCH", "s1")] and calw_since(n)[0][2] == {"recurrence": ["RRULE:FREQ=WEEKLY"]}, "Undo gives the series its old rule back")
+    check(page.evaluate("() => !document.querySelector('#c-agenda button.c-ev .c-tag')") , "invites never get the card")
+    page.screenshot(path=SHOTS + "/chartroom-calendar-codes-390-light.png", full_page=True)
+    card_open("Swim"); wait(page, 200); page.screenshot(path=SHOTS + "/chartroom-event-card-390-light.png", full_page=True); page.click("#e-cancel")
     page.screenshot(path=SHOTS + "/chartroom-calendar-390-light.png", full_page=True)
     page.click(".c-tabs [data-tab=bounty]"); wait(page, 100)
     page.reload(); wait(page, 800)
@@ -641,7 +767,8 @@ with sync_playwright() as p:
     check(all(r[0].startswith("'Bounty'!") or r[0].startswith("'Wish List'!") or r[0] in ("Settings!B40", "Settings!B41", "Settings!B42") or re.match(r"^Monthly!F\d+$", r[0]) for r in log["updates"]) and all(a[0] in ("Bounty", "Wish List") for a in log["appends"]) and all(x[0] == "Budgets" for x in log["structural"]),
           "every write is on the Bounty or Wish List tab, Settings B40 to B42, a Monthly F cell or the Budgets tab (%s)" % sorted(set(r[0] for r in log["updates"] if not r[0].startswith("'Bounty'"))))
     check(not log["other"], "no other calls (no deletes, nothing structural) (%s)" % log["other"])
-    check(all(m == "GET" for m, u in log["cal"]), "the calendar is only read, never written")
+    check(all(w[3] == "cal@example.com" and w[0] in ("POST", "PATCH", "DELETE") for w in log_calw) and all(m in ("GET", "POST", "PATCH", "DELETE") for m, u in log["cal"]),
+          "the calendar is written only to the B11 calendar's events, by the card (%d writes)" % len(log_calw))
     b.close()
 
 bad = [w for ok, w in results if not ok]

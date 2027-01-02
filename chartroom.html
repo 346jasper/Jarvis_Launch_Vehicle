@@ -32,8 +32,55 @@
     </div>
 
     <section class="c-pane" id="c-tab-calendar" role="tabpanel" aria-label="Calendar" hidden>
-      <a class="c-btn c-primary" id="c-gcal" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener">Open Google Calendar</a>
-      <p class="c-count" id="c-calnote">Our next two months. Add or change events in Google Calendar; tap one to open it there.</p>
+      <div class="c-row e-top">
+        <a class="c-btn" id="c-gcal" href="https://calendar.google.com/calendar/r" target="_blank" rel="noopener">Open Google Calendar</a>
+        <button type="button" class="c-btn c-primary" id="e-new">+ Add</button>
+      </div>
+      <p class="c-count" id="c-calnote">Our next two months. Tap an event to change it; invites and Haley's shifts open in Google Calendar.</p>
+
+      <form class="c-card c-form e-form" id="e-form" hidden novalidate>
+        <h2 id="e-formh">New event</h2>
+        <span class="c-lab" id="e-kindlab">Type</span>
+        <div class="e-seg e-two" id="e-kind" role="radiogroup" aria-labelledby="e-kindlab">
+          <button type="button" role="radio" data-v="event">Event</button><button type="button" role="radio" data-v="reminder">Reminder</button>
+        </div>
+        <label class="c-lab" for="e-name">What</label>
+        <input class="c-in" id="e-name" maxlength="80" autocomplete="off" enterkeyhint="done" placeholder="Swim">
+        <span class="c-lab" id="e-wholab">Who</span>
+        <div class="e-seg e-four" id="e-who" role="radiogroup" aria-labelledby="e-wholab">
+          <button type="button" role="radio" data-v="J">Jensen</button><button type="button" role="radio" data-v="H">Haley</button><button type="button" role="radio" data-v="HJ">Both</button><button type="button" role="radio" data-v="">Neither</button>
+        </div>
+        <div class="e-when" id="e-when">
+          <label class="e-toggle"><input type="checkbox" id="e-allday"> All day</label>
+          <div class="e-pair"><label class="c-lab" for="e-sdate">Starts</label><div class="e-dt"><input class="c-in" type="date" id="e-sdate"><input class="c-in" type="time" id="e-stime" step="300"></div></div>
+          <div class="e-pair" id="e-endrow"><label class="c-lab" for="e-edate">Ends</label><div class="e-dt"><input class="c-in" type="date" id="e-edate"><input class="c-in" type="time" id="e-etime" step="300"></div></div>
+        </div>
+        <div id="e-beansrow">
+          <span class="c-lab" id="e-beanslab">Beans (each person)</span>
+          <div class="e-step" role="group" aria-labelledby="e-beanslab">
+            <button type="button" class="c-btn" id="e-bminus" aria-label="One bean less">−</button>
+            <output class="num" id="e-beans" aria-live="polite">–</output>
+            <button type="button" class="c-btn" id="e-bplus" aria-label="One bean more">+</button>
+            <button type="button" class="c-btn e-ns" id="e-bnone" aria-pressed="true">Not scored</button>
+          </div>
+        </div>
+        <span class="c-lab" id="e-catlab">Category</span>
+        <div class="e-cats" id="e-cats" role="radiogroup" aria-labelledby="e-catlab"></div>
+        <div id="e-reprow"><label class="c-lab" for="e-repeat">Repeat</label><select class="c-in" id="e-repeat"></select></div>
+        <p class="e-prev" id="e-prev"></p>
+        <div class="e-scope" id="e-scope" hidden>
+          <p class="e-scopeq" id="e-scopeq">This event repeats. Change…</p>
+          <div class="e-scopeb"><button type="button" class="c-btn" data-scope="this">Just this one</button><button type="button" class="c-btn" data-scope="following">This and following</button><button type="button" class="c-btn" data-scope="all">All of them</button></div>
+          <button type="button" class="c-btn c-ghost" id="e-scopeback">Back</button>
+        </div>
+        <p class="c-err" id="e-err" role="alert" hidden></p>
+        <div class="c-row" id="e-btns">
+          <button type="button" class="c-btn e-del" id="e-del" hidden>Delete</button>
+          <button type="button" class="c-btn" id="e-cancel">Cancel</button>
+          <button type="submit" class="c-btn c-primary" id="e-save" data-act="event">Save</button>
+        </div>
+        <a class="e-open" id="e-open" target="_blank" rel="noopener" hidden>Open in Google Calendar</a>
+      </form>
       <p class="c-calerr" id="c-calerr" role="alert" hidden></p>
       <div id="c-agenda"><p class="c-empty">Loading the calendar…</p></div>
     </section>
@@ -150,6 +197,7 @@
 <script src="js/chartroom-core.js"></script>
 <script src="js/wish-core.js"></script>
 <script src="js/chartroom-habits.js"></script>
+<script src="js/chartroom-events.js"></script>
 <script src="js/chartroom-wish.js"></script>
 <script src="js/chartroom.js"></script>
 </body>
