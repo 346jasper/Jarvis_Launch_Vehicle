@@ -11,8 +11,8 @@
      blocks together in shades of its color, no headers (the legend carries the group totals), and a striped "Room left" strip
      down the right for the paychecks not budgeted, so the chart adds up to the paychecks; the dashed goal line crosses it at
      goal / paychecks. Tap a block for its name and amount. The rows stay.
-   - Habits: each category is a ring and a whole-percent share of the pot (Jensen, Jan 2; replaced typed amounts): tap a ring to open it,
-     a green + arc and a red − arc by 1% or 5%, the others shrink or grow to keep 100%; Save writes PurserBudgets.shareOps → PurserReconcile.toRequests → read back.
+   - Habits: each category is a ring and a whole-percent share of the pot (Jensen, Jan 2; replaced typed amounts): tap a ring and a slim panel opens under its row
+     (the ring stays in the grid, marked): − / + by 1%, held down to keep going, the others shrink or grow to keep 100%; Save writes PurserBudgets.shareOps → PurserReconcile.toRequests → read back.
      The sheet keeps dollars only, so every other page reads the same Budgets rows; when the pot moves, this tab offers to refit.
    - Our VTI shares (Dec 27, Jensen): whole shares on Webull (Settings B41) and Schwab (B42). Saving writes the cells that
      changed and this month's Monthly F = B41 + B42, so the Crow's Nest's invested value (its B7 = the latest Monthly F)
@@ -204,7 +204,7 @@
      The pot = habitsPlan's allowed. Saved budgets give the shares (ChartroomCore.shares); a tap changes a draft on this phone
      only, and Save writes every category's budget for the month in one request. draft = { base: the shares saved on the sheet,
      from: the shares when this category was first tapped, cat: its index, now }, so + then − on one category comes back exactly. */
-  var STEP_KEY = "lv-chart-share-step", stepBy = (function () { try { return localStorage.getItem(STEP_KEY) === "5" ? 5 : 1; } catch (e) { return 1; } })(), draft = null, open = null;
+  var draft = null, open = null;
   function view(d) {
     var list = K.tiles(d.now, d.sums, d.curYm), pot = d.now.allowed, can = d.ym === d.curYm && pot != null && pot > 0 && list.length > 1;
     var saved = K.shares(list.map(function (t) { return t.budget; })), sum = list.reduce(function (t, x) { return t + x.budget; }, 0);
@@ -234,55 +234,65 @@
     if (p > 0) s.appendChild(svgEl("circle", { cx: c, cy: c, r: r, fill: "none", stroke: color, "stroke-width": w, "stroke-linecap": p >= 100 ? "butt" : "round", "stroke-dasharray": (C1 * Math.min(p, 100) / 100) + " " + C1, transform: turn }));
     if (p > 100) { var r2 = r - w / 2 - 1.5 - lap / 2, C2 = 2 * Math.PI * r2; s.appendChild(svgEl("circle", { cx: c, cy: c, r: r2, fill: "none", stroke: mix(color, dark() ? "#ffffff" : "#000000", 0.35), "stroke-width": lap, "stroke-linecap": "round", "stroke-dasharray": (C2 * Math.min(p - 100, 100) / 100) + " " + C2, transform: turn })); }
   }
-  // the opened ring (Jensen's idea, Jan 2): a green + arc over the top, a red − arc under it, the share in white in the middle
-  function dial(t, i, v, used, color) {
-    var box = el("div", "h-dial"), s = svgEl("svg", { viewBox: "0 0 240 240", "aria-hidden": "true" });
-    var arc = function (a0, a1, cls) { var at = function (a) { a = a * Math.PI / 180; return (120 + 98 * Math.cos(a)).toFixed(1) + " " + (120 + 98 * Math.sin(a)).toFixed(1); };
-      s.appendChild(svgEl("path", { d: "M" + at(a0) + " A98 98 0 0 1 " + at(a1), class: cls })); };
-    arc(200, 340, "h-aplus"); arc(20, 160, "h-aminus");
-    s.appendChild(svgEl("circle", { cx: 120, cy: 120, r: 43, class: "h-hub" })); arcs(s, 120, 62, 14, used, color, 7);
-    [["+", 22, "h-asign"], ["−", 218, "h-asign"]].forEach(function (x) { var e = svgEl("text", { x: 120, y: x[1], "text-anchor": "middle", "dominant-baseline": "central", class: x[2] }); e.textContent = x[0]; s.appendChild(e); });
-    var n = svgEl("text", { x: 120, y: 121, "text-anchor": "middle", "dominant-baseline": "central", class: "h-hubpct" }); n.textContent = v.shares[i] + "%"; s.appendChild(n); box.appendChild(s);
-    [["+", "h-dplus", "Raise", 1], ["−", "h-dminus", "Lower", -1]].forEach(function (x) {
-      var b = el("button", x[1]); b.type = "button"; b.setAttribute("aria-label", x[2] + " " + t.name + " by " + stepBy + "%, now " + v.shares[i] + "%"); b.setAttribute("data-k", i + x[0]);
-      b.addEventListener("click", function () { setShare(i, v.shares[i] + x[3] * stepBy); }); box.appendChild(b);
-    });
-    return box;
+  var COLS = 3, panel = null, hold = null;   // COLS as in .h-tiles
+  function amounts(t, i, v) { var spent = Math.max(0, t.spent), avail = v.budgets[i] + (t.carry || 0); return { spent: spent, avail: avail, left: avail - spent, over: spent - avail >= 50 }; }
+  function tile(t, i, v, color) {
+    var a = amounts(t, i, v), on = open === t.name, used = a.avail > 0 ? a.spent / a.avail * 100 : a.spent > 0 ? 200 : 0;
+    var r = el(v.can ? "button" : "div", "h-tile" + (on ? " on" : "")); r.setAttribute("data-cat", t.name);
+    r.appendChild(ringSvg(used, v.can ? v.shares[i] + "%" : t.budget > 0 ? Math.round(used) + "%" : "–", color));
+    r.appendChild(el("span", "h-tn", t.name)); r.appendChild(el("span", "num h-tm", dollars(a.spent) + " of " + dollars(a.avail)));
+    if (v.can) {
+      r.type = "button"; r.setAttribute("data-k", "r" + i); r.setAttribute("aria-expanded", on ? "true" : "false");
+      r.setAttribute("aria-label", t.name + ": " + v.shares[i] + "% of the Habits money, " + dollars(a.spent) + " spent of " + dollars(a.avail) + (on ? ". Close" : ". Change its share"));
+      r.addEventListener("click", function () { open = open === t.name ? null : t.name; paint(); if (panel) panel.el.scrollIntoView({ block: "nearest", behavior: "smooth" }); });
+    }
+    return r;
   }
+  // the slim panel under a row (Jensen, Jan 2): name and what's left, − share +, Cover, Close
+  function makePanel(name) {
+    var p = { name: name, el: el("div", "h-panel") }, top = el("div", "h-ptop"), row = el("div", "h-prow"), txt = el("div", "h-ptxt");
+    p.el.setAttribute("role", "group"); p.el.setAttribute("aria-label", name + "'s share");
+    p.title = el("span", "h-tn"); p.left = el("span", "num h-pleft"); p.note = el("span", "h-tm"); txt.appendChild(p.title); txt.appendChild(p.left); txt.appendChild(p.note); top.appendChild(txt);
+    var x = el("button", "c-btn h-close", "Close"); x.type = "button"; x.addEventListener("click", function () { open = null; paint(); }); top.appendChild(x);
+    p.minus = stepBtn(name, "−", -1); p.pct = el("span", "num h-ppct"); p.pct.setAttribute("aria-live", "polite"); p.plus = stepBtn(name, "+", 1);
+    p.cover = el("button", "c-btn h-cover", "Cover"); p.cover.type = "button"; p.cover.addEventListener("click", function () { var v = view(data), i = indexOf(v, name); setShare(i, v.floor[i], true); });
+    [p.minus, p.pct, p.plus, p.cover].forEach(function (e) { row.appendChild(e); }); p.el.appendChild(top); p.el.appendChild(row);
+    return p;
+  }
+  function indexOf(v, name) { return v.list.map(function (t) { return t.name; }).indexOf(name); }
+  function fillPanel(v, i) {
+    var t = v.list[i], a = amounts(t, i, v), p = panel, give = v.shares.reduce(function (s, x, j) { return s + (j === i ? 0 : Math.max(0, x - v.floor[j])); }, 0);
+    p.title.textContent = t.name; p.left.textContent = a.over ? dollars(-a.left) + " over" : dollars(Math.max(0, a.left)) + " left"; p.left.classList.toggle("over", a.over);
+    p.note.textContent = t.carry ? "includes " + dollars(Math.abs(t.carry)) + (t.carry > 0 ? " saved up" : " behind") : ""; p.note.hidden = !t.carry;
+    p.pct.textContent = v.shares[i] + "%"; p.cover.hidden = !(a.over && give > 0 && v.floor[i] > v.shares[i]);
+    p.cover.setAttribute("aria-label", "Cover " + t.name + " from what the others haven't spent");
+    p.el.style.setProperty("--at", ((i % COLS) + 0.5) / COLS * 100 + "%");   // the notch points at its ring
+  }
+  // one tap = 1%; held down, it keeps going until let go or nothing more can move
+  function stepBtn(name, sign, dir) {
+    var b = el("button", "c-btn h-sbtn", sign), held = false; b.type = "button"; b.setAttribute("aria-label", (dir > 0 ? "Raise " : "Lower ") + name + " by 1%");
+    var go = function () { var v = view(data), i = indexOf(v, name), was = v.shares[i]; if (i < 0 || ctx.busy()) return false; setShare(i, was + dir); return view(data).shares[i] !== was; };
+    b.addEventListener("pointerdown", function (e) { if (e.button) return; held = false; stopHold(); hold = setTimeout(function rep() { held = true; if (go()) hold = setTimeout(rep, 110); else stopHold(); }, 450); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (x) { b.addEventListener(x, stopHold); });
+    b.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+    b.addEventListener("click", function () { if (held) { held = false; return; } go(); });
+    return b;
+  }
+  function stopHold() { clearTimeout(hold); hold = null; }
   function paintTiles(d) {
     var v = view(d), color = groupColor(d.m, "Habits"), box = $("h-tiles"), focus = document.activeElement && document.activeElement.getAttribute("data-k");
     $("h-catsh").textContent = "Habits · " + mon(d.curYm) + " so far";
     $("h-catsnote").textContent = v.can ? "Each category is a share of the " + dollars(v.pot) + " the goal leaves. The ring fills as you spend it. Tap a ring to change its share: the others make room, out of what they haven't spent."
       : d.ym !== d.curYm ? mon(d.curYm) + "'s spending of each budget. The shares start in " + mon(d.ym) + "."
       : v.pot == null ? "Set a goal to split it into shares." : "Reoccurring and Surprises already use the whole goal, so there's nothing to share out.";
-    $("h-steps").hidden = !v.can;
-    document.querySelectorAll("#h-steps [data-by]").forEach(function (b) { b.setAttribute("aria-pressed", +b.getAttribute("data-by") === stepBy ? "true" : "false"); });
     if (!v.can || !v.list.some(function (t) { return t.name === open; })) open = null;
-    box.innerHTML = "";
-    v.list.forEach(function (t, i) {
-      var spent = Math.max(0, t.spent), avail = v.budgets[i] + (t.carry || 0), over = spent - avail, big = open === t.name;
-      var used = avail > 0 ? spent / avail * 100 : spent > 0 ? 200 : 0, r = el("div", "h-tile" + (big ? " open" : "")); r.setAttribute("data-cat", t.name);
-      var label = t.name + ": " + v.shares[i] + "% of the Habits money, " + dollars(spent) + " spent of " + dollars(avail);
-      if (big) r.appendChild(dial(t, i, v, used, color));
-      else {
-        var b = el(v.can ? "button" : "div", "h-ringbtn"); b.appendChild(ringSvg(used, v.can ? v.shares[i] + "%" : t.budget > 0 ? Math.round(used) + "%" : "–", color));
-        if (v.can) { b.type = "button"; b.setAttribute("aria-label", label + ". Change its share"); b.setAttribute("aria-expanded", "false"); b.setAttribute("data-k", i + "r"); b.addEventListener("click", function () { open = t.name; paint(); var x = box.querySelector(".h-tile.open"); if (x) { x.querySelector(".h-dial button").focus({ preventScroll: true }); x.scrollIntoView({ block: "nearest", behavior: "smooth" }); } }); }
-        r.appendChild(b);
-      }
-      r.appendChild(el("span", "h-tn", t.name));
-      r.appendChild(el("span", "num h-tm", dollars(spent) + " of " + dollars(avail)));
-      if (over >= 50) r.appendChild(el("span", "num h-tm over", dollars(over) + " over"));
-      if (t.carry) r.appendChild(el("span", "h-tm", dollars(Math.abs(t.carry)) + (t.carry > 0 ? " saved up" : " behind")));
-      if (big) {
-        var give = v.shares.reduce(function (a, x, j) { return a + (j === i ? 0 : Math.max(0, x - v.floor[j])); }, 0);
-        if (over >= 50 && give > 0 && v.floor[i] > v.shares[i]) {
-          var cv = el("button", "c-btn h-cover", v.floor[i] - v.shares[i] > give ? "Cover what the others can" : "Cover from the others"); cv.type = "button";
-          cv.addEventListener("click", function () { setShare(i, v.floor[i], true); }); r.appendChild(cv);
-        }
-        var dn = el("button", "c-btn h-done", "Close"); dn.type = "button"; dn.addEventListener("click", function () { open = null; paint(); var x = box.querySelector('[data-k="' + i + 'r"]'); if (x) x.focus({ preventScroll: true }); }); r.appendChild(dn);
-      }
-      box.appendChild(r);
-    });
+    // the rings are redrawn; the panel under the opened ring's row stays the same element while it's open, so holding a button works
+    var at = open == null ? -1 : v.list.map(function (t) { return t.name; }).indexOf(open), keep = at >= 0 && panel && panel.name === open && panel.el.parentNode === box ? panel : null;
+    [].slice.call(box.children).forEach(function (x) { if (!keep || x !== keep.el) box.removeChild(x); });
+    if (at < 0) { panel = null; stopHold(); } else if (!keep) { stopHold(); panel = makePanel(open); box.appendChild(panel.el); }
+    var after = at < 0 ? -1 : Math.min(v.list.length, (Math.floor(at / COLS) + 1) * COLS) - 1;   // the last ring of its row
+    v.list.forEach(function (t, i) { var r = tile(t, i, v, color); if (at >= 0 && i <= after) box.insertBefore(r, panel.el); else box.appendChild(r); });
+    if (at >= 0) fillPanel(v, at);
     var bar = $("h-savebar"), note = $("h-savenote"); bar.hidden = !(v.can && (v.changed || v.unfit));
     note.textContent = (v.unfit ? "Saved budgets add up to " + dollars(v.sum) + "; the goal leaves " + dollars(v.pot) + ". " : "") + (v.changed ? "These shares aren't saved yet." : v.unfit ? "Save to fit them to the goal." : "");
     $("h-undo").hidden = !v.changed;
@@ -410,9 +420,6 @@
       $("h-plus").addEventListener("click", function () { step(1); });
       $("h-save").addEventListener("click", save);
       $("h-undo").addEventListener("click", function () { draft = null; paint(); });
-      document.querySelectorAll("#h-steps [data-by]").forEach(function (b) {
-        b.addEventListener("click", function () { stepBy = +b.getAttribute("data-by"); try { localStorage.setItem(STEP_KEY, String(stepBy)); } catch (e) {} paint(); });
-      });
       $("h-shares").addEventListener("submit", function (e) { e.preventDefault(); saveShares(); });
       ["h-webull", "h-schwab"].forEach(function (id) { $(id).addEventListener("input", function () { sharesDirty = true; }); });
       var rz = 0; window.addEventListener("resize", function () { clearTimeout(rz); rz = setTimeout(function () { if (data && mode === "detailed") paintRoom(data, data.plan); }, 150); });
