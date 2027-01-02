@@ -418,6 +418,31 @@
     });
   }
 
+  /* ---------- shares of the Habits pot (Jensen, Jan 2): whole percents that always add up to 100 ---------- */
+  // whole numbers adding up to total, in proportion to x (largest remainders first, then the bigger one)
+  function whole(x, total) {
+    var sum = x.reduce(function (t, v) { return t + v; }, 0), ex = x.map(function (v) { return sum > 0 ? v / sum * total : total / x.length; });
+    var out = ex.map(function (v) { return Math.floor(v + 1e-9); }), left = Math.round(total - out.reduce(function (t, v) { return t + v; }, 0));
+    ex.map(function (v, i) { return [v - out[i], v, i]; }).sort(function (a, b) { return Math.abs(b[0] - a[0]) > 1e-9 ? b[0] - a[0] : b[1] - a[1] || a[2] - b[2]; })
+      .slice(0, left).forEach(function (r) { out[r[2]]++; });
+    return out;
+  }
+  // budgets (cents) → shares; and shares of a pot (cents) → budgets adding up to it exactly (a pot at or below 0 gives $0 each)
+  function shares(cents) { return whole(cents.map(function (c) { return Math.max(0, c || 0); }), 100); }
+  function split(pot, sh) { return pot > 0 ? whole(sh, pot) : sh.map(function () { return 0; }); }
+  // the smallest share that covers what's already spent of each category this month, after what earlier months left or overspent
+  function floors(list, pot) { return list.map(function (t) { var need = Math.max(0, t.spent) - (t.carry || 0); return need > 0 && pot > 0 ? Math.min(100, Math.ceil(need / pot * 100 - 1e-9)) : 0; }); }
+  // base with category i set to target: the others give (or take back) in proportion, but never give money already spent.
+  // i stops at what the others can give, and isn't lowered below its own floor.
+  function rebalance(base, i, target, floor) {
+    var free = base.map(function (b, j) { return j === i ? 0 : Math.max(0, b - floor[j]); }), F = free.reduce(function (t, v) { return t + v; }, 0);
+    var to = Math.max(Math.min(base[i], floor[i]), Math.min(target, base[i] + F)), take = to - base[i];
+    if (!take) return base.slice();
+    var moved = whole(take > 0 ? free : base.map(function (b, j) { return j === i ? 0 : b; }), Math.abs(take));
+    if (take < 0 && !base.some(function (b, j) { return j !== i && b > 0; })) { moved = whole(base.map(function (b, j) { return j === i ? 0 : 1; }), -take); }
+    return base.map(function (b, j) { return j === i ? to : take > 0 ? b - moved[j] : b + moved[j]; });
+  }
+
   // The block chart (Detailed view on the Habits tab, Jensen Dec 28): a squarified treemap. items: [{v: number > 0, ...}],
   // laid out biggest first in the rectangle x, y, w, h; returns [{item, x, y, w, h}] covering it exactly (items with v <= 0 are left out).
   function treemap(items, x, y, w, h) {
@@ -454,7 +479,7 @@
   }
 
   var api = {
-    GOAL_STEP: GOAL_STEP, HABITS_FROM: HABITS_FROM, planMonth: planMonth, goalStep: goalStep, gap: gap, tiles: tiles, treemap: treemap, groupedTreemap: groupedTreemap,
+    GOAL_STEP: GOAL_STEP, HABITS_FROM: HABITS_FROM, planMonth: planMonth, goalStep: goalStep, gap: gap, tiles: tiles, whole: whole, shares: shares, split: split, floors: floors, rebalance: rebalance, treemap: treemap, groupedTreemap: groupedTreemap,
     MONTHS_AHEAD: MONTHS_AHEAD, calWindow: calWindow, eventsUrl: eventsUrl, calEvent: calEvent, agenda: agenda,
     parseTitle: parseTitle, makeTitle: makeTitle, readCode: readCode, tagsFor: tagsFor, beansOf: beansOf, unscored: unscored, weekBeans: weekBeans, GCOLORS: GCOLORS,
     CATS_RANGE: CATS_RANGE, readCats: readCats, gcolor: gcolor, TZ: TZ, REPEATS: REPEATS, repeatOf: repeatOf, ruleFor: ruleFor,

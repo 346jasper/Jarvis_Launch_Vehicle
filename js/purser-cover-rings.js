@@ -7,7 +7,7 @@
 (function (root) {
   "use strict";
   var P = root.PurserPlan, G = root.PurserRings;
-  var EXTRA = ["Groups!A2:C", "Settings!B37", "Monthly!A2:V"];
+  var EXTRA = ["Groups!A2:C", "Settings!B37", "Monthly!A2:V", "Statements!A2:D"];
   var BUDGETS_RANGE = "Budgets!A2:D";
   var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
   var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -48,7 +48,7 @@
       var v = both[0];
       var groups = P.buildModel({ groups: v[0] }).groups;
       var rate = v[1] && v[1][0] && typeof v[1][0][0] === "number" ? v[1][0][0] : null;
-      extra = { groups: groups, rate: rate, monthly: v[2] || [], budgets: both[1], history: both[2] }; extraErr = "";
+      extra = { groups: groups, rate: rate, monthly: v[2] || [], statements: v[3] || [], budgets: both[1], history: both[2] }; extraErr = "";
     }, function (e) { extra = null; extraErr = (e && e.message) || String(e); });
   }
   // Round 6: everything a month's budgets need (PurserBudgets.monthBudgets), for the rings, The Tally and Scribe's line
@@ -56,7 +56,7 @@
     var B = root.PurserBudgets; if (!B || !m) return null;
     var read = extra && extra.budgets ? B.readRows(extra.budgets, m) : { rows: [], problems: [] };
     if (extra && !extra.budgets) read.problems.push("The Budgets tab couldn't be read, so the Categories budgets are used.");
-    if (B.readHistory) { var h = B.readHistory(extra && extra.history, m); m.history = h; read.problems = read.problems.concat(h.problems); }
+    if (B.readHistory) { var h = B.readHistory(extra && extra.history, m); m.history = h; m.full = B.fullMonths(extra && extra.statements); read.problems = read.problems.concat(h.problems); }
     return { rows: read.rows, problems: read.problems, rate: extra ? extra.rate : null, firstYm: firstMonthly(), raw: extra ? extra.budgets : null };
   }
   function monthBudgets(m, ym) {

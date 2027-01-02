@@ -16,7 +16,7 @@
   var GROUPS = ["Habits", "Reoccurring", "Surprises", "Tithe", "Income", "Other"];
   var OLD_GROUP = { "Reoccuring": "Reoccurring", "Giving": "Tithe" };
   var MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:G", "Accounts!A2:F", "Ledger!A2:N", "Statements!A2:D", "'Statement Inbox'!A2:I"];
+  var RANGES = ["Settings!B1:B26", "Vendors!A2:C", "Categories!A2:I", "Accounts!A2:F", "Ledger!A2:N", "Statements!A2:D", "'Statement Inbox'!A2:I"];
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }

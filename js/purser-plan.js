@@ -65,6 +65,8 @@
       // Dec 31 (Jensen): F Ends = the first month a category is no longer used: no budget or column from then on, and no picker
       // offers it. Clear the cell to bring it back. G Rolls over from = the first month its unspent (or overspent) budget carries on.
       var ends = monthOf(r[5]), rolls = monthOf(r[6]); if (ends) c.ends = ends; if (rolls) c.rolls = rolls;
+      // Jan 2 2027 (Jensen): H Starts at = the amount a Reoccurring average begins from; I Real months needed (see PurserBudgets)
+      if (typeof r[7] === "number" && r[7] >= 0) c.starts = Math.round(r[7] * 100); if (typeof r[8] === "number" && r[8] > 0) c.needs = r[8];
       m.cats.push(c); m.cmap[lc(name)] = c;
     });
     (raw.accounts || []).forEach(function (r) { var a = clean(r[0]); if (a) m.accounts.push({ name: a, usedBy: clean(r[1]), color: hexOr(r[4], ""), short: clean(r[5]) }); });

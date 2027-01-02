@@ -7,9 +7,15 @@
      - Worked out, never stored: the Surprises categories except Unassigned (Auto, Medical, Travel, Misc) = their
        average over the finished months before that month, up to 12, from the first Monthly month on (August 2026; that
        first month uses D); the Tithe budget = Settings B37 x that month's checks received (WET Design + Haley's Job).
-     - From January 2027 on (RULES_FROM; Jensen, Dec 27) every Reoccurring category is an average too, over up to 6 finished months
-       (so the six-month insurance bill is always in it), and so are the two checks, over up to 3; Surprises keep 12, steady
-       against what's random (Jensen, Dec 31). Earlier months keep their typed budgets. Habits stay typed.
+     - From January 2027 on (RULES_FROM; Jensen, Dec 27) every Reoccurring category is an average too, over 6 months
+       (so the six-month insurance bill is always in it); Surprises keep 12, steady against what's random (Jensen, Dec 31).
+       Earlier months keep their typed budgets. Habits stay typed.
+     - Reoccurring starts from Categories H (Jensen, Jan 2): six months at that amount, each replaced in turn by a real month
+       from January 2027 on. A real month counts only once every account's statements cover all of it (fullMonths, from the
+       Statements tab, set as m.full). Categories I = the real months needed before any count (Insurance 6: its bill comes
+       twice a year, so fewer would read too low). A category with no H averages its finished months, as before.
+     - The two checks (Jensen, Jan 2): the average of the last 6 WET checks x 26 / 12 and the last 12 of Haley's x 52 / 12, so a
+       month with an extra check or a late deposit doesn't move them. Two checks on one day at the cut: the smaller counts.
      - Rolls over (Categories G, the first month; Jensen, Dec 31: every Habits category from January 2027): a typed budget whose month starts
        with what the months before left: the sum of (that month's budget - its spending) since G, below 0 when overspent.
        cents = base + carry is what can be spent that month (rings, The Tally, Scribe); base alone is the month's own budget,
@@ -32,7 +38,7 @@
   var UNASSIGNED = "Unassigned";
   var ATTENTION = "Attention needed";   // Groups name (Dec 20): Unassigned and Work expense, kept out of Surprises
   var WINDOW = 12;                             // months in the Surprises average: big, random costs need a long one (Jensen)
-  var JOB_WINDOW = 3;                          // months in the checks' averages (Jensen, Dec 27)
+  var CHECKS = { "wet design": { n: 6, perYear: 26 }, "haley's job": { n: 12, perYear: 52 } };   // checks averaged, and paid a year (Jensen, Jan 2)
   var REOCCURRING_WINDOW = 6;                  // and in each Reoccurring one: a cut shows fairly soon, and the six-month insurance bill is always in it once (Jensen, Dec 31)
   var RULES_FROM = "2027-01";                  // the first month whose Reoccurring and check budgets are averages (Jensen, Dec 27)
   var TAB = "Budgets";
@@ -101,6 +107,34 @@
     return P.money(base) + " a month" + (carry > 0 ? ", plus " + P.money(carry) + " saved from earlier months." : carry < 0 ? ", minus " + P.money(-carry) + " overspent in earlier months." : "; what's left each month rolls into the next.");
   }
   function carryShort(carry) { return P.money(Math.abs(carry)) + (carry > 0 ? " saved up" : " behind"); }   // for lists
+  // months ("yyyy-mm") every account's statements cover from the first day to the last. values = Statements A2:D as read.
+  // An account counts once it has a statement; one we stop using would hold every later month back.
+  function fullMonths(values) {
+    var by = {}, out = {}, last = null, key = function (v) { return typeof v === "number" ? P.serialToKey(v) : /^\d{4}-\d{2}-\d{2}/.test(P.clean(v)) ? P.clean(v).slice(0, 10) : null; };
+    (values || []).forEach(function (r) {
+      var a = lc(P.clean(r && r[0])), f = a && key(r[1]), t = a && key(r[2]); if (!a || !f || !t) return;
+      (by[a] = by[a] || []).push([P.keyToSerial(f), P.keyToSerial(t)]); if (!last || t > last) last = t;
+    });
+    var accts = Object.keys(by); if (!accts.length) return out;
+    accts.forEach(function (a) { by[a].sort(function (x, y) { return x[0] - y[0]; }); });
+    for (var ym = RULES_FROM; ym <= last.slice(0, 7); ym = addMonths(ym, 1)) {
+      var a0 = P.keyToSerial(ym + "-01"), a1 = P.keyToSerial(addMonths(ym, 1) + "-01");
+      if (accts.every(function (a) { var at = a0; by[a].forEach(function (s) { if (s[0] <= at && s[1] >= at) at = s[1] + 1; }); return at >= a1; })) out[ym] = true;
+    }
+    return out;
+  }
+  // a job's monthly pay from its last checks dated in month ym or earlier → {cents, checks} or null
+  function checkPay(m, name, ym) {
+    var k = CHECKS[lc(name)], list = [];
+    m.rows.forEach(function (r) {
+      if (typeof r[C.date] !== "number" || lc(P.rowCat(m, r)) !== lc(name) || P.serialToKey(r[C.date]).slice(0, 7) > ym) return;
+      var cents = P.toCents(r[C.amount]); if (cents > 0) list.push([r[C.date], cents]);
+    });
+    if (!k || !list.length) return null;
+    list.sort(function (a, b) { return b[0] - a[0] || a[1] - b[1]; });
+    list = list.slice(0, k.n);
+    return { cents: Math.round(list.reduce(function (t, x) { return t + x[1]; }, 0) / list.length * k.perYear / 12), checks: list.length };
+  }
   // every budget for one month. rows = readRows(...).rows; rate = Settings B37 (0.1) or null; firstYm = first Monthly month ("2026-08")
   // nowYm (optional, "yyyy-mm") = the month in progress: an average never counts it or a later one, so a budget for a month
   // further ahead uses finished months only.
@@ -120,9 +154,19 @@
           }
           b.cents = b.base + b.carry;
         }
+      } else if (how === "average" && isJob(c.name)) {
+        var pay = checkPay(m, c.name, ym);
+        if (pay) { b.cents = pay.cents; b.checks = pay.checks; } else { b.cents = startBudget(c); b.how = "start"; }
+      } else if (how === "average" && c.starts != null && P.normGroup(c.group) === "Reoccurring") {
+        var upTo = nowYm && nowYm < ym ? nowYm : ym, real = [];
+        for (var z = addMonths(upTo, -1); z >= RULES_FROM && real.length < REOCCURRING_WINDOW; z = addMonths(z, -1)) if (m.full && m.full[z]) real.push(z);
+        if (real.length < (c.needs || 0)) real = [];
+        b.months = real.length; b.starts = REOCCURRING_WINDOW - real.length; b.startCents = c.starts;
+        b.cents = Math.round((real.reduce(function (t, y) { return t + (sums[lc(c.name) + "|" + y] || 0); }, 0) + b.starts * c.starts) / REOCCURRING_WINDOW);
+        if (real.length) { b.to = real[0]; b.from = real[real.length - 1]; }
       } else if (how === "average") {
         var months = [], hist = P.normGroup(c.group) === "Surprises" && m.history && ym >= HISTORY_FROM ? m.history.months : null, used = 0;
-        var end = nowYm && nowYm < ym ? nowYm : ym, span = isJob(c.name) ? JOB_WINDOW : P.normGroup(c.group) === "Reoccurring" ? REOCCURRING_WINDOW : WINDOW;
+        var end = nowYm && nowYm < ym ? nowYm : ym, span = P.normGroup(c.group) === "Reoccurring" ? REOCCURRING_WINDOW : WINDOW;
         for (var k = 1; k <= span; k++) {
           var y = addMonths(end, -k);
           if (firstYm && y < firstYm) { if (hist && hist[y]) { months.push(y); used++; } continue; }
@@ -202,7 +246,7 @@
   // → { ym, goal, income (the checks' budget, before tithe), aim = goal x income, reoccurring, surprises,
   //     allowed = aim - reoccurring - surprises (below 0 when they already pass the aim), habits = the Habits budgets' sum,
   //     left = allowed - habits, meets, share = (reoccurring + surprises + habits) / income,
-  //     months / incomeMonths = finished months behind the spending and the check averages (0 = typed budgets), cats: [{name, cents|null, how, since}], problems }
+  //     months = real months behind the Reoccurring averages, starts = starting months still in them (Categories H), checks = {job: checks averaged}, cats: [{name, cents|null, how, since}], problems }
   // allowed, left and meets are null without a goal or a check budget. Amounts in cents; a budget at or below 0 counts as 0, as in the rings.
   function habitsPlan(m, reads, ym, todayK) {
     var read = readRows(reads.budgets, m), rate = reads.rate; while (Array.isArray(rate)) rate = rate[0];
@@ -211,13 +255,13 @@
     var inGroup = function (g) { return m.cats.filter(function (c) { return c.kind === "Expense" && P.normGroup(c.group) === g && !P.ended(c, ym); }); };
     var sum = function (g) { return inGroup(g).reduce(function (t, c) { var x = planCents(bud.cat[lc(c.name)]); return t + (x > 0 ? x : 0); }, 0); };
     var out = { ym: ym, goal: goal, income: bud.jobs, aim: null, reoccurring: sum("Reoccurring"), surprises: sum("Surprises"), allowed: null,
-      habits: sum("Habits"), left: null, meets: null, share: null, months: 0, surpriseMonths: 0, historyMonths: 0, incomeMonths: 0, problems: read.problems,
+      habits: sum("Habits"), left: null, meets: null, share: null, months: 0, starts: 0, surpriseMonths: 0, historyMonths: 0, checks: {}, problems: read.problems,
       cats: inGroup("Habits").map(function (c) { var b = bud.cat[lc(c.name)]; var o = { name: c.name, cents: planCents(b), how: b.how, since: b.since || null }; if (b.carry != null) { o.carry = b.carry; o.avail = b.cents; } return o; }) };
-    JOBS.forEach(function (j) { var b = bud.cat[lc(j)]; if (b && b.months > out.incomeMonths) out.incomeMonths = b.months; });
+    JOBS.forEach(function (j) { var b = bud.cat[lc(j)]; if (b && b.checks) out.checks[j] = b.checks; });
     // each Reoccurring and Surprises category's budget too (Dec 27: the Chartroom's detailed bar)
     out.groupCats = {};
     ["Reoccurring", "Surprises"].forEach(function (g) { out.groupCats[g] = inGroup(g).map(function (c) { var x = bud.cat[lc(c.name)].cents; return { name: c.name, cents: x > 0 ? x : 0 }; }); });
-    inGroup("Reoccurring").forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.months) out.months = b.months; });
+    inGroup("Reoccurring").forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.months) out.months = b.months; if (b.starts != null) out.starts = Math.max(out.starts, REOCCURRING_WINDOW - out.months); });
     inGroup("Surprises").forEach(function (c) { var b = bud.cat[lc(c.name)]; if (b.months > out.surpriseMonths) out.surpriseMonths = b.months; if (b.history > out.historyMonths) out.historyMonths = b.history; });
     if (out.income > 0) {
       out.share = (out.reoccurring + out.surprises + out.habits) / out.income;
@@ -227,6 +271,21 @@
       }
     }
     return out;
+  }
+
+  // several budgets at once, for the Chartroom's shares (Jan 2): list = [{cat, cents}] ($0 allowed), one Budgets row each, in
+  // place where this month already has one, the rest on new rows one after another → {ops} or {why}
+  function shareOps(m, values, list, ym, who, todayK, where) {
+    var vals = (values || []).slice(), ops = [], why = null;
+    list.forEach(function (x) {
+      if (why) return;
+      var r = changeOps(m, vals, x.cat, ym, x.cents > 0 ? x.cents : 1, "", who, todayK, where);
+      if (r.why) { why = r.why; return; }
+      r.ops[2].v = Math.max(0, x.cents) / 100; ops = ops.concat(r.ops);
+      while (vals.length < r.row - 1) vals.push([]);
+      vals[r.row - 2] = r.ops.map(function (o) { return o.v; });
+    });
+    return why ? { why: why } : { ops: ops };
   }
 
   // the cells a change writes: the existing row for this month and category is updated in place, else a new row at the end.
@@ -250,7 +309,7 @@
     ] };
   }
 
-  var api = { HISTORY_RANGE: HISTORY_RANGE, HISTORY_FROM: HISTORY_FROM, readHistory: readHistory, JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, JOB_WINDOW: JOB_WINDOW, REOCCURRING_WINDOW: REOCCURRING_WINDOW, RULES_FROM: RULES_FROM, TAB: TAB, READS: READS, carryText: carryText, carryShort: carryShort, addMonths: addMonths, howOf: howOf, readRows: readRows,
+  var api = { HISTORY_RANGE: HISTORY_RANGE, HISTORY_FROM: HISTORY_FROM, readHistory: readHistory, JOBS: JOBS, UNASSIGNED: UNASSIGNED, WINDOW: WINDOW, CHECKS: CHECKS, fullMonths: fullMonths, checkPay: checkPay, shareOps: shareOps, REOCCURRING_WINDOW: REOCCURRING_WINDOW, RULES_FROM: RULES_FROM, TAB: TAB, READS: READS, carryText: carryText, carryShort: carryShort, addMonths: addMonths, howOf: howOf, readRows: readRows,
     monthSums: monthSums, monthBudgets: monthBudgets, budgetFor: budgetFor, editable: editable, changeOps: changeOps,
     firstMonth: firstMonth, readGoal: readGoal, habitsPlan: habitsPlan };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

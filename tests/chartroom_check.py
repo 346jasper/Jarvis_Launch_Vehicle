@@ -40,7 +40,7 @@ GROUPS = [["Income", "#22A04B", 1], ["Reoccurring", "#E6A700", 2], ["Habits", "#
 def lrow(dt, vendor, amt): return [dt, vendor, amt, "Chk", "", "", "", "", "", "", "", "Jensen", "", ""]
 LEDGER = []
 for (y, m), auto in zip([(2026, 9), (2026, 10), (2026, 11), (2026, 12)], [300, 0, 600, 300]):
-    LEDGER += [lrow(d(y, m, 1), "Employer A", 5000), lrow(d(y, m, 2), "Employer B", 3000), lrow(d(y, m, 3), "Landlord", 2000), lrow(d(y, m, 4), "Power Co", 100)]
+    LEDGER += [lrow(d(y, m, 1), "Employer A", 2312.29), lrow(d(y, m, 2), "Employer B", 690.01), lrow(d(y, m, 3), "Landlord", 2000), lrow(d(y, m, 4), "Power Co", 100)]
     if auto: LEDGER.append(lrow(d(y, m, 9), "Garage", auto))
     LEDGER.append(lrow(d(y, m, 10), "Market", 500))
 LEDGER += [lrow(d(2027, 1, 5), "Market", 150), lrow(d(2027, 1, 6), "Cafe", 300)]   # January's spending so far (shows once it's January)
@@ -51,7 +51,7 @@ def fresh_tabs(cards=None):
          "Categories": [["Category", "Group", "Kind", "Monthly budget"]] + copy.deepcopy(CATS), "Vendors": [["Vendor", "Default category", "Notes"]] + copy.deepcopy(VENDORS),
          "Accounts": [["Account", "Used by", "Type"], ["Chk", "J&H", "Checking"]], "Ledger": [["Date"]] + copy.deepcopy(LEDGER),
          "Groups": [["Group", "Color", "Order"]] + copy.deepcopy(GROUPS), "Monthly": [["Month"]] + copy.deepcopy(MONTHLY),
-         "Budgets": [["Month", "Category", "Budget", "Notes"]], "Crow's Nest": copy.deepcopy(NEST),
+         "Statements": [["Account", "From", "To", "Notes"]], "Budgets": [["Month", "Category", "Budget", "Notes"]], "Crow's Nest": copy.deepcopy(NEST),
          "Wish List": [["Title", "Vendor", "Price", "Need", "Posted by", "Posted", "Got", "Got by"]],
          "Surprises History": [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]],
          "Calendar Categories": [["Category", "Google color", "Notes"], ["Fitness", "Sage", ""], ["Fun", "lavender", ""], ["Oops", "Teal", ""]]}
@@ -513,14 +513,15 @@ with sync_playwright() as p:
     hd = page.evaluate("() => window.__chartroom.habits()")
     check(hd and hd["ym"] == "2027-01", "Habits plans January 2027 before Jan 1 (%s)" % (hd and hd["ym"]))
     pl = hd["plan"]
-    check(pl["income"] == 800000 and pl["incomeMonths"] == 3, "paychecks: the 3-month average, $8,000 (%s over %s)" % (pl["income"], pl["incomeMonths"]))
+    check(pl["income"] == 800000 and pl["checks"] == {"WET Design": 4, "Haley's Job": 4} and "(Jensen's last 4 checks, Haley's last 4 checks)" in txt(page, "#h-goalnote"), "paychecks: each job's last checks over a year's pay days, $8,000 (%s over %s)" % (pl["income"], pl["checks"]))
     check(pl["reoccurring"] == 210000 and pl["surprises"] == 30000 and pl["months"] == 3, "Reoccurring $2,100 and Surprises $300: averages of the 3 finished months (%s, %s, %s)" % (pl["reoccurring"], pl["surprises"], pl["months"]))
     check(pl["habits"] == 80000 and pl["allowed"] == 160000 and pl["left"] == 80000 and pl["meets"], "goal 50%: $4,000 − $2,400 = $1,600 allowed, $800 budgeted, $800 to spare")
     check(txt(page, "#h-month") == "January 2027" and txt(page, "#h-monthnote") == "The plan for next month", "header: January 2027, the plan for next month")
     check(txt(page, "#h-goal") == "50%" and "$8,000" in txt(page, "#h-goalnote") and "$4,000" in txt(page, "#h-goalnote"), "goal card: 50% of $8,000 = $4,000")
+    check(txt(page, ".h-goal + p") and "The 50% includes our 10% tithe, so 40% is left to invest" in txt(page, "#h-goalnote"), "and it says the tithe is part of the savings rate (%r)" % txt(page, "#h-goalnote"))
     rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
-    check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the math rows (%s)" % rows)
-    check("Under the goal by $800 a month" in txt(page, "#h-gap") and "under" in page.get_attribute("#h-gap", "class"), "under the goal: says so, by how much")
+    check(rows == ["Spending limit", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the math rows (%s)" % rows)
+    check("Under the limit by $800 a month" in txt(page, "#h-gap") and "under" in page.get_attribute("#h-gap", "class"), "under the goal: says so, by how much")
     segs = page.evaluate("() => [...document.querySelectorAll('#h-bar .h-seg')].map(s => getComputedStyle(s).backgroundColor)")
     check(segs == ["rgb(230, 167, 0)", "rgb(221, 43, 34)", "rgb(239, 122, 18)"], "simple bar in each group's Groups color: Reoccurring, Surprises, Habits (%s)" % segs)
     page.click(".h-mode [data-mode=detailed]"); wait(page, 100)
@@ -539,7 +540,7 @@ with sync_playwright() as p:
     rm = by["Room"]
     check(abs(rm["y"]) < 1 and abs(rm["h"] - H) < 1 and abs(rm["x"] + rm["w"] - W) < 1 and abs(rm["w"] / W - 0.6) < 0.005, "Room left is a full-height strip down the right, 60%% wide (%s)" % rm)
     gl = page.evaluate("() => { var b = document.getElementById('h-blocks').getBoundingClientRect(), g = document.querySelector('#h-blocks .h-goalline'); if (!g) return null; var r = g.getBoundingClientRect(); return [(r.left + r.width / 2 - b.left) / b.width, g.textContent]; }")
-    check(gl and abs(gl[0] - 0.5) < 0.01 and gl[1] == "Goal 50%", "the dashed goal line crosses at goal / paychecks: $4,000 of $8,000, inside Room left since we're under (%s)" % gl)
+    check(gl and abs(gl[0] - 0.5) < 0.01 and gl[1] == "Save 50%", "the dashed goal line crosses at goal / paychecks: $4,000 of $8,000, inside Room left since we're under (%s)" % gl)
     def together(names):
         bs = [by[n] for n in names]; x0 = min(b["x"] for b in bs); y0 = min(b["y"] for b in bs); x1 = max(b["x"] + b["w"] for b in bs); y1 = max(b["y"] + b["h"] for b in bs)
         return abs((x1 - x0) * (y1 - y0) - sum(area(b) for b in bs)) < 2
@@ -553,7 +554,7 @@ with sync_playwright() as p:
     page.click("#h-blocks .h-blk[aria-label^='Utilities']"); wait(page, 50)
     check(txt(page, "#h-blocksnote") == "" and not page.query_selector("#h-blocks .h-blk.on"), "tap it again: cleared")
     rows = page.evaluate("() => [...document.querySelectorAll('#h-rows > span')].map(s => s.textContent)")
-    check(rows == ["Goal", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the rows stay as in Simple (%s)" % rows)
+    check(rows == ["Spending limit", "$4,000", "Reoccurring · avg 3 mo", "−$2,100", "Surprises · avg 3 mo", "−$300", "Most Habits allowed", "$1,600", "Habits budgets", "$800"], "the rows stay as in Simple (%s)" % rows)
     page.screenshot(path=SHOTS + "/chartroom-habits-detailed-390-light.png", full_page=True)
     page.reload(); wait(page, 900)
     check(page.get_attribute(".h-mode [data-mode=detailed]", "aria-pressed") == "true" and len(page.query_selector_all("#h-blocks .h-blk")) == 6, "the phone remembers Detailed")
@@ -561,9 +562,9 @@ with sync_playwright() as p:
     check(len(page.query_selector_all("#h-bar .h-seg")) == 3 and page.is_visible("#h-bar") and page.is_hidden("#h-blocks") and page.is_hidden("#h-legend"), "back to Simple: the bar, three segments, no blocks")
     ring = page.evaluate("() => { var c = document.querySelectorAll('#h-tiles .h-tile svg circle')[1]; return c ? c.getAttribute('stroke') : null; }")
     check(ring in ("#ef7a12", "#EF7A12"), "the rings use the Habits group's color, as on the Cover (%s)" % ring)
-    tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent])")
-    check(tl == [["Groceries", "$500 of $600", "83%"], ["Restaurants", "$0 of $200", "0%"], ["Productivity", "$0 of —", "–"]] and txt(page, "#h-catsh") == "Habits · December so far",
-          "before Jan 1 the rings show December: its spending of each budget (%s)" % tl)
+    tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent, t.querySelectorAll('button').length])")
+    check(tl == [["Groceries", "$500 of $600", "83%", 0], ["Restaurants", "$0 of $200", "0%", 0], ["Productivity", "$0 of $0", "–", 0]] and txt(page, "#h-catsh") == "Habits · December so far" and not visible(page, "#h-savebar"),
+          "before Jan 1 the rings show December's spending, with nothing to change (%s)" % tl)
     port = page.evaluate("() => [...document.querySelectorAll('#h-port .h-half')].map(h => h.textContent)")
     check(len(port) == 2 and "years" in port[0] and "12% growth covers overhead" in port[0] and "4% rule covers overhead" in port[1], "porthole: both horizons (%s)" % port)
     check("$3,200" in txt(page, "#h-portnote") and "$4,000" in txt(page, "#h-portnote") and "Horizon check" not in txt(page, "#h-portnote"), "porthole overhead $3,200 (Reoccurring + Surprises + Habits) against $4,000 now; the sheet agrees")
@@ -572,23 +573,23 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS + "/chartroom-habits-390-light.png", full_page=True)
     # the goal: 5% a tap, stepped from a fresh read
     n = len(log["updates"])
-    page.click("#h-minus"); wait(page, 600)
-    check(log["updates"][n:] == [("Settings!B40", [[0.45]])] and txt(page, "#h-goal") == "45%", "− writes Settings B40 = 45%, read back")
+    page.click("#h-plus"); wait(page, 600)
+    check(log["updates"][n:] == [("Settings!B40", [[0.45]])] and txt(page, "#h-goal") == "55%", "+ saves 5% more: writes Settings B40 = 45%, read back")
     TABS["Settings"][39][1] = 0.40   # the other phone moved it meanwhile
-    page.click("#h-minus"); wait(page, 600)
+    page.click("#h-plus"); wait(page, 600)
     check(log["updates"][-1] == ("Settings!B40", [[0.35]]), "the step starts from the cell as it is now (40% on the sheet → 35%)")
-    page.click("#h-minus"); wait(page, 600)
-    check(txt(page, "#h-goal") == "30%" and "Over the goal by $800 a month" in txt(page, "#h-gap") and "alone use" not in txt(page, "#h-gap"), "goal 30%: over by $800, room for Habits exactly $0")
-    page.click("#h-minus"); wait(page, 600)
-    check(txt(page, "#h-goal") == "25%", "goal now 25%")
-    check("Over the goal by $1,200 a month" in txt(page, "#h-gap") and "Reoccurring and Surprises alone use 30%" in txt(page, "#h-gap") and "we'd meet a 40% goal" in txt(page, "#h-gap"),
+    page.click("#h-plus"); wait(page, 600)
+    check(txt(page, "#h-goal") == "70%" and "Over the limit by $800 a month" in txt(page, "#h-gap") and "alone use" not in txt(page, "#h-gap"), "goal 30%: over by $800, room for Habits exactly $0")
+    page.click("#h-plus"); wait(page, 600)
+    check(txt(page, "#h-goal") == "75%", "savings rate now 75%")
+    check("Over the limit by $1,200 a month" in txt(page, "#h-gap") and "Reoccurring and Surprises alone use 30%" in txt(page, "#h-gap") and "we'd save 60%" in txt(page, "#h-gap"),
           "over the goal: by $1,200, what Reoccurring + Surprises alone take, and the goal these budgets meet (%s)" % txt(page, "#h-gap"))
     check("over" in page.get_attribute("#h-gap", "class") and "scold" not in txt(page, "#h-gap").lower(), "over: an orange edge, plain words")
     page.screenshot(path=SHOTS + "/chartroom-habits-over-390-light.png", full_page=True)
     TABS["Settings"][39][1] = 1.0
     page.reload(); wait(page, 900)
-    n = len(log["updates"]); page.click("#h-plus"); wait(page, 600)
-    check(len(log["updates"]) == n and "stays at 100%" in txt(page, "#c-msg"), "+ at 100% writes nothing")
+    n = len(log["updates"]); page.click("#h-minus"); wait(page, 600)
+    check(len(log["updates"]) == n and "stays at 0%" in txt(page, "#c-msg"), "− at a 0% savings rate writes nothing")
     TABS["Settings"][39][1] = 0.5
     # our VTI shares (Dec 27): Webull B41, Schwab B42, whole shares; saving also writes this month's Monthly F
     check(page.input_value("#h-webull") == "20" and page.input_value("#h-schwab") == "0" and "20 shares in all" in txt(page, "#h-sharesnote") and "$50,000" in txt(page, "#h-sharesnote"),
@@ -616,52 +617,102 @@ with sync_playwright() as p:
     check(page.evaluate("() => window.__chartroom.habits().plan.surprises") == 30000 and visible(page, "#h-body"), "with no Surprises History tab the tab still works, without history")
     TABS["Surprises History"] = [["Month", "Auto", "Medical", "Travel", "Misc", "Notes"]]
     page.reload(); wait(page, 900)
-    # a budget changed before Jan 1 is saved for December, and January starts with it (Jensen, Dec 27)
-    page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)
-    check(visible(page, "#h-edit") and txt(page, "#h-editlab") == "Groceries budget from December 2026 (January starts with it)" and page.input_value("#h-amt") == "600.00",
-          "tapping a ring opens its budget from December on (%s)" % txt(page, "#h-editlab"))
-    page.fill("#h-amt", "650"); page.click("#h-save"); wait(page, 900)
-    check(TABS["Budgets"][1] == [d(2026, 12, 1), "Groceries", 650, "Changed on The Chartroom by Jensen, 2026-12-27."], "saved as a December Budgets row (%s)" % TABS["Budgets"][1])
-    hd = page.evaluate("() => window.__chartroom.habits()")
-    check(hd["plan"]["habits"] == 85000 and hd["now"]["habits"] == 85000 and "$500 of $650" in txt(page, "#h-tiles"), "January's plan and December's ring both use $650 now")
-    TABS["Budgets"].append([d(2027, 1, 1), "Productivity", 200, "Starting budget."])   # January's own row (as on the real sheet)
-    page.reload(); wait(page, 900)
-    page.locator("#h-tiles .h-tile").nth(2).click(); wait(page, 200)
-    check("January has its own budget of $200 and keeps it" in txt(page, "#h-editlab"), "a category with its own January row says January keeps it (%s)" % txt(page, "#h-editlab"))
-    page.fill("#h-amt", "50"); page.click("#h-save"); wait(page, 900)
-    hd = page.evaluate("() => window.__chartroom.habits()")
-    check(hd["now"]["habits"] == 90000 and hd["plan"]["habits"] == 85000 + 20000, "December's Productivity is $50, January keeps its $200")
     check(not page._errs, "no page errors (%s)" % page._errs)
     page.context.close()
     TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
 
-    # ---------- 10c. Habits in January: budgets can be changed ----------
-    page = new_page(tab="habits", now=datetime(2027, 1, 15, 12, 0, tzinfo=LA))
+    # ---------- 10c. Habits as shares of the pot, on rings that open (Jensen, Jan 2) ----------
+    TABS["Categories"][4] += ["", "", "", 1900]; TABS["Categories"][5] += ["", "", "", 100]   # starting amounts (Categories H): Rent, Utilities
+    TABS["Categories"] += [["Beauty", "Habits", "Expense", 200, "", "", d(2027, 1, 1)]]; TABS["Vendors"].append(["Salon", "Beauty"])
+    JAN = dict(tab="habits", now=datetime(2027, 1, 15, 12, 0, tzinfo=LA))
+    page = new_page(**JAN)
+    sh = lambda: page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.dataset.cat, t.querySelector('.h-tm').textContent, t.querySelector('.h-rpct').textContent])")
+    pcts = lambda: [x[2] for x in sh()]
+    tile = lambda name: page.locator("#h-tiles .h-tile[data-cat='%s']" % name)
+    def tap(name, k):
+        if tile(name).get_attribute("aria-expanded") != "true": tile(name).click()
+        page.locator(".h-panel .h-sbtn").nth(1 if k == "+" else 0).click()
     hd = page.evaluate("() => window.__chartroom.habits()")
     check(hd["ym"] == "2027-01" and txt(page, "#h-monthnote") == "This month", "on Jan 15 the tab is this month's")
-    tl = page.evaluate("() => [...document.querySelectorAll('#h-tiles .h-tile')].map(t => [t.querySelector('.h-tn').textContent, t.querySelector('.h-tm').textContent, t.querySelector('text').textContent, t.querySelectorAll('circle').length])")
-    check(tl[0] == ["Groceries", "$150 of $600", "25%", 2] and tl[1] == ["Restaurants", "$300 of $200", "150%", 3], "rings: spent this month; over 100%% gets the inner lap (%s)" % tl)
-    page.locator("#h-tiles .h-tile").first.click(); wait(page, 200)
-    check(visible(page, "#h-edit") and txt(page, "#h-editlab") == "Groceries budget from January 2027" and page.input_value("#h-amt") == "600.00", "tapping a ring opens its budget, filled in")
-    page.fill("#h-amt", "650"); page.click("#h-save"); wait(page, 900)
-    b2 = TABS["Budgets"][1] if len(TABS["Budgets"]) > 1 else None
-    check(b2 and b2[0] == d(2027, 1, 1) and b2[1] == "Groceries" and b2[2] == 650 and b2[3] == "Changed on The Chartroom by Jensen, 2027-01-15.",
-          "the Budgets tab gets one row, as The Tally writes it: month, category, budget, note (%s)" % (b2,))
-    check(all(x[0] == "Budgets" for x in log["structural"]) and "Saved and read back" in txt(page, "#c-msg") and not visible(page, "#h-edit"), "only the Budgets tab is written; read back; the editor closes")
-    check(page.evaluate("() => window.__chartroom.habits().plan.habits") == 85000, "Habits budgets now $850")
-    page.locator("#h-tiles .h-tile").first.click(); page.fill("#h-amt", "700"); page.click("#h-save"); wait(page, 900)
-    check(len(TABS["Budgets"]) == 2 and TABS["Budgets"][1][2] == 700, "changing it again updates the same row, no second row")
-    page.locator("#h-tiles .h-tile").first.click(); page.fill("#h-amt", "abc"); page.click("#h-save"); wait(page, 300)
-    check("should look like 12.34" in txt(page, "#h-editerr"), "a bad amount says so, nothing written")
-    page.click("#h-cancel")
-    check(not page._errs, "no page errors (%s)" % page._errs)
-    page.context.close()
-    state["email"] = "haley.test@example.com"
-    page = new_page(tab="habits", now=datetime(2027, 1, 15, 12, 0, tzinfo=LA))
-    page.locator("#h-tiles .h-tile").nth(2).click(); page.fill("#h-amt", "200"); page.click("#h-save"); wait(page, 900)
-    check(TABS["Budgets"][2][1] == "Productivity" and TABS["Budgets"][2][2] == 200 and "by Haley" in TABS["Budgets"][2][3], "Haley can set a budget too (Productivity $200)")
-    page.context.close()
+    check(hd["plan"]["reoccurring"] == 200000 and hd["plan"]["allowed"] == 170000 and "Reoccurring · starting numbers" in txt(page, "#h-rows"), "Reoccurring starts from Categories H: $2,000, so the pot is 4,000 - 2,000 - 300 = $1,700 (%s)" % hd["plan"]["allowed"])
+    check(sh() == [["Groceries", "$150 of $1,020", "60%"], ["Restaurants", "$300 of $340", "20%"], ["Productivity", "$0 of $0", "0%"], ["Beauty", "$0 of $340", "20%"]], "the saved budgets (600, 200, 0, 200) give the shares, fitted to the pot (%s)" % sh())
+    check(visible(page, "#h-savebar") and "Saved budgets add up to $1,000; our savings rate leaves $1,700. Save to fit" in txt(page, "#h-savenote") and not visible(page, "#h-undo"), "says the saved budgets don't fit the goal (%r)" % txt(page, "#h-savenote"))
+    n = len(log["structural"])
+    check(page.locator(".h-panel").count() == 0, "no panel until a ring is tapped")
+    tap("Beauty", "+"); tap("Beauty", "+"); tap("Beauty", "+"); tap("Beauty", "+")
+    check(pcts() == ["56%", "20%", "0%", "24%"] and page.locator(".h-panel").count() == 1 and "left" in txt(page, ".h-panel") and "%" not in txt(page, ".h-panel"), "four 1%% taps on Beauty's + come from what the others haven't spent (%s)" % pcts())
+    page.screenshot(path=SHOTS + "/chartroom-dial-390-light.png", full_page=True)
+    kids = page.evaluate("() => [...document.querySelectorAll('#h-tiles > *')].map(e => e.dataset.cat || 'panel')")
+    check(kids == ["Groceries", "Restaurants", "Productivity", "Beauty", "panel"], "the panel sits under the tapped ring's row, the ring stays in its place (%s)" % kids)
+    tile("Restaurants").click(); wait(page, 50)
+    kids = page.evaluate("() => [...document.querySelectorAll('#h-tiles > *')].map(e => e.dataset.cat || 'panel')"); ht = page.evaluate("() => document.querySelector('.h-panel').getBoundingClientRect().height")
+    check(kids == ["Groceries", "Restaurants", "Productivity", "panel", "Beauty"] and page.locator(".h-tile.on").count() == 1 and ht <= 140, "another ring: the panel moves to its row, %d px tall" % ht)
+    for k in range(4): tap("Beauty", "-")
+    check(pcts() == ["60%", "20%", "0%", "20%"], "four taps back: exactly as before (%s)" % pcts())
+    
+    for k in range(5): tap("Productivity", "+")
+    check(pcts()[2] == "5%" and sum(int(x[:-1]) for x in pcts()) == 100 and "aren't saved yet" in txt(page, "#h-savenote") and visible(page, "#h-undo"), "five taps from 0, still 100%% in all (%s)" % pcts())
+    bb = page.locator(".h-panel .h-sbtn").nth(1); tile("Beauty").click(); bx = bb.bounding_box(); before = int(pcts()[3][:-1])
+    page.mouse.move(bx["x"] + 20, bx["y"] + 20); page.mouse.down(); page.clock.run_for(900); mid = int(pcts()[3][:-1]); page.mouse.up(); wait(page, 50); after = int(pcts()[3][:-1]); page.clock.run_for(600)
+    check(mid - before >= 3 and after == mid and int(pcts()[3][:-1]) == after, "holding + keeps going, letting go stops it (%s, %s, %s)" % (before, mid, after))
+    for k in range(60): tap("Beauty", "+")
+    now = dict((x[0], x[2]) for x in sh())
+    check(now["Groceries"] == "9%" and now["Restaurants"] == "18%" and now["Beauty"] == "73%" and "no unspent money left" in txt(page, "#c-msg"), "it stops at what the others have already spent: $150 is 9%%, $300 is 18%% (%s)" % now)
+    check(len(log["structural"]) == n and len(TABS["Budgets"]) == 1, "nothing is written while tapping")
+    page.click("#h-undo"); wait(page, 100)
+    check(pcts() == ["60%", "20%", "0%", "20%"], "Undo changes: the saved shares again")
+    page.click(".h-close"); check(page.locator(".h-panel").count() == 0, "Close shuts the panel"); tile("Beauty").click(); tile("Beauty").click(); check(page.locator(".h-panel").count() == 0, "so does tapping the ring again")
+    # an expensive haircut: Beauty goes over, Cover takes it from the others
+    TABS["Ledger"].append(lrow(d(2027, 1, 14), "Salon", 500)); page.reload(); wait(page, 900)
+    check("$500 of $340" in tile("Beauty").inner_text() and tile("Beauty").locator("circle").count() == 3, "over its share: the inner lap shows (%r)" % tile("Beauty").inner_text())
+    tile("Beauty").click(); check("$160 over" in txt(page, ".h-panel") and visible(page, ".h-cover"), "opened, it says by how much and offers Cover (%r)" % txt(page, ".h-panel"))
+    page.screenshot(path=SHOTS + "/chartroom-over-390-light.png", full_page=True)
+    page.click(".h-cover"); wait(page, 100)
+    check(sum(int(x[:-1]) for x in pcts()) == 100 and pcts()[3] == "30%" and " over" not in txt(page, ".h-panel") and not visible(page, ".h-cover"), "covered: 30%% of $1,700 is $510; the rest shrank by what they hadn't spent (%s)" % pcts())
+    want = [round(1700 * int(x[:-1]) / 100) for x in pcts()]
+    page.click("#h-save"); wait(page, 900)
+    b2 = [x[:4] for x in TABS["Budgets"][1:]]
+    check([(x[1], x[2]) for x in b2] == list(zip(["Groceries", "Restaurants", "Productivity", "Beauty"], want)) and sum(want) == 1700 and all(x[0] == d(2027, 1, 1) and x[3] == "Changed on The Chartroom by Jensen, 2027-01-15." for x in b2),
+          "Save writes one January row per category, adding up to the pot (%s)" % b2)
+    check(all(x[0] == "Budgets" for x in log["structural"]) and "now add up to $1,700. Saved and read back" in txt(page, "#c-msg") and not visible(page, "#h-savebar") and "Under the limit by $0" in txt(page, "#h-gap"), "only the Budgets tab; read back; the plan sits on the goal (%r)" % txt(page, "#h-gap"))
+    tap("Beauty", "-"); check("can't go lower" in txt(page, "#c-msg"), "a category can't give money it already spent")
+    tap("Groceries", "-"); page.click("#h-save"); wait(page, 900)
+    check(len(TABS["Budgets"]) == 5 and abs(sum(x[2] for x in TABS["Budgets"][1:]) - 1700) < 0.001, "saving again updates the same four rows, still $1,700")
+    # the other phone saved meanwhile
+    tap("Groceries", "-"); TABS["Budgets"][1][2] = 800; before = copy.deepcopy(TABS["Budgets"]); page.click("#h-save"); wait(page, 900)
+    check("changed on the other phone" in txt(page, "#c-msg") and TABS["Budgets"] == before, "budgets saved on the other phone aren't overwritten")
+    TABS["Settings"][39][1] = 0.25; page.reload(); wait(page, 900)
+    check("nothing to share out" in txt(page, "#h-catsnote") and page.locator("#h-tiles button").count() == 0, "no pot left: no shares to change, and it says why")
+    check(not page._errs, "no page errors (%s)" % page._errs); page.context.close()
+    TABS["Settings"][39][1] = 0.5
+    state["email"] = "haley.test@example.com"; page = new_page(**JAN)
+    page.click("#h-save"); wait(page, 900)
+    check(all("by Haley" in x[3] for x in TABS["Budgets"][1:]), "Haley can save the shares too"); page.context.close()
     state["email"] = "jensen.test@example.com"
+    for width in (360, 390):
+        for theme in ("light", "dark"):
+            page = new_page(width=width, theme=theme, **JAN); page.locator("#h-tiles .h-tile").nth(1).click(); wait(page, 200)
+            over = page.evaluate("() => document.documentElement.scrollWidth - document.documentElement.clientWidth")
+            small = page.evaluate("() => [...document.querySelectorAll('#c-tab-habits button')].filter(b => !b.closest('[hidden]') && !b.closest('.h-blocks')).filter(b => { var h = b.getBoundingClientRect().height; return h > 0 && h < 44; }).map(b => b.textContent)")
+            check(over <= 0 and not small, "%d px %s, a ring open: no sideways scroll, every button 44 px or more (%s, %s)" % (width, theme, over, small))
+            page.locator("#h-tiles").screenshot(path=SHOTS + "/chartroom-dial-%d-%s.png" % (width, theme)); page.context.close()
+    # nine categories: with a panel open, all nine rings and the panel fit on a small phone's screen
+    keep = copy.deepcopy(TABS["Categories"]); TABS["Categories"] += [[x, "Habits", "Expense", 100, "", "", d(2027, 1, 1)] for x in ("Coffee", "Amazon", "Other Stores", "Entertainment", "Travel")]
+    for width, height in ((360, 640), (390, 760)):
+        for k in (0, 4, 8):
+            page = new_page(width=width, **JAN); page.set_viewport_size({"width": width, "height": height}); page.locator("#h-tiles .h-tile").nth(k).click(); wait(page, 1200)
+            g = page.evaluate("() => { var r = document.getElementById('h-tiles').getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), innerHeight, document.querySelectorAll('#h-tiles .h-tile').length]; }")
+            check(g[3] == 9 and g[0] >= 0 and g[1] <= g[2], "%d x %d, ring %d open: all nine rings and the panel in sight (%s)" % (width, height, k + 1, g))
+            if width == 390 and k == 4: page.screenshot(path=SHOTS + "/chartroom-nine.png")
+            page.context.close()
+    TABS["Categories"] = keep
+    # a real month joins only when every account's statements cover it
+    TABS["Ledger"] += [lrow(d(2027, 1, 3), "Landlord", 2500)]; TABS["Statements"] += [["Chk", d(2026, 12, 20), d(2027, 1, 30), ""]]
+    page = new_page(tab="habits", now=datetime(2027, 2, 15, 12, 0, tzinfo=LA))
+    check(page.evaluate("() => window.__chartroom.habits().plan.reoccurring") == 200000, "January's last day isn't on a statement yet: still the starting numbers")
+    TABS["Statements"][1][2] = d(2027, 2, 2); page.reload(); wait(page, 900)
+    check(page.evaluate("() => window.__chartroom.habits().plan.reoccurring") == 200000 + 8333 and "Reoccurring · 1 real mo, 5 starting" in txt(page, "#h-rows"), "then January is one of the six: Rent (5 x 1,900 + 2,500) / 6, Utilities (5 x 100 + 0) / 6 (%s)" % txt(page, "#h-rows"))
+    page.context.close()
     TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
 
     # ---------- 10d. Travel rolls over, an ended category is gone (Jensen, Dec 31) ----------
@@ -671,21 +722,16 @@ with sync_playwright() as p:
     TABS["Ledger"] += [lrow(d(2027, 1, 20), "Hotel", 120), lrow(d(2027, 2, 3), "Hotel", 220), lrow(d(2027, 3, 3), "Hotel", 2000)]
     TABS["Monthly"] += [[d(2027, 1, 1)], [d(2027, 2, 1)]]
     page = new_page(tab="habits", now=datetime(2027, 2, 15, 12, 0, tzinfo=LA))
-    tv = page.locator("#h-tiles .h-tile", has_text="Travel")
-    check("$220 of $880" in tv.inner_text() and "$380 saved up" in tv.inner_text() and "25%" in tv.inner_text(), "February's Travel ring: 220 of 500 + 380 saved (%r)" % tv.inner_text())
+    tv = page.locator("#h-tiles .h-tile", has_text="Travel").inner_text(); pl = page.evaluate("() => window.__chartroom.habits().plan")
+    share = page.evaluate("() => window.ChartroomCore.split(window.__chartroom.habits().plan.allowed, [46, 15, 0, 39])[3]")
+    check("39%" in tv and ("$220 of $%s" % format(int((share + 38000) / 100 + 0.5), ",")) in tv, "February's Travel: its share plus January's 380 saved (%r, %s)" % (tv, share))
+    page.locator("#h-tiles .h-tile", has_text="Travel").click(); check("includes $380 saved up" in txt(page, ".h-panel"), "its panel says what was saved (%r)" % txt(page, ".h-panel"))
     check(page.locator("#h-tiles .h-tile", has_text="Food Out").count() == 0, "no ring for an ended category")
-    check(page.evaluate("() => window.__chartroom.habits().plan.habits") == 80000 + 50000, "the room for Habits counts Travel's $500, not its savings")
-    tv.click(); wait(page, 200)
-    check(page.input_value("#h-amt") == "500.00" and "plus $380.00 saved from earlier months" in txt(page, "#h-editlab"), "editing shows the $500 and what's saved (%r)" % txt(page, "#h-editlab"))
-    page.screenshot(path=SHOTS + "/chartroom-travel.png", full_page=True)
-    page.fill("#h-amt", "600"); page.click("#h-save"); wait(page, 900)
-    check([r[2] for r in TABS["Budgets"][1:] if r[1] == "Travel"] == [500, 600] and "$220 of $980" in txt(page, "#h-tiles"), "a new amount from February on keeps January's $500 and the savings")
-    check(not page._errs, "no page errors (%s)" % page._errs); page.context.close()
+    check(pl["habits"] == 80000 + 50000, "the saved total counts Travel's $500, not its savings")
+    page.screenshot(path=SHOTS + "/chartroom-travel.png", full_page=True); check(not page._errs, "no page errors (%s)" % page._errs); page.context.close()
     page = new_page(tab="habits", now=datetime(2027, 4, 2, 12, 0, tzinfo=LA))
-    tv = page.locator("#h-tiles .h-tile", has_text="Travel").inner_text()
-    check("behind" in tv and "−$" in tv, "after an expensive trip: behind, nothing to spend (%r)" % tv); page.context.close()
-    TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
-
+    page.locator("#h-tiles .h-tile", has_text="Travel").click(); tv = txt(page, ".h-panel")
+    check("behind" in tv, "after an expensive trip: behind (%r)" % tv); page.context.close()
     TABS = fresh_tabs(); TABS["Crow's Nest"] = copy.deepcopy(NEST); globals()["TABS"] = TABS
 
     # ---------- 10e. Wish list (Jensen, Dec 31) ----------

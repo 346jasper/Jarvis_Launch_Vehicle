@@ -199,5 +199,10 @@ check(K.gap({ allowed: 0, income: 1000, left: -1, meets: false, reoccurring: 0, 
 var tl = K.tiles({ cats: [{ name: "Groceries", cents: 60000, how: "typed" }, { name: "Productivity", cents: null, how: "start" }, { name: "Cafe", cents: 10000 }] }, { "groceries|2027-01": 15000, "cafe|2027-01": -500 }, "2027-01");
 check(tl[0].pct === 25 && tl[1].pct === null && tl[1].budget === 0 && tl[2].pct === 0, "tiles: spent of budget; no budget has no %; a refund-only month rings at 0");
 
+// shares (Jan 2): whole percents, always 100 in all
+var b0 = K.shares([10000, 12000, 20000, 10000, 5000, 4000, 10000, 10000, 50000]), sum = function (x) { return x.reduce(function (t, v) { return t + v; }, 0); };
+check(sum(b0) === 100 && b0[8] === 38 && b0[2] === 15, "budgets become whole percents adding up to 100"); check(sum(K.split(53977, b0)) === 53977 && eq(K.split(-5, [50, 50]), [0, 0]), "a pot splits to the cent; no pot, no money");
+check(eq(K.rebalance([40, 40, 20], 2, 30, [0, 0, 0]), [35, 35, 30]) && eq(K.rebalance([60, 20, 20], 2, 12, [0, 0, 0]), [66, 22, 12]), "the others move in proportion, up and down");
+check(eq(K.rebalance([40, 40, 20], 2, 60, [40, 30, 0]), [40, 30, 30]), "money already spent is never taken"); check(eq(K.floors([{ spent: 101 }, { spent: 300, carry: 400 }, { spent: 50, carry: -50 }], 1000), [11, 0, 10]), "floors: spent, less savings, plus what's behind, rounded up");
 console.log(fails ? fails + " FAILED" : "all Chartroom rule checks passed");
 process.exit(fails ? 1 : 0);

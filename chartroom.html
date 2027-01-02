@@ -138,11 +138,11 @@
       <p class="c-calerr" id="h-err" role="alert" hidden></p>
       <div id="h-body" hidden>
         <div class="c-card">
-          <h2>Spending goal</h2>
+          <h2>Savings rate</h2>
           <div class="h-goal">
-            <button type="button" class="c-btn h-step" id="h-minus" data-act="goal" aria-label="Lower the goal by 5%">−</button>
-            <div><div class="h-big num" id="h-goal">–</div><div class="c-mut">of our paychecks</div></div>
-            <button type="button" class="c-btn h-step" id="h-plus" data-act="goal" aria-label="Raise the goal by 5%">+</button>
+            <button type="button" class="c-btn h-step" id="h-minus" data-act="goal" aria-label="Save 5% less">−</button>
+            <div><div class="h-big num" id="h-goal">–</div><div class="c-mut">of our paychecks saved</div></div>
+            <button type="button" class="c-btn h-step" id="h-plus" data-act="goal" aria-label="Save 5% more">+</button>
           </div>
           <p class="c-mut" id="h-goalnote"></p>
         </div>
@@ -160,12 +160,10 @@
           <h2 id="h-catsh">Habits</h2>
           <p class="c-mut" id="h-catsnote"></p>
           <div class="h-tiles" id="h-tiles"></div>
-          <form class="h-edit" id="h-edit" hidden novalidate>
-            <label class="c-lab" for="h-amt" id="h-editlab">Budget</label>
-            <input class="c-in num" id="h-amt" inputmode="decimal" autocomplete="off" enterkeyhint="done">
-            <p class="c-err" id="h-editerr" role="alert" hidden></p>
-            <div class="c-row"><button type="button" class="c-btn" id="h-cancel">Cancel</button><button type="submit" class="c-btn c-primary" id="h-save" data-act="budget">Save</button></div>
-          </form>
+          <div id="h-savebar" class="h-savebar" hidden>
+            <p class="c-mut" id="h-savenote" aria-live="polite"></p>
+            <div class="c-row"><button type="button" class="c-btn" id="h-undo">Undo changes</button><button type="button" class="c-btn c-primary" id="h-save" data-act="budget">Save budgets</button></div>
+          </div>
         </div>
         <form class="c-card" id="h-shares" novalidate>
           <h2>Our VTI shares</h2>

@@ -387,7 +387,7 @@ with sync_playwright() as p:
     JAN = datetime(2027, 1, 6, 9, 0, tzinfo=LA)
     j = new_page(mode="full", now=JAN)
     c = col(j, "Rent"); check(c["budget"] == "1,500.00" and "t-calc" in c["budgetCls"], "January: Rent's budget is its average, not December's typed 1,400 (%s)" % c["budget"])
-    c = col(j, "WET Design"); check(c["budget"] == "2,166.67" and "t-calc" in c["budgetCls"], "January: WET Design = (2,600 + 2,600 + 1,300) / 3 (%s)" % c["budget"])
+    c = col(j, "WET Design"); check(c["budget"] == "5,364.95" and "t-calc" in c["budgetCls"], "January: WET Design = the last 6 checks averaged x 26 / 12 (%s)" % c["budget"])
     c = col(j, "Restaurants"); check(c["budget"] == "250.00" and "t-ed" in c["budgetCls"], "January: Habits budgets are still typed (%s)" % c["budget"])
     c = col(j, "Productivity"); check(c["budget"] == "–" and "t-ed" in c["budgetCls"], "Productivity has no budget yet and can be given one")
     sc = ev(j, "() => { var s = document.querySelector('.t-scroll'); return [s.scrollWidth, s.clientWidth, document.querySelectorAll('.t-cn:not(.t-lab)').length, getComputedStyle(document.querySelector('.t-grid')).fontSize]; }")
@@ -400,7 +400,7 @@ with sync_playwright() as p:
     c = col(d, "Rent"); check(c["budget"] == "1,400.00" and "t-ed" in c["budgetCls"], "December keeps its typed Rent budget (%s)" % c["budget"])
     cov = new_page(390, 844, scribe=False, now=JAN)
     ring = ev(cov, "() => [...document.querySelectorAll('.g-ring')].map(r => [r.querySelector('.g-rlab').textContent, r.querySelector('.g-ramt').textContent])")
-    check(ring[0] == ["Income", "$3,457 of $2,633"] and ring[1] == ["Reoccurring", "$1,500 of $1,500"], "January's rings use the same budgets: Income = both checks' averages, 2,166.67 + 466.67 (%s)" % ring)
+    check(ring[0] == ["Income", "$3,457 of $11,432"] and ring[1] == ["Reoccurring", "$1,500 of $1,500"], "January's rings use the same budgets: Income = the last checks over a year's pay days, 5,364.95 + 6,066.67 (%s)" % ring)
     check(j._errs == [] and d._errs == [] and cov._errs == [], "January: no page errors")
 
     # ---- Dec 31 (Jensen): Food Out ends, Travel rolls over in Habits, Transit averages ----

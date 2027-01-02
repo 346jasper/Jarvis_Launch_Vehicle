@@ -74,13 +74,13 @@ function render(res){
   const rt = res.rates || [], b4 = num(rt[2]);
   $('notes').innerHTML = `
     <dt>Overhead</dt><dd>Habits and Unassigned averaged over the last ${N('Complete months averaged')} full months, plus Reoccurring over up to 6, plus Surprises over the last ${N('Surprise months averaged')} (up to 12)${num(cn['Surprise history months averaged']) > 0 ? `; Surprises also count ${N('Surprise history months averaged')} older months from the Surprises History tab` : ''}: <b>${N('Average monthly expenses')}/mo</b>, <b>${N('12-month overhead')}/yr</b>.</dd>
-    <dt>Savings pace</dt><dd>J's + H's checks + Passive − tithe, averaged over the last ${N('Complete months averaged')} full months, minus overhead: <b>${N('Average monthly net')}/mo</b>. Surprise income is left out.</dd>
+    <dt>Savings pace</dt><dd>J's + H's average paychecks (${N('Average monthly paychecks')}/mo: his last 6 checks, her last 12, over a year's pay days), plus Passive − tithe averaged over the last ${N('Complete months averaged')} full months, minus overhead: <b>${N('Average monthly net')}/mo</b>. Surprise income is left out.</dd>
     <dt>Invested</dt><dd>${N('VTI shares')} VTI shares × today's anchor ${N('VTI anchor price')} = <b>${N('Invested value')}</b>. The anchor is VTI's 8.74-year trimmed trend, fitted on closes through ${esc(res.through || '—')}.</dd>
     <dt>Top: ${pc(rt[0])}</dt><dd>VTI anchor growth, averaged over the last 60 month ends. Target = overhead ÷ ${pc(rt[0])} = <b>${N('Target, aggressive rate')}</b>: the year's growth on what we hold matches a year of overhead.</dd>
     <dt>Bottom: ${pc(rt[1])}</dt><dd>The 4% rule for retirement: a year of overhead is 4% of what we hold. Target = overhead ÷ ${pc(rt[1])} = <b>${N('Target, conservative rate')}</b>. The rule comes from mixed stock and bond savings lasting about 30 years; a longer retirement needs a little more.</dd>
     <dt>Years and date</dt><dd>Saving the pace each year, with what we hold growing ${pc(b4)} a year after inflation, until it reaches each target; counted from the start of this month, in today's dollars.</dd>
     <dt>Rate needed now</dt><dd>Overhead ÷ invested = <b>${N('Rate needed now')}</b>: the return that would cover us today.</dd>` + (markOf(cn) ? `
-    <dt>High-water mark</dt><dd>${goalPct(cn)} of our average paychecks over the last ${N('Complete months averaged')} full months (${N('Average monthly paychecks')}/mo) = <b>${N('High-water mark')}/mo</b>: the overhead we aim to stay under.</dd>` : '');
+    <dt>High-water mark</dt><dd>${goalPct(cn)} of our average paychecks (his last 6 checks, her last 12; ${N('Average monthly paychecks')}/mo) = <b>${N('High-water mark')}/mo</b>: the overhead we aim to stay under (a ${100 - parseInt(goalPct(cn), 10)}% savings rate on the Chartroom).</dd>` : '');
   series = res.series; drawVti();
   orbit = res.orbit || null; mark = markOf(cn) ? {v: markOf(cn), pct: goalPct(cn)} : null; oPick = null; orbitChips(); drawOrbit();
 }
