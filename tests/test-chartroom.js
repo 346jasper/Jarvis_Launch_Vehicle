@@ -91,7 +91,7 @@ var w31 = K.calWindow(new Date(2026, 11, 31, 9).getTime());
 check(K.dayKey(w31.to) === "2027-03-04", "Dec 31 + 2 months rolls over to Mar 3 (window ends Mar 4 00:00)");
 var url = K.eventsUrl("cal@example.com", win, "tok2");
 check(url.indexOf("https://www.googleapis.com/calendar/v3/calendars/cal%40example.com/events?") === 0 && /singleEvents=true/.test(url) && /orderBy=startTime/.test(url) &&
-  url.indexOf("timeMin=" + encodeURIComponent(new Date(win.from).toISOString())) > 0 && /pageToken=tok2/.test(url), "events URL: the B11 calendar, single events by start time, the window, the page token");
+  url.indexOf("timeMin=" + encodeURIComponent(new Date(win.fetchFrom).toISOString())) > 0 && /pageToken=tok2/.test(url), "events URL: the B11 calendar, single events by start time, the window, the page token");
 var iso = function (y, m, d, h, mi) { return new Date(y, m - 1, d, h, mi || 0).toISOString(); };
 var raw = [
   { id: "a", summary: "Dentist", start: { dateTime: iso(2026, 12, 28, 9) }, end: { dateTime: iso(2026, 12, 28, 10, 30) }, htmlLink: "https://www.google.com/calendar/event?eid=a" },
@@ -109,6 +109,35 @@ check(tahoe.allDay && tahoe.firstKey === "2026-12-30" && tahoe.lastKey === "2027
 check(shift.shift && shift.firstKey === "2026-12-29" && shift.lastKey === "2026-12-30", "a Helm shift event is marked and spans the night");
 check(evs.filter(function (e) { return e.id === "e"; })[0].title === "(no title)", "an event with no title says so");
 check(evs.filter(function (e) { return e.id === "f"; })[0].lastKey === "2026-12-28", "ending at midnight stays on its day");
+check(win.fetchFrom === new Date(2026, 11, 21).getTime() && K.eventsUrl("c@x", win).indexOf(encodeURIComponent(new Date(2026, 11, 21).toISOString())) > 0, "events are read from this week's Monday, so its beans count days already past");
+// event codes (Jan 1 2027)
+var pt = function (t) { var x = K.parseTitle(t); return [x.who, x.name, x.beans, x.coded]; };
+check(eq(pt("HJ-Swim-2"), ["HJ", "Swim", 2, true]) && eq(pt("JH-Swim"), ["HJ", "Swim", null, true]) && eq(pt("J-Follow-up-1"), ["J", "Follow-up", 1, true]),
+  "codes: HJ-Swim-2; JH reads as HJ; no number = not scored; hyphens inside the name stay");
+check(eq(pt("HJ - Trip - 3"), ["HJ", "Trip", 3, true]) && eq(pt("H-Dentist"), ["H", "Dentist", null, true]) && eq(pt("J-Plan 2027"), ["J", "Plan 2027", null, true]), "spaces around hyphens are fine; a number not after a hyphen is part of the name");
+check(eq(pt("Swim-2"), ["", "Swim-2", null, false]) && eq(pt("H: Rescan"), ["", "H: Rescan", null, false]) && eq(pt("hj-swim-2"), ["", "hj-swim-2", null, false]) && eq(pt("HJ-"), ["", "HJ-", null, false]) && eq(pt(""), ["", "", null, false]),
+  "no code (or lower case, or old 'H:'): nobody's, the whole title is the name");
+check(K.makeTitle("HJ", " Swim  laps ", 2) === "HJ-Swim laps-2" && K.makeTitle("J", "Dentist", null) === "J-Dentist" && K.makeTitle("", "Car service", 3) === "Car service" && K.makeTitle("H", "X", 1.5) === "H-X",
+  "titles LV writes: HJ-Swim laps-2, J-Dentist, Car service (nobody's: no code, no beans)");
+["HJ-Swim-2", "J-Follow-up-1", "H-Dentist"].forEach(function (t) { var x = K.parseTitle(t); check(K.makeTitle(x.who, x.name, x.beans) === t, "write and read back: " + t); });
+var ce = function (o) { return K.calEvent(Object.assign({ id: "z", start: { dateTime: iso(2027, 1, 4, 9) }, end: { dateTime: iso(2027, 1, 4, 10) } }, o)); };
+check(K.beansOf(ce({ summary: "HJ-Swim-2" })) === 4 && K.beansOf(ce({ summary: "J-Run-3" })) === 3 && K.beansOf(ce({ summary: "J-Run" })) === 0 && K.unscored(ce({ summary: "J-Run" })),
+  "beans: each person on it (HJ-2 = 4); coded with no number counts 0 and is 'not scored'");
+check(K.beansOf(ce({ summary: "HJ-Poker-3", organizer: { self: false } })) === 0 && K.beansOf(ce({ summary: "H-Vet-2", extendedProperties: { "private": { lvKind: "reminder" } } })) === 0 &&
+  K.beansOf(ce({ summary: "H-Night-5", extendedProperties: { "private": { lvShift: "1" } } })) === 0 && K.beansOf(ce({ summary: "Car-2" })) === 0 && !K.unscored(ce({ summary: "HJ-Poker", organizer: { self: false } })),
+  "invites, reminders, shifts and nobody's events cost nothing (and aren't 'not scored')");
+var c0 = ce({ summary: "HJ-Swim-2", colorId: 2, recurringEventId: "s1", organizer: { self: true } });
+check(c0.colorId === "2" && c0.series === "s1" && !c0.invite && c0.title === "Swim" && c0.raw === "HJ-Swim-2", "an event keeps its color, its series and its title code");
+var wkE = [ce({ summary: "HJ-Swim-2" }), ce({ summary: "J-Dinner" }), K.calEvent({ id: "y", summary: "H-Trip-3", start: { date: "2027-01-10" }, end: { date: "2027-01-13" } })];
+var wb = K.weekBeans(wkE, "2027-01-04"), wb2 = K.weekBeans(wkE, "2027-01-11");
+check(wb.total === 7 && wb.unscored === 1 && wb2.total === 0, "a week's beans: each event once, in the week it starts (a trip Sun to Tue counts in the first week) (" + wb.total + ", " + wb2.total + ")");
+var rc = K.readCats([["Fitness", "Sage"], ["Fun", " lavender "], [], ["Teal thing", "Teal"], ["Again", "Sage"], ["", "Banana"]]);
+check(rc.list.length === 2 && rc.byId["2"].name === "Fitness" && rc.byId["1"].hex === "#7986cb" && rc.problems.length === 3, "Calendar Categories: a name per Google color; unknown colors, doubles and nameless rows pointed out (" + rc.problems.join(" | ") + ")");
+check(K.GCOLORS.length === 11 && K.gcolor(11).name === "Tomato" && K.gcolor("12") === null, "Google's 11 event colors");
+var rw = K.agenda([K.calEvent({ id: "r1", summary: "H-Vet", start: { date: "2027-01-05" }, end: { date: "2027-01-06" }, extendedProperties: { "private": { lvKind: "reminder" } } }),
+  K.calEvent({ id: "r2", summary: "Trip", start: { date: "2027-01-05" }, end: { date: "2027-01-06" } })], win);
+var d5 = [].concat.apply([], rw.map(function (w) { return w.days; })).filter(function (d) { return d.key === "2027-01-05"; })[0];
+check(d5.items[0].ev.id === "r1", "reminders come first in their day");
 var weeks = K.agenda(evs, win);
 check(weeks[0].monday === "2026-12-21" && weeks.length === 10, "weeks run Monday to Sunday, from the week holding today (" + weeks.length + " weeks)");
 var w0 = weeks[0].days.map(function (d) { return d.key; }), w1 = weeks[1].days.map(function (d) { return d.key; });

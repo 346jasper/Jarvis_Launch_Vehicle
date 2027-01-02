@@ -17,7 +17,7 @@ function baseTabs() {
       else for (let c = 1; c < 23; c++) if (c !== 5 && c !== 6 && c !== 7) r[c] = "-";
       return r;
     })],
-    "Crow's Nest": [["Output", "Value"], ["Years to aggressive target", "8.0"], ["Date, aggressive", "Oct 2034"], ["Years to conservative target", "12.0"], ["Date, conservative", "Oct 2038"], ["Rate needed now", "90.8%"], ["Napkin today", "4"],
+    "Crow's Nest": [["Output", "Value"], ["Years to aggressive target", "8.0"], ["Date, aggressive", "Oct 2034"], ["Years to conservative target", "12.0"], ["Date, conservative", "Oct 2038"], ["Rate needed now", "90.8%"], ["Napkin today", "9"], ["Napkin, 7-day average", "4.5"],
       ["Average monthly paychecks", "$5,500"], ["High-water mark", "$2,750"]],
     "Time Log": [["Date", "Person", "Activity", "Start", "End", "Hours"]],
     "Napkin Log": [["Date"]]

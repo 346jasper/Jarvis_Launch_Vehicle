@@ -144,12 +144,13 @@
   function calWindow(nowMs) {
     var n = new Date(nowMs), a = new Date(n.getFullYear(), n.getMonth(), n.getDate());
     var b = new Date(n.getFullYear(), n.getMonth() + MONTHS_AHEAD, n.getDate() + 1);   // Dec 31 runs to Mar 3 (Feb 31 rolls over): fine
-    return { from: a.getTime(), to: b.getTime() };
+    var monday = new Date(a.getFullYear(), a.getMonth(), a.getDate() - ((a.getDay() + 6) % 7));
+    return { from: a.getTime(), to: b.getTime(), fetchFrom: monday.getTime() };   // fetchFrom: this week's beans count its past days
   }
   function eventsUrl(calId, win, pageToken) {
     return "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(calId) + "/events?singleEvents=true&orderBy=startTime&maxResults=250" +
-      "&timeMin=" + encodeURIComponent(new Date(win.from).toISOString()) + "&timeMax=" + encodeURIComponent(new Date(win.to).toISOString()) +
-      "&fields=" + encodeURIComponent("nextPageToken,items(id,status,summary,location,start,end,htmlLink,extendedProperties)") +
+      "&timeMin=" + encodeURIComponent(new Date(win.fetchFrom || win.from).toISOString()) + "&timeMax=" + encodeURIComponent(new Date(win.to).toISOString()) +
+      "&fields=" + encodeURIComponent("nextPageToken,items(id,status,summary,location,start,end,htmlLink,extendedProperties,colorId,organizer,recurringEventId,originalStartTime)") +
       (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : "");
   }
   // one API event → what the tab draws. All-day events: start.date and an end.date the day after the last day.
@@ -164,10 +165,157 @@
       if (!isFinite(s)) return null; if (!(t >= s)) t = s;
       sk = dayKey(s); lk = dayKey(t > s ? t - 1 : s);   // ending at midnight doesn't spill into the next day
     }
-    var priv = e.extendedProperties && e.extendedProperties["private"];
-    return { id: e.id, title: str(e.summary) || "(no title)", location: str(e.location), allDay: allDay, start: s, end: t,
-      firstKey: sk, lastKey: lk, link: e.htmlLink || "", shift: !!(priv && priv.lvShift === "1") };
+    var priv = e.extendedProperties && e.extendedProperties["private"], code = parseTitle(e.summary);
+    var shift = !!(priv && priv.lvShift === "1"), invite = !!(e.organizer && e.organizer.self === false);
+    var reminder = !!(priv && priv.lvKind === "reminder");
+    return { id: e.id, title: code.name || "(no title)", raw: str(e.summary), location: str(e.location), allDay: allDay, start: s, end: t,
+      firstKey: sk, lastKey: lk, link: e.htmlLink || "", shift: shift, invite: invite, reminder: reminder,
+      who: code.who, beans: code.beans, coded: code.coded, colorId: str(e.colorId), series: str(e.recurringEventId),
+      orig: e.originalStartTime || null, startRaw: e.start, endRaw: e.end || null };
   }
+
+  /* ---------- event codes (Jensen, Jan 1 2027): WHO-Name-BEANS in the title ---------- */
+  // WHO is J, H or HJ (JH read as HJ), capitals only, before the first hyphen; BEANS is a whole number 0 to 99 after the last
+  // hyphen, and only when WHO is there (spaces around either hyphen are fine: "HJ - Trip - 3"). Everything between is the name, hyphens and all ("HJ-Follow-up-1"). No WHO = nobody's:
+  // the whole title is the name and it costs nothing. WHO with no number = not scored (0 until someone scores it).
+  function parseTitle(summary) {
+    var t = str(summary), m = /^(HJ|JH|H|J)\s*-\s*(\S.*)$/.exec(t);
+    if (!m) return { who: "", name: t, beans: null, coded: false };
+    var rest = m[2], b = /^(.*\S)\s*-\s*(\d{1,2})$/.exec(rest);
+    return { who: m[1] === "JH" ? "HJ" : m[1], name: (b ? b[1] : rest).trim(), beans: b ? +b[2] : null, coded: true };
+  }
+  // the title LV writes: "HJ-Swim-2", "J-Dentist" (not scored), "Car service" (nobody's)
+  function makeTitle(who, name, beans) {
+    var n = str(name).replace(/\s+/g, " ");
+    if (who !== "J" && who !== "H" && who !== "HJ") return n;
+    return who + "-" + n + (typeof beans === "number" && beans >= 0 && beans <= 99 && beans === Math.floor(beans) ? "-" + beans : "");
+  }
+  // what an event costs the week: beans for each person on it. Shifts (work), invites (we can't score them), reminders and
+  // events nobody is on cost nothing; a coded event with no number is "not scored" and counts 0.
+  function beansOf(ev) {
+    if (!ev || ev.shift || ev.invite || ev.reminder || !ev.coded || ev.beans == null) return 0;
+    return ev.beans * ev.who.length;
+  }
+  function unscored(ev) { return !!(ev && ev.coded && ev.beans == null && !ev.shift && !ev.invite && !ev.reminder); }
+  // a week's beans: each event once, in the week its first day falls (Monday to Sunday), days before today included
+  function weekBeans(events, monday) {
+    var sunday = addDays(monday, 6), out = { total: 0, unscored: 0 };
+    (events || []).forEach(function (ev) {
+      if (ev.firstKey < monday || ev.firstKey > sunday) return;
+      out.total += beansOf(ev); if (unscored(ev)) out.unscored++;
+    });
+    return out;
+  }
+  // Google Calendar's 11 event colors (colorId), as its apps show them; a category is a name for one of them
+  var GCOLORS = [["1", "Lavender", "#7986cb"], ["2", "Sage", "#33b679"], ["3", "Grape", "#8e24aa"], ["4", "Flamingo", "#e67c73"],
+    ["5", "Banana", "#f6bf26"], ["6", "Tangerine", "#f4511e"], ["7", "Peacock", "#039be5"], ["8", "Graphite", "#616161"],
+    ["9", "Blueberry", "#3f51b5"], ["10", "Basil", "#0b8043"], ["11", "Tomato", "#d50000"]].map(function (c) { return { id: c[0], name: c[1], hex: c[2] }; });
+  var CATS_RANGE = "'Calendar Categories'!A2:C";
+  // the Calendar Categories tab (A category, B Google color name, C notes) → { list: [{name, id, color, hex}], byId, problems }.
+  // A color named twice keeps its first row; an unknown color name is a problem and that row is skipped.
+  function readCats(values) {
+    var out = { list: [], byId: {}, problems: [] };
+    (values || []).forEach(function (r, i) {
+      var name = str(r && r[0]), cn = str(r && r[1]).toLowerCase();
+      if (!name && !cn) return;
+      var g = GCOLORS.filter(function (c) { return c.name.toLowerCase() === cn; })[0];
+      if (!name || !g) { out.problems.push("Calendar Categories row " + (i + 2) + ": " + (!name ? "no category name" : "\"" + str(r[1]) + "\" isn't one of Google's 11 event colors")); return; }
+      if (out.byId[g.id]) { out.problems.push("Calendar Categories row " + (i + 2) + ": " + g.name + " is already " + out.byId[g.id].name); return; }
+      var c = { name: name, id: g.id, color: g.name, hex: g.hex }; out.list.push(c); out.byId[g.id] = c;
+    });
+    return out;
+  }
+  /* ---------- the event card (Jan 1 2027): what LV writes to Google Calendar ---------- */
+  var TZ = "America/Los_Angeles";
+  var REPEATS = [{ key: "", label: "Doesn't repeat", rule: "" }, { key: "weekly", label: "Weekly", rule: "RRULE:FREQ=WEEKLY" },
+    { key: "2weeks", label: "Every 2 weeks", rule: "RRULE:FREQ=WEEKLY;INTERVAL=2" }, { key: "monthly", label: "Monthly, same date", rule: "RRULE:FREQ=MONTHLY" },
+    { key: "yearly", label: "Yearly", rule: "RRULE:FREQ=YEARLY" }];
+  // a series' recurrence (Google's list of lines) → one of our repeat keys, or "custom" (anything else: kept untouched)
+  function repeatOf(recurrence) {
+    var lines = (recurrence || []).filter(function (l) { return /^RRULE:/i.test(l); }), other = (recurrence || []).length - lines.length;
+    if (!lines.length) return "";
+    if (lines.length > 1 || other) return "custom";
+    var r = REPEATS.filter(function (x) { return x.rule && x.rule === lines[0].toUpperCase(); })[0];
+    return r ? r.key : "custom";
+  }
+  function ruleFor(key) { var r = REPEATS.filter(function (x) { return x.key === key; })[0]; return r ? r.rule : null; }
+  function hhmm(ms) { var d = new Date(ms); return pad(d.getHours()) + ":" + pad(d.getMinutes()); }
+  // a form: { kind: "event"|"reminder", name, who: "J"|"H"|"HJ"|"", allDay, startDate, startTime, endDate, endTime, beans: n|null,
+  // colorId: "1".."11"|"", repeat: key|"custom" }. Problems in plain words, or "" when it can be saved.
+  function checkForm(f) {
+    if (!str(f.name)) return "Say what it is.";
+    if (/^(HJ|JH|H|J)\s*-/.test(str(f.name))) return "Leave the J / H code off the name: pick who below.";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.startDate || "")) return "Pick the day it starts.";
+    if (f.kind === "reminder") return "";
+    if (f.beans != null && !(f.beans >= 0 && f.beans <= 99 && f.beans === Math.floor(f.beans))) return "Beans are a whole number, 0 to 99.";
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(f.endDate || "")) return "Pick the day it ends.";
+    if (f.allDay) return f.endDate < f.startDate ? "It can't end before it starts." : "";
+    if (!/^\d{2}:\d{2}$/.test(f.startTime || "") || !/^\d{2}:\d{2}$/.test(f.endTime || "")) return "Pick the start and end times, or turn on All day.";
+    return f.endDate + "T" + f.endTime <= f.startDate + "T" + f.startTime ? "It has to end after it starts." : "";
+  }
+  // the form → a Google Calendar event body. Reminders: one all-day day, no beans, hidden tag lvKind=reminder (events get
+  // lvKind=event, so switching back and forth needs no deletes). recurrence only when withRepeat (a series' single day can't have one).
+  function eventBody(f, withRepeat) {
+    var rem = f.kind === "reminder", b = { summary: makeTitle(f.who, f.name, rem ? null : f.beans),
+      colorId: f.colorId ? String(f.colorId) : null, extendedProperties: { "private": { lvKind: rem ? "reminder" : "event" } } };
+    if (rem || f.allDay) {
+      var last = rem ? f.startDate : f.endDate;
+      b.start = { date: f.startDate, dateTime: null, timeZone: null }; b.end = { date: addDays(last, 1), dateTime: null, timeZone: null };
+    } else {
+      b.start = { dateTime: f.startDate + "T" + f.startTime + ":00", timeZone: TZ, date: null };
+      b.end = { dateTime: f.endDate + "T" + f.endTime + ":00", timeZone: TZ, date: null };
+    }
+    if (withRepeat && f.repeat !== "custom") b.recurrence = f.repeat ? [ruleFor(f.repeat)] : [];
+    return b;
+  }
+  // a shown event (+ its series' recurrence) → the form, for editing
+  function formOf(ev, recurrence) {
+    var f = { kind: ev.reminder ? "reminder" : "event", name: ev.coded ? ev.title : ev.raw || ev.title, who: ev.who, allDay: ev.allDay,
+      startDate: ev.firstKey, endDate: ev.lastKey, startTime: ev.allDay ? "" : hhmm(ev.start), endTime: ev.allDay ? "" : hhmm(ev.end),
+      beans: ev.beans, colorId: ev.colorId || "", repeat: ev.series ? repeatOf(recurrence) : "" };
+    if (!ev.allDay && ev.end > ev.start && dayKey(ev.end) !== dayKey(ev.end - 1)) f.endDate = dayKey(ev.end);   // ends at midnight: the next day 00:00
+    return f;
+  }
+  // a new card: today (or the day given), the next whole hour for an hour, the person signed in, not scored
+  function blankForm(nowMs, who, dayK) {
+    var n = new Date(nowMs), h = Math.min(22, n.getHours() + 1), k = dayK || dayKey(nowMs);
+    return { kind: "event", name: "", who: who || "", allDay: false, startDate: k, endDate: k, startTime: pad(h) + ":00", endTime: pad(h + 1) + ":00",
+      beans: null, colorId: "", repeat: "" };
+  }
+  // "This and following": the series' rule cut to end just before this day. Timed: UNTIL one second before it (UTC);
+  // all-day: UNTIL the day before. A rule with COUNT can't be cut safely here (null: do it in Google's app).
+  function cutRule(recurrence, instStart) {
+    var out = [], bad = false;
+    (recurrence || []).forEach(function (l) {
+      if (!/^RRULE:/i.test(l)) { out.push(l); return; }
+      if (/(^|;)COUNT=/i.test(l.slice(6))) { bad = true; return; }
+      var parts = l.slice(6).split(";").filter(function (p) { return p && !/^UNTIL=/i.test(p); }), until;
+      if (instStart.date) until = addDays(instStart.date, -1).replace(/-/g, "");
+      else { var d = new Date(Date.parse(instStart.dateTime) - 1000); until = d.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
+      out.push("RRULE:" + parts.concat(["UNTIL=" + until]).join(";"));
+    });
+    return bad ? null : out;
+  }
+  // "All of them": move the series' first event by as much as this day moved, keeping its own length from the form
+  function shiftSeries(masterStart, instOrig, body) {
+    if (body.start.date) {
+      var dd = Math.round((keyMs(body.start.date) - keyMs(instOrig.date || dayKey(Date.parse(instOrig.dateTime)))) / 864e5);
+      var ms = masterStart.date || dayKey(Date.parse(masterStart.dateTime)), len = Math.round((keyMs(body.end.date) - keyMs(body.start.date)) / 864e5);
+      return { start: { date: addDays(ms, dd), dateTime: null, timeZone: null }, end: { date: addDays(addDays(ms, dd), len), dateTime: null, timeZone: null } };
+    }
+    var localMs = function (s) { var p = s.split(/[-T:]/); return new Date(+p[0], +p[1] - 1, +p[2], +p[3], +p[4], +(p[5] || 0)).getTime(); };
+    var origMs = instOrig.dateTime ? Date.parse(instOrig.dateTime) : keyMs(instOrig.date), delta = localMs(body.start.dateTime) - origMs;
+    var mStart = masterStart.dateTime ? Date.parse(masterStart.dateTime) : keyMs(masterStart.date), dur = localMs(body.end.dateTime) - localMs(body.start.dateTime);
+    var iso = function (ms) { var d = new Date(ms); return dayKey(ms) + "T" + pad(d.getHours()) + ":" + pad(d.getMinutes()) + ":00"; };
+    return { start: { dateTime: iso(mStart + delta), timeZone: TZ, date: null }, end: { dateTime: iso(mStart + delta + dur), timeZone: TZ, date: null } };
+  }
+  // the fields of a Google event worth copying back after a delete (Undo)
+  function copyBack(e) {
+    var out = {};
+    ["summary", "description", "location", "start", "end", "recurrence", "colorId", "extendedProperties", "reminders", "transparency", "visibility"].forEach(function (k) { if (e && e[k] != null) out[k] = e[k]; });
+    return out;
+  }
+  function gcolor(id) { return GCOLORS.filter(function (c) { return c.id === String(id); })[0] || null; }
   // weeks (Monday to Sunday, as the Spec's weeks run) from the window's first day to its last, each with its days that
   // have events; a week with none is kept (empty) so a free week shows. An event spanning days shows on each day it covers.
   function agenda(events, win) {
@@ -184,10 +332,10 @@
         var k = addDays(w, i);
         if (k < firstKey || k > lastKey || !byDay[k]) continue;
         days.push({ key: k, items: byDay[k].sort(function (a, b) {
-          return (b.ev.allDay - a.ev.allDay) || a.ev.start - b.ev.start || (a.ev.title < b.ev.title ? -1 : 1);
+          return (b.ev.reminder - a.ev.reminder) || (b.ev.allDay - a.ev.allDay) || a.ev.start - b.ev.start || (a.ev.title < b.ev.title ? -1 : 1);
         }) });
       }
-      weeks.push({ monday: w, days: days });
+      weeks.push({ monday: w, days: days, beans: weekBeans(events, w) });
     }
     return weeks;
   }
@@ -281,6 +429,9 @@
   var api = {
     GOAL_STEP: GOAL_STEP, HABITS_FROM: HABITS_FROM, planMonth: planMonth, goalStep: goalStep, gap: gap, tiles: tiles, treemap: treemap, groupedTreemap: groupedTreemap,
     MONTHS_AHEAD: MONTHS_AHEAD, calWindow: calWindow, eventsUrl: eventsUrl, calEvent: calEvent, agenda: agenda,
+    parseTitle: parseTitle, makeTitle: makeTitle, beansOf: beansOf, unscored: unscored, weekBeans: weekBeans, GCOLORS: GCOLORS,
+    CATS_RANGE: CATS_RANGE, readCats: readCats, gcolor: gcolor, TZ: TZ, REPEATS: REPEATS, repeatOf: repeatOf, ruleFor: ruleFor,
+    checkForm: checkForm, eventBody: eventBody, formOf: formOf, blankForm: blankForm, cutRule: cutRule, shiftSeries: shiftSeries, copyBack: copyBack,
     dayLabel: dayLabel, timeLabel: timeLabel, weekLabel: weekLabel, dayKey: dayKey,
     TAB: TAB, LAST: LAST, URGENCY: URGENCY, DEFAULT_URGENCY: DEFAULT_URGENCY, MAX_TITLE: MAX_TITLE, MAX_DESC: MAX_DESC, COL: COL,
     RANGE: "'" + TAB + "'!A2:" + LAST,

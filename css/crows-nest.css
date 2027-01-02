@@ -138,12 +138,12 @@ svg text.end{font-family:var(--f-display);font-size:14px;font-weight:600;paint-o
 .napkin{position:relative;overflow:hidden;border-radius:var(--radius);background:var(--hull);border:1px solid var(--rule)}
 .napkin::before{content:"";position:absolute;inset:0;background:var(--napc,transparent);opacity:var(--glow,.15);-webkit-mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.35) 55%,transparent 100%);mask-image:linear-gradient(180deg,#000 0%,rgba(0,0,0,.35) 55%,transparent 100%)}
 .napkin>*{position:relative}
+.napkin .head span{color:var(--ink);opacity:.85}
 .nap-row{display:flex;align-items:baseline;gap:var(--s2);flex-wrap:wrap}
 .nap-num{font-family:var(--f-display);font-size:56px;font-weight:700;line-height:1}
 .nap-of{font-size:var(--fs-m);color:var(--ink)}
 .pips{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:auto}
 .pips i{height:16px;border-radius:5px;background:var(--c);opacity:.16}
-.pips i.on{opacity:1}
 
 /* mission */
 .mission{background:linear-gradient(180deg,var(--space-2),var(--space));border-radius:var(--radius);padding:var(--s4) var(--s3);display:flex;flex-direction:column;gap:var(--s3)}
