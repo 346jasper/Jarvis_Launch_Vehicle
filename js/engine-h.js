@@ -31,15 +31,16 @@ function createH(root) {
   /* ---------- calculations ---------- */
   function overlap(a1, a2, b1, b2) { return Math.max(0, Math.min(a2, b2) - Math.max(a1, b1)); }
   // a day's shift: one of the four shift options, picked ahead of time; it runs on its own, with no punching
-  function slotTimes(i) { var sl = state.config.slots[i]; if (!sl) return null; var a = sl.s.split(":"), b = sl.e.split(":"); return [(+a[0]) * 60 + (+a[1]), (+b[0]) * 60 + (+b[1])]; }
-  function shiftIv(key, idx) {
-    var t = slotTimes(idx); if (!t) return null;
+  // "special" (Jan 1 2027) is a shift with its own hours, kept on the day as spec {s, e}
+  function slotTimes(i, spec) { var sl = i === "special" ? spec : state.config.slots[i]; if (!sl) return null; var a = sl.s.split(":"), b = sl.e.split(":"); return [(+a[0]) * 60 + (+a[1]), (+b[0]) * 60 + (+b[1])]; }
+  function shiftIv(key, idx, spec) {
+    var t = slotTimes(idx, spec); if (!t) return null;
     var d = keyToDate(key), a = new Date(d); a.setHours(Math.floor(t[0] / 60), t[0] % 60, 0, 0);
     var b = new Date(d); b.setHours(Math.floor(t[1] / 60), t[1] % 60, 0, 0);
     if (b <= a) b.setDate(b.getDate() + 1);   // an overnight shift ends the next morning
     return { a: a.getTime(), b: b.getTime() };
   }
-  function shiftOf(day) { return day && day.shift != null && day.date ? shiftIv(day.date, day.shift) : null; }
+  function shiftOf(day) { return day && day.shift != null && day.date ? shiftIv(day.date, day.shift, day.spec) : null; }
   function dayTotals(day, now) {
     var iv = shiftOf(day), w = iv ? Math.max(0, Math.min(now, iv.b) - iv.a) : 0;
     return { worked: w, breaks: 0, gross: w };
@@ -278,6 +279,7 @@ function createH(root) {
       if (run === runNo) napSync(key, data);
       if (isEmptyDay(data)) return ref["delete"]();
       var rec = { date: key, punches: data.punches || [], breaks: data.breaks || [], nap: data.nap || [], acts: data.acts || [], leftHome: data.leftHome == null ? null : data.leftHome, backHome: data.backHome == null ? null : data.backHome, bed: data.bed == null ? null : data.bed, sleeps: data.sleeps || [], wake: data.wake == null ? null : data.wake, water: data.water || 0, chk: data.chk || {}, napItem: data.napItem == null ? null : data.napItem, rooms: data.rooms || {}, cpause: data.cpause || null, bankSpent: data.bankSpent || 0, shift: data.shift == null ? null : data.shift, updatedAt: Date.now() };
+      if (data.shift === "special" && data.spec) rec.spec = data.spec;   // a Special shift's own hours
       if (data.med) rec.med = true;   // meds (Daily G); left off when not taken, like the artifact's records
       if (data.vit) rec.vit = true;   // vitamins (Daily H); a yes/no for her, not a tier-1 box
       return ref.set(rec);
@@ -1132,12 +1134,13 @@ function createH(root) {
   /* ---------- shift planner: four shift options, then pick one for each day up to a month ahead ---------- */
   var planning = null;
   function openPlanner() {
-    var now = Date.now(), days = {}, keys = [];
-    for (var i = -30; i <= 14; i++) { var d = new Date(now); d.setDate(d.getDate() + i); var k = dayKey(d.getTime()); keys.push(k); var dd = state.days[k]; days[k] = dd && dd.shift != null ? dd.shift : null; }
-    planning = { slots: clone(state.config.slots), days: days, keys: keys, orig: clone(days) };
+    var now = Date.now(), days = {}, keys = [], spec = {};
+    for (var i = -30; i <= 14; i++) { var d = new Date(now); d.setDate(d.getDate() + i); var k = dayKey(d.getTime()); keys.push(k); var dd = state.days[k]; days[k] = dd && dd.shift != null ? dd.shift : null; if (dd && dd.shift === "special" && dd.spec) spec[k] = clone(dd.spec); }
+    planning = { slots: clone(state.config.slots), days: days, keys: keys, orig: clone(days), spec: spec, origSpec: clone(spec) };
     renderPlanner();
   }
   function readPlanSlots() {
+    if (planning) planning.keys.forEach(function (k) { var a = $("sp-s" + k), b = $("sp-e" + k); if (a && b) planning.spec[k] = { s: a.value, e: b.value }; });
     if (!planning || !$("sl-n0")) return;
     for (var i = 0; i < planning.slots.length; i++) {
       var n = $("sl-n" + i).value.trim(), a = $("sl-s" + i).value, b = $("sl-e" + i).value;
@@ -1153,6 +1156,15 @@ function createH(root) {
     }
     return o;
   }
+  // how long a Special shift is, so a wrong AM or PM shows before it's saved
+  function specLen(sp) {
+    if (sp.s === sp.e) return "Pick a start and an end that differ";
+    var a = sp.s.split(":"), b = sp.e.split(":"), m = ((+b[0]) * 60 + (+b[1])) - ((+a[0]) * 60 + (+a[1])), over = m < 0;
+    if (over) m += 1440;
+    return (m >= 60 ? Math.floor(m / 60) + " h" : "") + (m % 60 ? (m >= 60 ? " " : "") + (m % 60) + " min" : "") + (over ? ", ends the next morning" : "");
+  }
+  // a time typed into the sheet may fall between the 15 minute steps: offer it as it is, so opening and saving never moves it
+  function specOpts(val) { return (+val.split(":")[1]) % 15 ? '<option value="' + val + '" selected>' + val + '</option>' + quarterOpts(val).replace(" selected", "") : quarterOpts(val); }
   function slotChipName(i) { return planning.slots[i].n.slice(0, 7); }
   function renderPlanner(err) {
     var pl = planning; if (!pl) { $("sheet-root").innerHTML = ""; return; }
@@ -1164,8 +1176,9 @@ function createH(root) {
       var cur = pl.days[k], d = keyToDate(k);
       var chips = '<button class="chip off' + (cur == null ? " on" : "") + '" data-pk="' + k + '|-1">Off</button>' + pl.slots.map(function (x, i) {
         return '<button class="chip' + (cur === i ? " on" : "") + '" data-pk="' + k + '|' + i + '">' + slotChipName(i) + '<small>' + shortTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), +x.s.split(":")[0], +x.s.split(":")[1]).getTime()) + '–' + shortTime(new Date(d.getFullYear(), d.getMonth(), d.getDate(), +x.e.split(":")[0], +x.e.split(":")[1]).getTime()) + '</small></button>';
-      }).join("");
-      return '<div class="pday"><div class="pd">' + (k === dayKey(Date.now()) ? "Today · " : "") + dayLabel(k) + '</div><div class="chips" style="grid-template-columns:repeat(' + Math.min(5, pl.slots.length + 1) + ',minmax(0,1fr))">' + chips + '</div></div>';
+      }).join("") + '<button class="chip' + (cur === "special" ? " on" : "") + '" data-pk="' + k + '|special">Special<small>own hours</small></button>';
+      var sp = pl.spec[k], own = cur === "special" && sp ? '<div class="spec"><select id="sp-s' + k + '" data-sp="' + k + '" aria-label="Special shift start, ' + dayLabel(k) + '">' + specOpts(sp.s) + '</select><span>to</span><select id="sp-e' + k + '" data-sp="' + k + '" aria-label="Special shift end, ' + dayLabel(k) + '">' + specOpts(sp.e) + '</select><div class="spec-len" id="sp-l' + k + '">' + specLen(sp) + '</div></div>' : "";
+      return '<div class="pday"><div class="pd">' + (k === dayKey(Date.now()) ? "Today · " : "") + dayLabel(k) + '</div><div class="chips" style="grid-template-columns:repeat(' + Math.min(5, pl.slots.length + 2) + ',minmax(0,1fr))">' + chips + '</div>' + own + '</div>';
     }
     var todayK = dayKey(Date.now()), futKeys = pl.keys.filter(function (k) { return k >= todayK; }), pastKeys = pl.keys.filter(function (k) { return k < todayK; }).reverse();
     var days = futKeys.map(dayRow).join(""), pastDays = pastKeys.map(dayRow).join("");
@@ -1179,11 +1192,17 @@ function createH(root) {
   }
   function savePlanner() {
     readPlanSlots();
+    var badK = planning.keys.filter(function (k) { var x = planning.spec[k]; return planning.days[k] === "special" && (!x || x.s === x.e); })[0];
+    if (badK) {   // stay open and show which day
+      toast(dayLabel(badK) + ": the Special shift starts and ends at the same time"); if (badK < dayKey(Date.now())) planning.showPast = true;
+      renderPlanner(); var be = $("sp-s" + badK); if (be) be.scrollIntoView({ block: "center" });
+      return;
+    }
     var pl = planning, slotsChanged = JSON.stringify(pl.slots) !== JSON.stringify(state.config.slots);
-    var changed = pl.keys.filter(function (k) { return pl.days[k] !== pl.orig[k]; });
+    var changed = pl.keys.filter(function (k) { return pl.days[k] !== pl.orig[k] || (pl.days[k] === "special" && JSON.stringify(pl.spec[k]) !== JSON.stringify(pl.origSpec[k])); });
     planning = null; $("sheet-root").innerHTML = "";
     if (slotsChanged) { state.config = Object.assign({}, state.config, { slots: pl.slots }); if (configRef) configRef.set(state.config)["catch"](function () { toast("Could not save shift options"); }); }
-    if (changed.length) tx(function (get) { changed.forEach(function (k) { var d = get(k); d.shift = pl.days[k] == null ? null : pl.days[k]; }); }, "Shifts updated");
+    if (changed.length) tx(function (get) { changed.forEach(function (k) { var d = get(k); d.shift = pl.days[k] == null ? null : pl.days[k]; if (d.shift === "special") d.spec = pl.spec[k]; else delete d.spec; }); }, "Shifts updated");
     else renderAll();
   }
 
@@ -1209,7 +1228,7 @@ function createH(root) {
       });
       if (src.bed != null) rows.push({ t: "sleep", a: src.bed, b: src.wake == null ? null : src.wake, run: src.wake == null });
       (src.sleeps || []).forEach(function (x) { rows.push({ t: "sleep", a: x.bed, b: x.wake == null ? null : x.wake, run: x.wake == null }); });
-      editing.cpause = src.cpause || null; editing.water = src.water || 0; editing.shift = src.shift == null ? null : src.shift; editing.chk = clone(src.chk || {}); editing.med = !!src.med; editing.vit = !!src.vit; editing.napItem = src.napItem == null ? null : src.napItem; editing.rooms = clone(src.rooms || {});
+      editing.cpause = src.cpause || null; editing.water = src.water || 0; editing.shift = src.shift == null ? null : src.shift; editing.spec = src.spec ? clone(src.spec) : null; editing.chk = clone(src.chk || {}); editing.med = !!src.med; editing.vit = !!src.vit; editing.napItem = src.napItem == null ? null : src.napItem; editing.rooms = clone(src.rooms || {});
       editing.leftHome = src.leftHome == null ? null : src.leftHome; editing.backHome = src.backHome == null ? null : src.backHome;
     }
     renderSheet();
@@ -1316,7 +1335,7 @@ function createH(root) {
     if (err) { renderSheet(err); return; }
     ui.undo = [];
     var rows = e.rows.slice().sort(function (x, y) { return x.a - y.a; });
-    var data = { date: e.key, punches: [], breaks: [], nap: [], acts: [], leftHome: e.leftHome, backHome: e.backHome, bed: null, wake: null, sleeps: [], water: e.water, cpause: e.cpause || null, shift: e.shift == null ? null : e.shift, napItem: e.napItem, chk: e.chk, rooms: e.rooms || {}, med: !!e.med, vit: !!e.vit };
+    var data = { date: e.key, punches: [], breaks: [], nap: [], acts: [], leftHome: e.leftHome, backHome: e.backHome, bed: null, wake: null, sleeps: [], water: e.water, cpause: e.cpause || null, shift: e.shift == null ? null : e.shift, spec: e.spec || null, napItem: e.napItem, chk: e.chk, rooms: e.rooms || {}, med: !!e.med, vit: !!e.vit };
     function act(x, k, extra) { var o = x.src && x.src.k === k ? clone(x.src) : {}; o.k = k; o["in"] = x.a; o.out = x.b; Object.keys(extra || {}).forEach(function (n) { o[n] = extra[n]; }); data.acts.push(o); }
     rows.forEach(function (x) {
       if (x.t === "sleep") { if (data.bed == null) { data.bed = x.a; data.wake = x.b; } else data.sleeps.push({ bed: x.a, wake: x.b }); }
@@ -1350,6 +1369,7 @@ function createH(root) {
   });
   $("recent").addEventListener("click", function (ev) { var k = ev.target.getAttribute("data-edit"); if (k) openSheet(k); });
   $("sheet-root").addEventListener("change", function (ev) {
+    var sk = ev.target.getAttribute("data-sp"); if (sk && planning) { readPlanSlots(); $("sp-l" + sk).textContent = specLen(planning.spec[sk]); return; }
     var t = ev.target;
     if (editing && t.getAttribute("data-rt") != null) {
       readSheet();
@@ -1371,7 +1391,9 @@ function createH(root) {
     else if (act === "plan-rmslot") { readPlanSlots(); if (planning && planning.slots.length > 1) { planning.slots.pop(); renderPlanner(); } }
     else if (act === "plan-save") savePlanner();
     else if (act === "plan-cancel") { planning = null; $("sheet-root").innerHTML = ""; }
-    else if (t.closest && t.closest("[data-pk]")) { var pk = t.closest("[data-pk]").getAttribute("data-pk").split("|"); readPlanSlots(); planning.days[pk[0]] = +pk[1] < 0 ? null : +pk[1]; var sc = ev.target.closest(".sheet"), st0 = sc ? sc.scrollTop : 0; renderPlanner(); var sc2 = root.querySelector(".sheet"); if (sc2) sc2.scrollTop = st0; }
+    else if (t.closest && t.closest("[data-pk]")) { var pk = t.closest("[data-pk]").getAttribute("data-pk").split("|"); readPlanSlots(); var was = planning.days[pk[0]];
+      if (pk[1] === "special") { var ws = planning.slots[was]; if (!planning.spec[pk[0]]) planning.spec[pk[0]] = ws ? { s: ws.s, e: ws.e } : { s: "09:00", e: "17:00" }; }   // starts from the shift it replaces
+      planning.days[pk[0]] = pk[1] === "special" ? "special" : +pk[1] < 0 ? null : +pk[1]; var sc = ev.target.closest(".sheet"), st0 = sc ? sc.scrollTop : 0; renderPlanner(); var sc2 = root.querySelector(".sheet"); if (sc2) sc2.scrollTop = st0; }
     else if (act === "ex-save") saveMeasure();
     else if (act === "ex-skip") { ui.measure = null; $("sheet-root").innerHTML = ""; }
     else if (t.getAttribute("data-cs-adj")) {

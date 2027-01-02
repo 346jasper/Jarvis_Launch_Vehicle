@@ -171,11 +171,20 @@
     if (b <= a) b.setDate(b.getDate() + 1);   // an end before the start means the next morning
     return { a: a.getTime(), b: b.getTime() };
   }
+  // "Special": a shift with its own hours (Jan 1 2027). It isn't on Shift Types; the day keeps shift "special" and its
+  // hours in spec {s, e}, and its Shifts row carries them (D, E), so nothing can rename, retime or remove it.
+  var SPECIAL = "Special";
+  function isSpecial(n) { return String(n == null ? "" : n).trim().toLowerCase() === "special"; }
+  function slotOf(d, slots) {
+    if (!d || d.shift == null) return null;
+    if (d.shift === "special") return d.spec && d.spec.s && d.spec.e && d.spec.s !== d.spec.e ? { n: SPECIAL, s: d.spec.s, e: d.spec.e } : null;
+    return slots[d.shift] || null;
+  }
   function daysToShiftRows(person, days, slots) {
     return Object.keys(days).sort().map(function (k) {
-      var d = days[k]; if (d.shift == null || !slots[d.shift]) return null;
-      var t = shiftTimes(k, slots[d.shift]);
-      return [keyToSerial(k), person, slots[d.shift].n, msToSerial(t.a), msToSerial(t.b)];
+      var sl = slotOf(days[k], slots); if (!sl) return null;
+      var t = shiftTimes(k, sl);
+      return [keyToSerial(k), person, sl.n, msToSerial(t.a), msToSerial(t.b)];
     }).filter(Boolean);
   }
 
@@ -210,6 +219,11 @@
     if (isH) (inp.shiftRows || []).forEach(function (c) {
       if (!isNum(c[0]) || String(c[1] || "").trim() !== person) return;
       var k = serialToKey(c[0]), nm = String(c[2] || "").trim(), i = slotIdx[nm];
+      if (isSpecial(nm)) {
+        if (!isNum(c[3]) || !isNum(c[4])) { problems.push("Shifts row " + (c._row || "?") + ": a Special shift needs a start and an end"); return; }
+        day(k).shift = "special"; days[k].spec = { s: serialToHM(c[3]), e: serialToHM(c[4]) };
+        return;
+      }
       if (i == null) { problems.push("Shifts row " + (c._row || "?") + ": no shift type named \"" + nm + "\""); return; }
       day(k).shift = i;
     });
@@ -390,7 +404,7 @@
   }
 
   var api = { fromSheet: fromSheet, driveWindows: driveWindows, shiftTimes: shiftTimes, shiftRowTimes: shiftRowTimes, typesByName: typesByName, H_DRIVE_MIN: H_DRIVE_MIN, daysToTimeRows: daysToTimeRows, rowToCells: rowToCells, daysToDailyRows: daysToDailyRows,
-    daysToNapkinRow: daysToNapkinRow, daysToShiftRows: daysToShiftRows, configFrom: configFrom,
+    daysToNapkinRow: daysToNapkinRow, daysToShiftRows: daysToShiftRows, slotOf: slotOf, isSpecial: isSpecial, configFrom: configFrom,
     msToSerial: msToSerial, serialToMs: serialToMs, keyToSerial: keyToSerial, serialToKey: serialToKey, serialToHM: serialToHM, hmToSerial: hmToSerial,
     dayKey: dayKey, ACT_NAME: ACT_NAME, EX_TYPE: EX_TYPE, COMMUTE_TYPE: COMMUTE_TYPE, NAP_COLS: NAP_COLS, CHK_KEYS: CHK_KEYS, LEG: LEG, RIDING: RIDING, TL: TL };
   if (typeof module !== "undefined" && module.exports) module.exports = api;

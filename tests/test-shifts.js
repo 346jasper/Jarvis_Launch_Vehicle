@@ -30,6 +30,19 @@ check(!!S.planShifts(H, ["2026-11-30"], { "2026-11-30": { shift: 5 } }, slots, s
 var jRow = rows([[T.keyToSerial("2026-11-27"), "Jensen", "Mid 1", 1, 2]]);
 check(S.planShifts(H, ["2026-11-27"], { "2026-11-27": { shift: 1 } }, slots, jRow).appends.length === 1, "someone else's row is never touched");
 
+/* ---------- Special: a shift with its own hours (Jan 1 2027) ---------- */
+var spD = { "2026-11-27": { shift: "special", spec: { s: "07:30", e: "13:30" } } };
+var spU = S.planShifts(H, ["2026-11-27"], spD, slots, shiftSheet);
+check(!spU.error && spU.updates.length === 1 && spU.updates[0].cols[2] === "Special" && near(spU.updates[0].cols[3], ser("2026-11-27T07:30:00-08:00")) && near(spU.updates[0].cols[4], ser("2026-11-27T13:30:00-08:00")), "Special writes its own hours on the Shifts row", spU);
+check(!!S.planShifts(H, ["2026-11-27"], { "2026-11-27": { shift: "special" } }, slots, shiftSheet).error, "Special with no hours is refused");
+check(!!S.planShifts(H, ["2026-11-27"], { "2026-11-27": { shift: "special", spec: { s: "09:00", e: "09:00" } } }, slots, shiftSheet).error, "Special that starts and ends together is refused");
+var spRow = rows(T.daysToShiftRows(H, spD, slots));
+var spBack = T.fromSheet({ person: H, wheel: "h", timeRows: [], dailyRows: [], napkinRows: [], shiftRows: spRow, shiftTypes: typeRowsSheet, settings: [] });
+check(JSON.stringify(spBack.days["2026-11-27"].spec) === '{"s":"07:30","e":"13:30"}' && spBack.days["2026-11-27"].shift === "special" && !spBack.problems.length, "and reads back the same", spBack.days["2026-11-27"]);
+spRow[0][4] = "";
+check(/needs a start and an end/.test(T.fromSheet({ person: H, wheel: "h", timeRows: [], dailyRows: [], napkinRows: [], shiftRows: spRow, shiftTypes: typeRowsSheet, settings: [] }).problems.join()), "a Special row with no end is reported, not guessed");
+check(/already in the picker/.test(S.planTypes(H, slots, slots.concat([{ n: "special", s: "08:00", e: "09:00" }]), typeRowsSheet).error || ""), "no shift type can be called Special");
+
 /* ---------- Shift Types ---------- */
 var ns = JSON.parse(JSON.stringify(slots)); ns[1] = { n: "Mid A", s: "08:30", e: "16:30" }; ns.push({ n: "Late", s: "14:00", e: "22:00" });
 var tp = S.planTypes(H, slots, ns, typeRowsSheet);

@@ -247,6 +247,8 @@
       function strip(d) { var c = clone(d || {}); ["updatedAt", "date"].concat(skip).forEach(function (k) { delete c[k]; }); return JSON.stringify(c); }
       return strip(a) === strip(b);
     }
+    // a day's shift as one comparable text; a Special shift counts its hours too
+    function shiftSig(d) { return !d || d.shift == null ? "" : d.shift + (d.shift === "special" && d.spec ? "|" + d.spec.s + "|" + d.spec.e : ""); }
     function flushDays(w, items) {
       var person = o.people()[w], isH = w === "h", isJ = w === "j", pre = o.base[w] + "/days/";
       var oldDays = {};
@@ -261,7 +263,7 @@
         var a = oldDays[k], b = newDays[k];
         var nc = P.napkinChanges(a, b);
         if (nc.length) napCh[k] = nc;
-        if (isH && ((a && a.shift) == null ? null : a.shift) !== ((b && b.shift) == null ? null : b.shift)) shiftKeys.push(k);
+        if (isH && shiftSig(a) !== shiftSig(b)) shiftKeys.push(k);
       });
       var drives = isH ? T.driveWindows(person, snap.logs.shiftRows, snap.types, snap.logs.timeRows) : {};
       var tp = P.planTime(person, isH, oldDays, newDays, snap.logs.timeRows, drives);

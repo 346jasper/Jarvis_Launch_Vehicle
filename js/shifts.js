@@ -34,8 +34,9 @@
     var out = { updates: [], appends: [], deletes: [], error: null };
     keys.forEach(function (k) {
       var d = days[k], idx = d && d.shift != null ? d.shift : null;
-      if (idx != null && !slots[idx]) { out.error = "that shift type isn't saved on the sheet yet"; return; }
-      var want = idx == null ? null : shiftRow(person, k, slots[idx]);
+      var sl = T.slotOf(d, slots);
+      if (idx != null && !sl) { out.error = idx === "special" ? "a Special shift needs a start and an end that differ" : "that shift type isn't saved on the sheet yet"; return; }
+      var want = sl ? shiftRow(person, k, sl) : null;
       var have = rows.filter(function (c) { return onDate(c, k) && str(c[1]) === person; });
       if (want && have.length) {
         var first = have[0];
@@ -62,6 +63,7 @@
     for (var i = 0; i < slots.length; i++) {
       var n = str(slots[i].n).toLowerCase();
       if (!n) return "every shift type needs a name";
+      if (T.isSpecial(n)) return "Special is already in the picker, with its own hours; give this type another name";
       if (seen[n]) return "two shift types are both called \"" + slots[i].n + "\"; give one a different name";
       seen[n] = true;
       if (!/^\d\d:\d\d$/.test(slots[i].s) || !/^\d\d:\d\d$/.test(slots[i].e)) return "a shift type has no start or end";

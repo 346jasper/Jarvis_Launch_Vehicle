@@ -227,8 +227,10 @@ input[type=number], input[type=date], input[type=datetime-local] {
 .pbtns .btn { min-height: 44px; font-size: 14px; }
 .pbtns .btn.on { background: var(--surface-2); border-color: var(--ink-2); }
 .slotrow.rm { grid-template-columns: .9fr 1.15fr 1.15fr 36px; gap: 4px; }
+.spec { display: grid; grid-template-columns: 1fr auto 1fr; gap: 4px 8px; align-items: center; font-size: 13px; color: var(--ink-2); }
+.spec-len { grid-column: 1 / -1; }
 .slotrow .xbtn { border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--ink-2); font-size: 18px; }
-input[type=text], input[type=time], .slotrow select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 9px 8px; width: 100%; min-width: 0; min-height: 42px; }
+input[type=text], input[type=time], .slotrow select, .spec select { font: inherit; font-size: 14px; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 9px 8px; width: 100%; min-width: 0; min-height: 42px; }
 .erow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
 .erow.missing .etype, .erow.missing .etime { border-color: var(--accent); }
 .etime { min-width: 0; min-height: 42px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--ink); font-size: 14px; padding: 0 6px; white-space: nowrap; }
