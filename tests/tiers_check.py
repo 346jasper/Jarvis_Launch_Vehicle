@@ -238,6 +238,22 @@ with sync_playwright() as p:
         check(len(acts(who, "Meal prep")) == 2 and "used up" in toast(page, w), "%s: and can't be started again that day (%r)" % (who, toast(page, w)))
         check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
 
+    for who, email, w in (("Jensen", J, "j"), ("Haley", Hy, "h")):   # Change start on a running Meal prep (found by Jensen, Jan 1 2027)
+        reset(); ctx, page = open_as(email)
+        tap(page, w, "meals"); settle(page, 8); s0 = acts(who, "Meal prep")[0][3]
+        tap(page, w, "startedit"); settle(page, 2)
+        check(page.evaluate("(w) => !!document.querySelector('#app-' + w + ' #cs-in')", w), "%s: Change start opens while Meal prep runs" % who)
+        page.click("#app-%s [data-cs-adj='-15']" % w); page.click("#app-%s [data-act='cs-save']" % w); settle(page, 8)
+        m = acts(who, "Meal prep")
+        check(len(m) == 1 and 14.9 < (s0 - m[0][3]) * 1440 < 16.1 and state_text(page, w) == "Meal prep", "%s: 15 minutes earlier is saved, and it keeps running (%.1f)" % (who, (s0 - m[0][3]) * 1440))
+        ctx.close()
+        # another task ended in the same minute this one started: Save without a change isn't an overlap
+        reset(0, [(day(0), who, "Lord Time", 30)]); r = TABS["Time Log"][1]; n0 = key_ser(TODAY) + (NOW.hour * 60 + NOW.minute - 10 + 20 / 60) / 1440
+        r[3], r[4] = n0 - 30 / 1440, n0; TABS["Time Log"].append([key_ser(TODAY), who, "Meal prep", n0])
+        ctx, page = open_as(email); tap(page, w, "startedit"); settle(page, 2); page.click("#app-%s [data-act='cs-save']" % w); settle(page, 6)
+        check(page.evaluate("(w) => !document.querySelector('#app-' + w + ' #cs-in')", w) and abs(acts(who, "Meal prep")[0][3] - n0) < 1e-7, "%s: Save with the time unchanged just closes, no false overlap" % who)
+        check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
+
     def pct(page): return page.evaluate("() => [document.querySelector('#app-h #dial-timer').textContent, document.querySelector('#app-h #today-prod').textContent]")
     at = lambda h, m=0: NOW.replace(hour=h, minute=m)
     for acts0, when, want in (([(day(0), "Haley", "Lord Time", 75)], at(8, 30), "50%"),   # 6:00 to 7:15 of 6:00 to 8:30

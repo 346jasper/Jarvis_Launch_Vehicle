@@ -521,7 +521,7 @@ function createH(root) {
       if (a && a.k === "commute") return { kind: "commute", key: a.key, j: a.j, cur: state.days[a.key].acts[a.j]["in"] };
       return null;
     }
-    if (napIndex(run.mode) >= 0) { var an = findOpenAct(); if (an && an.k === run.mode) return { kind: "act", key: an.key, j: an.j, cur: state.days[an.key].acts[an.j]["in"] }; return null; }
+    if (napIndex(run.mode) >= 0 || run.mode === "meals") { var an = findOpenAct(); if (an && an.k === run.mode) return { kind: "act", key: an.key, j: an.j, cur: state.days[an.key].acts[an.j]["in"] }; return null; }
     var o = findOpen();
     return o ? { kind: "work", key: o.key, pi: o.pi, cur: state.days[o.key].punches[o.pi]["in"] } : null;
   }
@@ -539,6 +539,7 @@ function createH(root) {
     var tg = startTarget(), v = fromLocalInput($("cs-in").value), now = Date.now();
     if (!tg) { $("sheet-root").innerHTML = ""; return; }
     var day = state.days[tg.key], oldIn = tg.cur, err = "";
+    if (Math.floor(v / M) === Math.floor(oldIn / M)) v = oldIn;   // the box shows whole minutes: the same minute means it wasn't changed
     if (isNaN(v)) err = "Pick a date and time.";
     else if (v > now) err = "The start can't be in the future.";
     else if (now - v > 20 * H) err = "That's more than 20 hours ago. Use Add or fix a day for older entries.";
