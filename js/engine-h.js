@@ -749,8 +749,8 @@ function createH(root) {
       '<path d="M0,-2.5 L0,1.5" stroke="' + bg + '" stroke-width="1.2" stroke-linecap="round" fill="none"/></g>';
     else if (kind === "cal") g += '<g fill="' + fg + '"><rect x="-12" y="-4" width="9.4" height="17" rx="3.6"/><rect x="2.6" y="-4" width="9.4" height="17" rx="3.6"/><rect x="-10.6" y="-11.5" width="6.6" height="8" rx="2"/><rect x="4" y="-11.5" width="6.6" height="8" rx="2"/><rect x="-4.5" y="-1.5" width="9" height="5.5" rx="1.5"/></g><g fill="' + bg + '"><circle cx="-7.3" cy="8.4" r="2.9"/><circle cx="7.3" cy="8.4" r="2.9"/></g>';
     else if (kind === "bean") g += '<g transform="rotate(35)"><ellipse cx="0" cy="0" rx="8.6" ry="12.4" fill="' + fg + '"/><path d="M0,-12.4 C-5,-5 5,5 0,12.4" fill="none" stroke="' + bg + '" stroke-width="2.4" stroke-linecap="round"/></g>';
-    else if (kind === "orange") g += '<path d="M-12,-3 A12,12 0 0 0 12,-3 Z" fill="' + fg + '"/><path d="M-8.6,-3 A8.6,8.6 0 0 0 8.6,-3 Z" fill="' + bg + '" opacity=".45"/><path d="M0,-3 L0,5.6 M0,-3 L-6.1,3.1 M0,-3 L6.1,3.1" stroke="' + fg + '" stroke-width="1.5" stroke-linecap="round" fill="none"/>';
-    else if (kind === "pill") g += '<g transform="rotate(-45)"><rect x="-6.2" y="-13" width="12.4" height="26" rx="6.2" fill="' + fg + '"/><path d="M-6.2,0 L6.2,0" stroke="' + bg + '" stroke-width="2" fill="none"/><path d="M-2.6,-9.6 L-2.6,-4" stroke="' + bg + '" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".7"/></g>';
+    else if (kind === "orange") g += '<g transform="rotate(' + (rot || 0) + ')"><path d="M-12,-3 A12,12 0 0 0 12,-3 Z" fill="' + fg + '"/><path d="M-8.6,-3 A8.6,8.6 0 0 0 8.6,-3 Z" fill="' + bg + '" opacity=".45"/><path d="M0,-3 L0,5.6 M0,-3 L-6.1,3.1 M0,-3 L6.1,3.1" stroke="' + fg + '" stroke-width="1.5" stroke-linecap="round" fill="none"/></g>';
+    else if (kind === "pill") g += '<g transform="rotate(' + (rot == null ? -45 : rot) + ')"><rect x="-6.2" y="-13" width="12.4" height="26" rx="6.2" fill="' + fg + '"/><path d="M-6.2,0 L6.2,0" stroke="' + bg + '" stroke-width="2" fill="none"/><path d="M-2.6,-9.6 L-2.6,-4" stroke="' + bg + '" stroke-width="1.6" stroke-linecap="round" fill="none" opacity=".7"/></g>';
     else if (kind === "bolt") g += '<path fill="' + fg + '" d="M4,-12 L-7,2 L-1,2 L-4,12 L8,-3 L2,-3 Z"/>';
     else if (kind === "book") g += '<path fill="' + fg + '" d="M-12,-7 L-1.5,-5 L-1.5,9 L-12,7 Z M12,-7 L1.5,-5 L1.5,9 L12,7 Z"/>';
     else g += '<path fill="' + fg + '" d="M0,-12 C8,-10 13,-3 12,3 C11,9 5,12 0,8 C-5,12 -11,9 -12,3 C-13,-3 -8,-10 0,-12 Z"/><path d="M0,-8 L0,12 M14,-4 L5,-2 M14,2 L5,3.5 M12,10 L5,6.5 M-14,-4 L-5,-2 M-14,2 L-5,3.5 M-12,10 L-5,6.5" fill="none" stroke="' + bg + '" stroke-width="1.8" stroke-linecap="round"/>';
@@ -876,15 +876,17 @@ function createH(root) {
     if (state.ready) {
       s += '<g class="hud" role="img" aria-label="' + (st.mealsLit ? "Meal prep done today" : "No meal prep yet today") + '">' + ico("dump", 27, 281, st.mealsLit ? "var(--tier1)" : "var(--icon-off)", "var(--surface)", 1.1) + '</g>';
     }
-    // meds, top left: a pill, tap to mark today taken (a tier-1 box; Daily G)
+    // meds, upper left: a pill, tap to mark today taken (a tier-1 box; Daily G)
     if (state.ready) {
+      // both sit along the ring like the weights (Jensen, Jan 2 2027): the pill follows its curve, the slice has its flat side to it
+      var edge = function (deg) { var r = deg * Math.PI / 180; return [C - 168 * Math.cos(r), C - 168 * Math.sin(r)]; }, pp = edge(41), vp = edge(56);
       var vd = !!td.med;
-      s += '<g class="hud"><g class="seg" data-do="med" tabindex="0" role="button" aria-label="' + (vd ? "Meds taken, tap to undo" : "Mark meds taken") + '"><circle cx="27" cy="20" r="18" fill="transparent"/>' +
-        '<g class="hud-med' + (vd ? " on" : "") + '">' + ico("pill", 27, 20, vd ? "var(--med)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
-      // vitamins, next to the pill (45 apart, like her two water dots, so a tap can't hit the wrong one): an orange slice, yes/no only (Daily H; not tier 1)
+      s += '<g class="hud"><g class="seg" data-do="med" tabindex="0" role="button" aria-label="' + (vd ? "Meds taken, tap to undo" : "Mark meds taken") + '"><circle cx="' + pp[0].toFixed(1) + '" cy="' + pp[1].toFixed(1) + '" r="20" fill="transparent"/>' +
+        '<g class="hud-med' + (vd ? " on" : "") + '">' + ico("pill", pp[0], pp[1], vd ? "var(--med)" : "var(--icon-off)", "var(--surface)", 1.2, 41) + '</g></g></g>';
+      // vitamins, next to the pill (44 apart, so a tap can't hit the wrong one): an orange slice, yes/no only (Daily H; not tier 1)
       var vt = !!td.vit;
-      s += '<g class="hud"><g class="seg" data-do="vit" tabindex="0" role="button" aria-label="' + (vt ? "Vitamins taken, tap to undo" : "Mark vitamins taken") + '"><circle cx="72" cy="20" r="18" fill="transparent"/>' +
-        '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", 72, 20, vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
+      s += '<g class="hud"><g class="seg" data-do="vit" tabindex="0" role="button" aria-label="' + (vt ? "Vitamins taken, tap to undo" : "Mark vitamins taken") + '"><circle cx="' + vp[0].toFixed(1) + '" cy="' + vp[1].toFixed(1) + '" r="18" fill="transparent"/>' +
+        '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", vp[0], vp[1], vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1, 146) + '</g></g></g>';
     }
     // workouts, lower right along the ring: three little weights (like the pill and the slice), lit for the workouts of the last 7 days
     if (state.ready) {

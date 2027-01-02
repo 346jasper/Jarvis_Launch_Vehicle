@@ -297,22 +297,25 @@ with sync_playwright() as p:
             m = re.match(r"rgb\((\d+), (\d+), (\d+)\)", gl or "")
             check(m and int(m.group(3)) > int(m.group(1)) + 60, "%d %s: her water dots glow blue (%s)" % (width, theme, gl))
             ob = page.evaluate("() => { var e = document.querySelector('#app-h #dial [data-do=\"vit\"]'), r = e.getBoundingClientRect(), p = document.querySelector('#app-h #dial [data-do=\"med\"]').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, pr: p.right, pt: p.top }; }")
-            check(ob["l"] >= ob["pr"] - 1 and abs(ob["t"] - ob["pt"]) < 2, "%d %s: the orange slice sits right of the pill, same height" % (width, theme))
+            check(ob["l"] > ob["pr"] - 20 and ob["t"] < ob["pt"] - 15, "%d %s: the orange slice sits up and to the right of the pill, along the ring" % (width, theme))
+            arc = page.evaluate("() => { var d = document.querySelector('#app-h #dial').getBoundingClientRect(), k = d.width / d.height, f = s => { var r = document.querySelector('#app-h #dial ' + s + ' > circle'); return Math.hypot(+r.getAttribute('cx') - 170, +r.getAttribute('cy') - 170); }; return [f('[data-do=med]'), f('[data-do=vit]'), f('[data-do^=\"wo:\"]')]; }")
+            check(max(arc) - min(arc) < 0.5, "%d %s: pill, slice and weights are all the same distance from the center (%s)" % (width, theme, arc))
             gaps = page.evaluate("""() => { function bb(sel) { return document.querySelector('#app-h #dial ' + sel).getBoundingClientRect(); }
               var m = bb('[data-do="med"]'), v = bb('[data-do="vit"]'), w1 = bb('[data-do="water:2"]'), w2 = bb('[data-do="water:4"]');
               var s1 = document.querySelector('#app-h #dial [data-do="water:2"] .hud-dot').getBoundingClientRect(), s2 = document.querySelector('#app-h #dial [data-do="water:4"] .hud-dot').getBoundingClientRect();
               var mi = document.querySelector('#app-h #dial [data-do="med"] .hud-med').getBoundingClientRect(), vi = document.querySelector('#app-h #dial [data-do="vit"] .hud-vit').getBoundingClientRect();
-              return { mv: v.left - m.right, hit: w2.left - w1.right, seam: s2.left - s1.right, wt: Math.abs(s1.top - s2.top) + Math.abs(s1.height - s2.height),
+              function cc(s) { var c = document.querySelector('#app-h #dial ' + s + ' > circle').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2, c.width / 2]; } var mc = cc('[data-do="med"]'), vc = cc('[data-do="vit"]');
+              return { mv: Math.hypot(mc[0] - vc[0], mc[1] - vc[1]) - mc[2] - vc[2], hit: w2.left - w1.right, seam: s2.left - s1.right, wt: Math.abs(s1.top - s2.top) + Math.abs(s1.height - s2.height),
                        slot: s2.right - s1.left, sw1: s1.width, tall: s1.height, dotw: 24 * document.querySelector('#app-h #dial').getBoundingClientRect().width / 340, pair: ((vi.left + vi.right) - (mi.left + mi.right)) / 2 }; }""")
             check(gaps["mv"] >= 4, "%d %s: pill and slice tap areas don't touch (gap %.1f px)" % (width, theme, gaps["mv"]))
-            check(gaps["wt"] < 1 and gaps["hit"] >= 4 and abs(gaps["seam"] - (gaps["pair"] - gaps["sw1"])) < 1.5,
-                  "%d %s: water is two slots side by side, tap areas don't touch (gap %.1f px), centers as far apart as the pill and slice" % (width, theme, gaps["hit"]))
+            check(gaps["wt"] < 1 and gaps["hit"] >= 4,
+                  "%d %s: water is two slots side by side, tap areas don't touch (gap %.1f px)" % (width, theme, gaps["hit"]))
             check(gaps["sw1"] > gaps["tall"] + 4 and abs(gaps["tall"] - gaps["dotw"]) < 0.6, "%d %s: each slot is wider than tall and as tall as the old dots (%.1f px)" % (width, theme, gaps["tall"]))
             ok = bx["pill"] and bx["ante"] and bx["ns"] and bx["shift"]
             check(ok, "%d %s: pill, dumpling and next shift all drawn" % (width, theme))
             if ok:
-                top_left = bx["pill"]["t"] - bx["dial"]["t"] < 40 and bx["pill"]["l"] - bx["dial"]["l"] < 40
-                check(top_left, "%d %s: the pill is in the top-left corner" % (width, theme))
+                top_left = bx["pill"]["t"] - bx["dial"]["t"] < 60 and bx["pill"]["l"] - bx["dial"]["l"] < 40
+                check(top_left, "%d %s: the pill is in the upper left" % (width, theme))
                 check(bx["ante"]["b"] <= bx["shift"]["t"] + 0.5 and bx["ante"]["t"] > bx["dial"]["t"] + (bx["dial"]["b"] - bx["dial"]["t"]) * 0.6,
                       "%d %s: the dumpling sits just above the next shift time, bottom left (dumpling bottom %.1f, shift top %.1f)" % (width, theme, bx["ante"]["b"], bx["shift"]["t"]))
                 check(bx["shift"]["t"] - bx["ante"]["b"] < 20, "%d %s: and close to it (gap %.1f px)" % (width, theme, bx["shift"]["t"] - bx["ante"]["b"]))
