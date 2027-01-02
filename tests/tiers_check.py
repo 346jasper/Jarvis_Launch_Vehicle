@@ -283,6 +283,21 @@ with sync_playwright() as p:
                               ([(day(0), "Haley", "Lord Time", 900)], at(21, 30), "100%"), ([], at(5, 0), "–")):
         reset(0, acts0); ctx, page = open_as(Hy, at=when, rounds=10)
         check(pct(page) == [want, want], "Haley's momentum at %s with %s min logged: %s (%s)" % (when.strftime("%H:%M"), acts0[0][3] if acts0 else 0, want, pct(page))); ctx.close()
+    # Jensen's sleep stands in for hers, in her percentage only (Jan 2 2027)
+    def rows(*rs): reset(); TABS["Time Log"][1:] = [[key_ser(TODAY), who, a, key_ser(TODAY) + s / 24, key_ser(TODAY) + e / 24 if e is not None else ""] for who, a, s, e in rs]
+    at = NOW.replace(hour=12, minute=0, second=0)   # 15 of the 24 hours since 9pm have passed
+    for rs, want, why in (([("Jensen", "Sleep", -2, 6.5), ("Haley", "Meal prep", 9, 11)], "70%", "his 10pm to 6:30am (8.5 h) and her 2 h, over 15 h"),
+                          ([("Jensen", "Sleep", -2, 6.5), ("Jensen", "Sleep", 9, 11)], "57%", "his daytime nap doesn't count for her"),
+                          ([("Jensen", "Sleep", -2, 6.5), ("Haley", "Meal prep", 5.5, 7.5)], "63%", "an hour they share is counted once"),
+                          ([("Jensen", "Sleep", -2, 6.5), ("Haley", "Sleep", 0, 6), ("Haley", "Meal prep", 9, 11)], "53%", "sleep of her own replaces his"),
+                          ([("Haley", "Meal prep", 9, 11)], "33%", "no sleep from him: 6am to 9pm as before")):
+        rows(*rs); before = copy.deepcopy(TABS["Time Log"]); ctx, page = open_as(Hy, at=at)
+        check(pct(page) == [want, want], "%s: %s (%s)" % (why, want, pct(page)))
+        if why.startswith("his 10pm"):
+            check(page.query_selector("#app-h #week-chart .s-sleep") is None and "--slp" not in page.inner_html("#app-h #day-bar"), "no sleep is drawn on her charts")
+            check([r for r in TABS["Time Log"] if r[1] != "Haley" or r[2] not in ("Work", "Commute")] == before and not [x for x in rows_of("Time Log", "Haley") if x[1][2] == "Sleep"], "and none is written for her")
+            page.click(".tabs [data-view='both']"); settle(page, 6); check(pct(page) == [want, want], "the Both tab shows the same percentage (%s)" % pct(page))
+        ctx.close()
 
     reset(0, [(day(0), "Haley", "Meal prep", 30)])
     ctx, page = open_as(J); page.click("button[data-view='h']"); settle(page, 4)

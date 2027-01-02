@@ -1113,26 +1113,28 @@ function createJ(root) {
   /* ---------- edit sheet ---------- */
   var editing = null;
   // every kind of entry one drop-down can hold
+  // napkin tasks go by name (Jan 2 2027); the old plain "Napkin" had no Activity to be saved as, so its entries vanished
   var TYPE_OPTS = [
-    ["", [["work", "Work"], ["sleep", "Sleep"], ["napkin", "Napkin"], ["lord", "Lord Time"]]],
+    ["", [["work", "Work"], ["sleep", "Sleep"], ["nap:meals", "Meal prep"], ["lord", "Lord Time"]]],
+    ["Napkin", [["nap:house", "House check"], ["nap:uplan", "Schedule"], ["nap:budget", "Budget"], ["nap:logistics", "Logistics"], ["nap:create", "Create"], ["nap:future", "Future"]]],
     ["Exercise", [["ex:bike", "Bike ride"], ["ex:climb", "Climb"], ["ex:yoga", "Yoga"], ["ex:run", "Run"], ["ex:swim", "Swim"], ["ex:basic3", "Basic 3"], ["ex:other", "Other exercise"]]],
     ["Commute", [["commute:bike", "Bike commute"], ["commute:train", "Bike + train commute"], ["commute:drive", "Drive commute"]]]
   ];
-  var TYPE_NAME = {}; TYPE_OPTS.forEach(function (g) { g[1].forEach(function (o) { TYPE_NAME[o[0]] = o[1]; }); });
-  var NAP_OWN = { house: 1, peace: 1, logistics: 1, future: 1, uplan: 1, budget: 1, meals: 1, create: 1 };   // napkin steps the wheel can record; they stay as they were
+  var OLD_TYPE = { "break": "Break", "nap:peace": "Peace Time" };   // not offered, but an entry that has it keeps it
+  var TYPE_NAME = Object.assign({}, OLD_TYPE); TYPE_OPTS.forEach(function (g) { g[1].forEach(function (o) { TYPE_NAME[o[0]] = o[1]; }); });
   function openSheet(key) {
     var src = state.days[key], rows = [];
     editing = { key: key, isNew: !src, rows: rows, leftHome: null, backHome: null, water: 0, napItem: null, chk: {}, rooms: {}, picker: null };
     if (src) {
       (src.punches || []).forEach(function (x) { rows.push({ t: "work", a: x["in"], b: x.out, run: x.out == null }); });
       (src.breaks || []).forEach(function (x) { rows.push({ t: "break", a: x.start, b: x.end, run: x.end == null }); });
-      (src.nap || []).forEach(function (x) { rows.push({ t: "napkin", s: "general", a: x["in"], b: x.out, run: x.out == null }); });
+      (src.nap || []).forEach(function (x) { rows.push({ t: "", a: x["in"], b: x.out, run: x.out == null }); });
       (src.acts || []).forEach(function (x) {
         var r = { a: x["in"], b: x.out, run: x.out == null, src: clone(x) };
         if (x.k === "commute") r.t = COMMUTE_BONUS[x.m] ? "commute:" + x.m : "commute:drive";
         else if (x.k === "exercise") r.t = "ex:" + (x.x || "other");
         else if (x.k === "lord") r.t = "lord";
-        else { r.t = "napkin"; r.s = x.k; }
+        else r.t = "nap:" + x.k;
         rows.push(r);
       });
       if (src.bed != null) rows.push({ t: "sleep", a: src.bed, b: src.wake == null ? null : src.wake, run: src.wake == null });
@@ -1153,7 +1155,7 @@ function createJ(root) {
     var rows = order.map(function (i) {
       var x = e.rows[i];
       var opts = TYPE_OPTS.map(function (g) {
-        var os = g[1].concat(g[0] === "" && x.t === "break" ? [["break", "Break"]] : []).map(function (o) { return '<option value="' + o[0] + '"' + (x.t === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("");
+        var os = g[1].concat(g[0] === "" && OLD_TYPE[x.t] ? [[x.t, OLD_TYPE[x.t]]] : []).map(function (o) { return '<option value="' + o[0] + '"' + (x.t === o[0] ? " selected" : "") + '>' + o[1] + '</option>'; }).join("");
         return g[0] ? '<optgroup label="' + g[0] + '">' + os + '</optgroup>' : os;
       }).join("");
       return '<div class="erow' + (rowDone(x) ? "" : " missing") + '"><select class="sel etype" data-rt="' + i + '" aria-label="Entry type"><option value=""' + (x.t ? "" : " selected") + '>Type</option>' + opts + '</select>' +
@@ -1200,12 +1202,14 @@ function createJ(root) {
     root.querySelectorAll(".wheel").forEach(function (w) { w.scrollTop = (+w.getAttribute("data-idx")) * 40; });
   }
   function wheelVal(id) { var w = $(id); return Math.max(0, Math.round(w.scrollTop / 40)); }
+  // Save on the times saves the whole day (Jan 2 2027; it used to need a second Save on the day). If the day can't be
+  // saved yet (a type is missing, two entries overlap), saveSheet shows the day with the reason.
   function savePicker(running) {
     var e = editing, x = e.rows[e.picker];
     function t(p) { var h = (wheelVal(p + "h") + 1) % 12 + (wheelVal(p + "a") ? 12 : 0); return h * 60 + wheelVal(p + "m") * 5; }
     var ts = t("ps"), te = t("pe"), base = keyToDate(e.key), sh = e.shown;
-    if (!running && x.a != null && x.b != null && ts === sh.s && te === sh.en) { e.picker = null; renderSheet(); return; }   // nothing moved: leave it exactly as it was
-    if (running && x.a != null && ts === sh.s) { x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
+    if (!running && x.a != null && x.b != null && ts === sh.s && te === sh.en) { e.picker = null; saveSheet(); return; }   // nothing moved: leave it exactly as it was
+    if (running && x.a != null && ts === sh.s) { x.b = null; x.run = true; e.picker = null; saveSheet(); return; }
     // a night's sleep starts the evening before the day it is filed under
     if (x.t === "sleep") { if (ts >= 12 * 60) base.setDate(base.getDate() - 1); }
     else if (x.a != null) base = keyToDate(dayKey(x.a));
@@ -1213,10 +1217,10 @@ function createJ(root) {
     if (x.t !== "sleep" && x.a != null && dayKey(sh.a) !== dayKey(x.a)) {   // 11:58 PM was shown as 12:00 AM: that is the next day
       var nx = new Date(a); nx.setDate(nx.getDate() + 1); if (Math.abs(nx - x.a) < Math.abs(a - x.a)) a = nx;
     }
-    if (running) { x.a = a.getTime(); x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
+    if (running) { x.a = a.getTime(); x.b = null; x.run = true; e.picker = null; saveSheet(); return; }
     if (te === ts) { $("sheet-err").textContent = "End must be different from start."; return; }
     x.a = a.getTime(); x.b = x.a + (((te - ts) + 1440) % 1440) * M; x.run = false;
-    e.picker = null; renderSheet();
+    e.picker = null; saveSheet();
   }
   function readSheet() {   // counts only: the entries live in editing.rows
     var e = editing; if (!e || !$("sh-w")) return;
@@ -1247,7 +1251,7 @@ function createJ(root) {
       if (x.t === "work") data.punches.push({ "in": x.a, out: x.b });
       else if (x.t === "break") data.breaks.push({ start: x.a, end: x.b });
       else if (x.t === "sleep") { if (data.bed == null) { data.bed = x.a; data.wake = x.b; } else data.sleeps.push({ bed: x.a, wake: x.b }); }
-      else if (x.t === "napkin") { if (x.s && NAP_OWN[x.s]) act(x, x.s); else data.nap.push({ "in": x.a, out: x.b }); }
+      else if (x.t.indexOf("nap:") === 0) act(x, x.t.slice(4));
       else if (x.t === "lord") act(x, "lord");
       else if (x.t.indexOf("ex:") === 0) { var xt = x.t.slice(3), keepV = x.src && x.src.x === xt; act(x, "exercise", { x: xt }); if (!keepV) delete data.acts[data.acts.length - 1].v; }
       else if (x.t.indexOf("commute:") === 0) act(x, "commute", { m: x.t.slice(8) });
@@ -1260,9 +1264,21 @@ function createJ(root) {
     var key = e.key; editing = null; renderSheet(); renderAll();
     writeDay(key, data);
   }
+  // Delete day (working since Jan 2 2027): asks first, and takes only what this person logged. The napkin ticks are shared, so
+  // they stay. Undo brings it all back.
+  function askDelete() {
+    readSheet();
+    $("sheet-root").innerHTML = '<div class="sheet-back" id="sheet-back"><div class="sheet" role="dialog" aria-label="Delete this day?"><h2>Delete ' + dayLabel(editing.key) + '?</h2>' +
+      '<div class="note">Your entries, sleep, water and PTO for this day will be deleted. The napkin ticks stay, since you both share them.</div>' +
+      '<div class="sheet-actions"><button class="btn danger grow" data-act="del-yes">Delete</button><button class="btn grow" data-act="del-no">Keep</button></div></div></div>';
+  }
   function deleteDay() {
-    ui.undo = [];
-    var key = editing.key; delete state.days[key]; editing = null; renderSheet(); renderAll(); writeDay(key, null);
+    var key = editing.key; editing = null; renderSheet();
+    tx(function (get) {
+      var d = get(key), kept = { date: key, chk: d.chk || {}, rooms: d.rooms || {}, bankSpent: 0 };
+      Object.keys(d).forEach(function (n) { delete d[n]; });
+      Object.assign(d, norm(kept));
+    }, "Deleted " + dayLabel(key));
   }
 
   /* ---------- events ---------- */
@@ -1292,9 +1308,7 @@ function createJ(root) {
     var t = ev.target;
     if (editing && t.getAttribute("data-rt") != null) {
       readSheet();
-      var r = editing.rows[+t.getAttribute("data-rt")], was = r.t; r.t = t.value;
-      if (r.t === "napkin" && was !== "napkin") r.s = "general";
-      if (r.t !== "napkin") delete r.s;
+      var r = editing.rows[+t.getAttribute("data-rt")]; r.t = t.value;
       renderSheet();
     }
   });
@@ -1312,7 +1326,9 @@ function createJ(root) {
     }
     else if (act === "pick") { var v = $("pick-date").value; if (v) openSheet(v); }
     else if (act === "save") saveSheet();
-    else if (act === "del") deleteDay();
+    else if (act === "del") askDelete();
+    else if (act === "del-yes") deleteDay();
+    else if (act === "del-no") renderSheet();
     else if (act === "pk-save") savePicker(false);
     else if (act === "pk-open") savePicker(true);
     else if (act === "pk-cancel") { editing.picker = null; renderSheet(); }

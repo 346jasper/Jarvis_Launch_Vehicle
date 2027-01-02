@@ -76,6 +76,12 @@
           var base = "household/main/profiles/" + w;
           opts.db.put(base + "/meta/migrated", { at: 0, note: "history moves from the artifact in milestone 5" });
           opts.db.put(base + "/config/main", res.config);
+          // Haley's percentage takes her sleep to be the same as Jensen's (Jan 2 2027): his sessions, for her wheel to read only
+          if (w === "h") {
+            var jd = out.wheels.j.days, sl = [];
+            Object.keys(jd).sort().forEach(function (k) { [{ bed: jd[k].bed, wake: jd[k].wake }].concat(jd[k].sleeps || []).forEach(function (x) { if (x.bed != null) sl.push([x.bed, x.wake == null ? null : x.wake]); }); });
+            opts.db.put(base + "/meta/mate", { sleep: sl });
+          }
           // the shared napkin goes in before the days: if a wheel saves in between, its day then already has the
           // other phone's new ticks (re-saving a tick that is on the sheet changes nothing), never the old ones
           opts.db.putCollection("household/main/napkin", res.napkin);   // the same shared rows for both wheels

@@ -188,12 +188,12 @@ with sync_playwright() as p:
     def near(a, b): return abs(a - b) < 0.6 / 86400
     def setup(rows, who="Jensen"):
         reset(); TABS["Time Log"][1:] = [[key_ser(K), who, a, key_ser(K) + s, key_ser(K) + e] for a, s, e in rows]
-    def edit(page, w, pick, **wheels):   # open the day, open the nth entry's times, move the named wheels, Save, Save
+    def edit(page, w, pick, **wheels):   # open the day, open the nth entry's times, move the named wheels, Save (once: it saves the day)
         page.evaluate("([w, k]) => document.querySelector('#app-' + w + ' [data-edit=\"' + k + '\"]').click()", [w, K]); settle(page, 2)
         page.evaluate("([w, n]) => document.querySelectorAll('#app-' + w + ' .etime')[n].click()", [w, pick]); settle(page, 2)
         shown = page.evaluate("(w) => ['psh','psm','psa','peh','pem','pea'].map(i => +document.querySelector('#app-' + w + ' #' + i).dataset.idx)", w)
         for i, v in wheels.items(): page.evaluate("([w, i, v]) => { document.querySelector('#app-' + w + ' #' + i).scrollTop = v * 40; }", [w, i, v])
-        page.click("#app-%s [data-act='pk-save']" % w); settle(page, 2); page.click("#app-%s [data-act='save']" % w); settle(page, 10)
+        page.click("#app-%s [data-act='pk-save']" % w); settle(page, 10)
         err = page.evaluate("(w) => { var e = document.querySelector('#app-' + w + ' #sheet-err'); return e ? e.textContent : null; }", w)
         return shown, err
     def times(who): return sorted((r[3] - key_ser(K), r[4] - key_ser(K), r[2]) for _, r in rows_of("Time Log", who) if r[2] not in ("Work", "Commute"))   # her phone also fills in Work and Drive rows for passed shifts
@@ -215,6 +215,60 @@ with sync_playwright() as p:
         setup(base, who); ctx, page = open_as(email)
         sh, err = edit(page, w, 1); got = times(who)
         check(err is None and near(got[1][0], mid) and near(got[1][1], t(13, 2, 40)), "%s: Save with nothing moved keeps the exact times" % who)
+        check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
+    # every kind of entry she or he can add is saved under its own name, with one Save, and reads back (Jan 2 2027)
+    def typ(page, w, n, v): page.select_option("#app-%s .etype >> nth=%d" % (w, n), v); settle(page, 1)
+    def add(page, w, v, **wheels):
+        page.click("#app-%s [data-add='r']" % w); typ(page, w, 0, v)
+        page.click("#app-%s .erow.missing .etime" % w); settle(page, 1)
+        for i, x in wheels.items(): page.evaluate("([w, i, v]) => { document.querySelector('#app-' + w + ' #' + i).scrollTop = v * 40; }", [w, i, x])
+        page.click("#app-%s [data-act='pk-save']" % w); settle(page, 10)
+    def opn(page, w): page.evaluate("([w, k]) => document.querySelector('#app-' + w + ' [data-edit=\"' + k + '\"]').click()", [w, K]); settle(page, 2)
+    NAMES = [("nap:meals", "Meal prep"), ("nap:house", "House check"), ("nap:uplan", "Schedule"), ("nap:budget", "Budget"), ("nap:logistics", "Logistics"), ("nap:create", "Create"), ("nap:future", "Future"), ("lord", "Lord Time")]
+    for who, email, w, extra in (("Jensen", J, "j", []), ("Haley", Hy, "h", [("nap:sched", "Plan Time")])):
+        setup([("Lord Time", t(6, 0), t(6, 30))], who); ctx, page = open_as(email)
+        opn(page, w); vals = page.evaluate("(w) => Array.from(document.querySelectorAll('#app-' + w + ' .etype option')).map(o => o.value)", w)
+        check("napkin" not in vals and all(v in vals for v, _ in NAMES + extra), "%s: the list has every task by name and no plain Napkin" % who)
+        page.screenshot(path=SHOTS + "/editor-%s.png" % w); page.click("#app-%s [data-act='cancel']" % w)
+        for i, (v, name) in enumerate(NAMES + extra):   # 10:00 to 10:30, 11:00 to 11:30, 12:00 ... 
+            opn(page, w); h = 10 + i; add(page, w, v, psh=(h - 1) % 12, psm=0, psa=int(h >= 12), peh=(h - 1) % 12, pem=6, pea=int(h >= 12))
+            got = [x for x in times(who) if near(x[0], t(h, 0))]
+            check(len(got) == 1 and got[0][2] == name and near(got[0][1], t(h, 30)), "%s: %s added with one Save, on the Time Log (%s)" % (who, name, got))
+        page.clock.run_for(46000); settle(page, 20); opn(page, w)
+        back = page.evaluate("(w) => Array.from(document.querySelectorAll('#app-' + w + ' .etype')).map(s => s.value)", w)
+        check(back[1:] == [v for v, _ in NAMES + extra], "%s: after a fresh read they all come back under their names (%s)" % (who, back))
+        typ(page, w, 1, "nap:budget"); page.click("#app-%s [data-act='save']" % w); settle(page, 10)
+        check([x[2] for x in times(who) if near(x[0], t(10, 0))] == ["Budget"] and len(times(who)) == len(NAMES + extra) + 1, "%s: changing one entry's task changes only that row" % who)
+        n = len(times(who)); opn(page, w); add(page, w, "nap:meals", psh=5, psm=3, psa=0, peh=6, pem=0, pea=0)   # 6:15 to 7:00, on top of Lord Time
+        err = page.evaluate("(w) => { var e = document.querySelector('#app-' + w + ' #sheet-err'); return e ? e.textContent : ''; }", w)
+        check("Meal prep" in err and "overlaps" in err and len(times(who)) == n, "%s: an overlap keeps the day open, says why, saves nothing (%r)" % (who, err))
+        page.click("#app-%s [data-act='cancel']" % w)
+        opn(page, w); page.click("#app-%s [data-add='r']" % w); page.click("#app-%s .erow.missing .etime" % w); settle(page, 1); page.click("#app-%s [data-act='pk-save']" % w); settle(page, 6)
+        err = page.evaluate("(w) => { var e = document.querySelector('#app-' + w + ' #sheet-err'); return e ? e.textContent : ''; }", w)
+        check("missing a type" in err and len(times(who)) == n, "%s: times with no type: asks for the type, saves nothing" % who)
+        check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
+    # Delete day: asks first, takes only that person's own entries, and Undo brings them back (Jan 2 2027)
+    for who, email, w, other in (("Jensen", J, "j", "Haley"), ("Haley", Hy, "h", "Jensen")):
+        setup([("Lord Time", t(17, 0), t(17, 30)), ("Meal prep", t(18, 0), t(19, 0))], who)
+        TABS["Time Log"].append([key_ser(K), other, "Lord Time", key_ser(K) + t(18, 0), key_ser(K) + t(18, 30)])
+        TABS["Napkin Log"][1:] = [[key_ser(K), key_ser(K) + .3, "", key_ser(K) + .4] + [""] * 9 + [key_ser(K) + .5, key_ser(K) + .5]]   # Create too
+        TABS["Daily"][1:] = [[key_ser(K), "Jensen", 48], [key_ser(K), "Haley", 48, "", "", "", "Yes"]]
+        TABS["Shifts"][1:] = [[key_ser(K), "Haley", "Mid 1", key_ser(K) + t(8, 0), key_ser(K) + t(16, 0)]]
+        ctx, page = open_as(email, rounds=30); nap0 = copy.deepcopy(TABS["Napkin Log"]); sh0 = copy.deepcopy(TABS["Shifts"]); work0 = len([r for _, r in rows_of("Time Log", "Haley") if r[2] in ("Work", "Commute")])
+        opn(page, w); page.click("#app-%s [data-act='del']" % w); settle(page, 2); page.screenshot(path=SHOTS + "/delete-%s.png" % w)
+        check(len(times(who)) == 2, "%s: Delete day asks first, nothing gone yet" % who)
+        page.click("#app-%s [data-act='del-no']" % w); settle(page, 4)
+        check(len(times(who)) == 2 and page.query_selector("#app-%s [data-act='save']" % w) is not None, "%s: Keep goes back to the day" % who)
+        page.click("#app-%s [data-act='del']" % w); page.click("#app-%s [data-act='del-yes']" % w); settle(page, 24)
+        mine = [r for _, r in rows_of("Daily", who) if int(r[0]) == key_ser(K)]
+        check(times(who) == [] and not [r for r in mine if (len(r) > 2 and r[2]) or (len(r) > 6 and r[6])], "%s: entries, water and meds are gone (%s %s %r)" % (who, times(who), mine, toast(page, w)))
+        check(len(times(other)) == 1 and [r[2] for _, r in rows_of("Daily", other) if int(r[0]) == key_ser(K)] == [48], "%s: the other person's day is untouched" % who)
+        check(TABS["Napkin Log"] == nap0 and TABS["Shifts"] == sh0, "%s: napkin ticks and the shift stay" % who)
+        check(len([r for _, r in rows_of("Time Log", "Haley") if r[2] in ("Work", "Commute")]) == work0, "%s: Haley's Work and drives stay" % who)
+        page.clock.run_for(46000); settle(page, 20); check(times(who) == [], "%s: still gone after a fresh read" % who)
+        page.evaluate("(w) => document.querySelector('#app-' + w + ' #undo-btn').click()", w); settle(page, 24)
+        mine = [r for _, r in rows_of("Daily", who) if int(r[0]) == key_ser(K)]
+        check([x[2] for x in times(who)] == ["Lord Time", "Meal prep"] and mine and mine[0][2] == 48 and (who == "Jensen" or mine[0][6] == "Yes"), "%s: Undo brings it all back (%s %s)" % (who, times(who), mine))
         check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
     for s, e, want, why in ((t(12, 5), t(13, 0), [11, 1, 1, 0, 0, 1], "times already on a 5 stay put"), (t(12, 5, 1), t(12, 59, 59), [11, 2, 1, 11, 11, 1], "one second past a 5 goes to the next; one second short goes back"),
                             (t(12, 2), t(12, 8), [11, 1, 1, 11, 2, 1], "a 6 minute entry shows one 5 minute step, never nothing")):

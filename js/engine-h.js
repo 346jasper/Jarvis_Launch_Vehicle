@@ -92,8 +92,19 @@ function createH(root) {
   }
   // Haley's momentum is her waking day only, 6am to 9pm (Jensen, Dec 31 2026: her sleep is on her Garmin, not here): time logged
   // in those hours over the part of them that has passed, so idle hours pull it down as the day goes on. Before 6am: null.
-  var DAY_FROM = 6, DAY_TO = 21;
+  // Since Jan 2 2027 (Jensen): when his sleep that night is logged, hers is taken to be the same and the whole 9pm-to-9pm window
+  // counts, like on his wheel. Only this percentage uses it: no sleep is drawn or saved for her. Sleep of her own on the
+  // Time Log (from her Garmin one day) is used instead of his. With neither, the 6am to 9pm rule below still holds.
+  var DAY_FROM = 6, DAY_TO = 21, mateSleep = [];
+  function sleepFor(iv, ws, now) {
+    var we = ws + 24 * H;
+    if (iv.some(function (x) { return x.k === "sleep" && x.b > ws && x.a < we; })) return [];
+    return mateSleep.map(function (x) { return { k: "sleep", a: x[0], b: x[1] != null ? x[1] : now - x[0] < 20 * H ? now : x[0] }; })
+      .filter(function (x) { var h = new Date(x.a).getHours(); return (h >= 18 || h < 6) && x.b > ws && x.a < we && x.b > x.a; });   // nights only, not his daytime naps
+  }
   function prodFrac(iv, ws, now) {
+    var extra = sleepFor(iv, ws, now), own = !extra.length && iv.some(function (x) { return x.k === "sleep" && x.b > ws && x.a < ws + 24 * H; });
+    if (extra.length || own) { var len = Math.min(now, ws + 24 * H) - ws; return len < M ? null : Math.min(1, prodMs(iv.concat(extra), ws) / len); }
     var a = new Date(ws + 15 * H), b = new Date(ws + 15 * H); a.setHours(DAY_FROM, 0, 0, 0); b.setHours(DAY_TO, 0, 0, 0);
     var s = a.getTime(), e = Math.min(now, b.getTime()); if (e - s < M) return null;
     var cut = iv.filter(function (x) { return x.b > s && x.a < e; }).map(function (x) { return { a: Math.max(x.a, s), b: Math.min(x.b, e) }; });
@@ -1209,21 +1220,21 @@ function createH(root) {
   /* ---------- edit sheet ---------- */
   var editing = null;
   // every kind of entry one drop-down can hold
-  var TYPE_OPTS = [["", [["napkin", "Napkin"], ["lord", "Lord Time"]]]];
-  var OLD_TYPE = { "break": "Break", sleep: "Sleep", exercise: "Exercise" };   // no longer offered (Dec 31 2026), but an old entry keeps its type
-  var TYPE_NAME = {}; TYPE_OPTS.forEach(function (g) { g[1].forEach(function (o) { TYPE_NAME[o[0]] = o[1]; }); });
-  var NAP_OWN = { house: 1, peace: 1, logistics: 1, future: 1, uplan: 1, budget: 1, meals: 1, create: 1, sched: 1 };   // napkin steps the wheel can record; they stay as they were
+  // napkin tasks go by name (Jan 2 2027); the old plain "Napkin" had no Activity to be saved as, so its entries vanished
+  var TYPE_OPTS = [["", [["nap:meals", "Meal prep"], ["lord", "Lord Time"], ["nap:sched", "Plan Time"]]], ["Napkin", [["nap:house", "House check"], ["nap:uplan", "Schedule"], ["nap:budget", "Budget"], ["nap:logistics", "Logistics"], ["nap:create", "Create"], ["nap:future", "Future"]]]];
+  var OLD_TYPE = { "break": "Break", sleep: "Sleep", exercise: "Exercise", "nap:peace": "Peace Time" };   // no longer offered (Dec 31 2026), but an old entry keeps its type
+  var TYPE_NAME = Object.assign({}, OLD_TYPE); TYPE_OPTS.forEach(function (g) { g[1].forEach(function (o) { TYPE_NAME[o[0]] = o[1]; }); });
   function openSheet(key) {
     var src = state.days[key], rows = [];
     editing = { key: key, isNew: !src, rows: rows, leftHome: null, backHome: null, water: 0, napItem: null, chk: {}, rooms: {}, picker: null };
     if (src) {
-      (src.nap || []).forEach(function (x) { rows.push({ t: "napkin", s: "general", a: x["in"], b: x.out, run: x.out == null }); });
+      (src.nap || []).forEach(function (x) { rows.push({ t: "", a: x["in"], b: x.out, run: x.out == null }); });
       (src.acts || []).forEach(function (x) {
         var r = { a: x["in"], b: x.out, run: x.out == null, src: clone(x) };
         if (x.k === "commute") return;
         else if (x.k === "exercise") r.t = "exercise";
         else if (x.k === "lord") r.t = "lord";
-        else { r.t = "napkin"; r.s = x.k; }
+        else r.t = "nap:" + x.k;
         rows.push(r);
       });
       if (src.bed != null) rows.push({ t: "sleep", a: src.bed, b: src.wake == null ? null : src.wake, run: src.wake == null });
@@ -1293,12 +1304,14 @@ function createH(root) {
     root.querySelectorAll(".wheel").forEach(function (w) { w.scrollTop = (+w.getAttribute("data-idx")) * 40; });
   }
   function wheelVal(id) { var w = $(id); return Math.max(0, Math.round(w.scrollTop / 40)); }
+  // Save on the times saves the whole day (Jan 2 2027; it used to need a second Save on the day). If the day can't be
+  // saved yet (a type is missing, two entries overlap), saveSheet shows the day with the reason.
   function savePicker(running) {
     var e = editing, x = e.rows[e.picker];
     function t(p) { var h = (wheelVal(p + "h") + 1) % 12 + (wheelVal(p + "a") ? 12 : 0); return h * 60 + wheelVal(p + "m") * 5; }
     var ts = t("ps"), te = t("pe"), base = keyToDate(e.key), sh = e.shown;
-    if (!running && x.a != null && x.b != null && ts === sh.s && te === sh.en) { e.picker = null; renderSheet(); return; }   // nothing moved: leave it exactly as it was
-    if (running && x.a != null && ts === sh.s) { x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
+    if (!running && x.a != null && x.b != null && ts === sh.s && te === sh.en) { e.picker = null; saveSheet(); return; }   // nothing moved: leave it exactly as it was
+    if (running && x.a != null && ts === sh.s) { x.b = null; x.run = true; e.picker = null; saveSheet(); return; }
     // a night's sleep starts the evening before the day it is filed under
     if (x.t === "sleep") { if (ts >= 12 * 60) base.setDate(base.getDate() - 1); }
     else if (x.a != null) base = keyToDate(dayKey(x.a));
@@ -1306,10 +1319,10 @@ function createH(root) {
     if (x.t !== "sleep" && x.a != null && dayKey(sh.a) !== dayKey(x.a)) {   // 11:58 PM was shown as 12:00 AM: that is the next day
       var nx = new Date(a); nx.setDate(nx.getDate() + 1); if (Math.abs(nx - x.a) < Math.abs(a - x.a)) a = nx;
     }
-    if (running) { x.a = a.getTime(); x.b = null; x.run = true; e.picker = null; renderSheet(); return; }
+    if (running) { x.a = a.getTime(); x.b = null; x.run = true; e.picker = null; saveSheet(); return; }
     if (te === ts) { $("sheet-err").textContent = "End must be different from start."; return; }
     x.a = a.getTime(); x.b = x.a + (((te - ts) + 1440) % 1440) * M; x.run = false;
-    e.picker = null; renderSheet();
+    e.picker = null; saveSheet();
   }
   function readSheet() {   // counts only: the entries live in editing.rows
     var e = editing; if (!e || !$("sh-w")) return;
@@ -1339,7 +1352,7 @@ function createH(root) {
     function act(x, k, extra) { var o = x.src && x.src.k === k ? clone(x.src) : {}; o.k = k; o["in"] = x.a; o.out = x.b; Object.keys(extra || {}).forEach(function (n) { o[n] = extra[n]; }); data.acts.push(o); }
     rows.forEach(function (x) {
       if (x.t === "sleep") { if (data.bed == null) { data.bed = x.a; data.wake = x.b; } else data.sleeps.push({ bed: x.a, wake: x.b }); }
-      else if (x.t === "napkin") { if (x.s && NAP_OWN[x.s]) act(x, x.s); else data.nap.push({ "in": x.a, out: x.b }); }
+      else if (x.t.indexOf("nap:") === 0) act(x, x.t.slice(4));
       else if (x.t === "lord") act(x, "lord");
       else if (x.t === "exercise") act(x, "exercise");
     });
@@ -1349,9 +1362,21 @@ function createH(root) {
     var key = e.key; editing = null; renderSheet(); renderAll();
     writeDay(key, data);
   }
+  // Delete day (working since Jan 2 2027): asks first, and takes only what this person logged. The napkin ticks are shared, so
+  // they stay, and so does her shift. Undo brings it all back.
+  function askDelete() {
+    readSheet();
+    $("sheet-root").innerHTML = '<div class="sheet-back" id="sheet-back"><div class="sheet" role="dialog" aria-label="Delete this day?"><h2>Delete ' + dayLabel(editing.key) + '?</h2>' +
+      '<div class="note">Your entries, water, meds and vitamins for this day will be deleted. The napkin ticks (you both share them) and your shift stay.</div>' +
+      '<div class="sheet-actions"><button class="btn danger grow" data-act="del-yes">Delete</button><button class="btn grow" data-act="del-no">Keep</button></div></div></div>';
+  }
   function deleteDay() {
-    ui.undo = [];
-    var key = editing.key; delete state.days[key]; editing = null; renderSheet(); renderAll(); writeDay(key, null);
+    var key = editing.key; editing = null; renderSheet();
+    tx(function (get) {
+      var d = get(key), kept = { date: key, chk: d.chk || {}, rooms: d.rooms || {}, shift: d.shift == null ? null : d.shift, spec: d.spec || null };
+      Object.keys(d).forEach(function (n) { delete d[n]; });
+      Object.assign(d, norm(kept));
+    }, "Deleted " + dayLabel(key));
   }
 
   /* ---------- events ---------- */
@@ -1373,9 +1398,7 @@ function createH(root) {
     var t = ev.target;
     if (editing && t.getAttribute("data-rt") != null) {
       readSheet();
-      var r = editing.rows[+t.getAttribute("data-rt")], was = r.t; r.t = t.value;
-      if (r.t === "napkin" && was !== "napkin") r.s = "general";
-      if (r.t !== "napkin") delete r.s;
+      var r = editing.rows[+t.getAttribute("data-rt")]; r.t = t.value;
       renderSheet();
     }
   });
@@ -1402,7 +1425,9 @@ function createH(root) {
     }
     else if (act === "pick") { var v = $("pick-date").value; if (v) openSheet(v); }
     else if (act === "save") saveSheet();
-    else if (act === "del") deleteDay();
+    else if (act === "del") askDelete();
+    else if (act === "del-yes") deleteDay();
+    else if (act === "del-no") renderSheet();
     else if (act === "pk-save") savePicker(false);
     else if (act === "pk-open") savePicker(true);
     else if (act === "pk-cancel") { editing.picker = null; renderSheet(); }
@@ -1465,6 +1490,10 @@ function createH(root) {
       snap.docs.forEach(function (d) { var v = d.data(); if (v) next[d.id] = v; });
       rawDays = next; rawReady = true; mergeDays(); seedShared();
     }, function (e) { showBanner("Sync stopped (" + (e && e.code) + "). Reload the page to reconnect."); });
+    state.db.doc(state.base + "/meta/mate").onSnapshot(function (snap) {   // Jensen's sleep, from sync.js
+      if (run !== runNo) return;
+      var v = snap.exists && snap.data(); mateSleep = (v && v.sleep) || []; renderAll();
+    }, function () {});
     configRef.onSnapshot(function (snap) {
       if (run !== runNo) return;
       var v = snap.exists && snap.data();
