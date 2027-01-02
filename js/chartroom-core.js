@@ -165,13 +165,13 @@
       if (!isFinite(s)) return null; if (!(t >= s)) t = s;
       sk = dayKey(s); lk = dayKey(t > s ? t - 1 : s);   // ending at midnight doesn't spill into the next day
     }
-    var priv = e.extendedProperties && e.extendedProperties["private"], code = parseTitle(e.summary);
+    var priv = e.extendedProperties && e.extendedProperties["private"], code = readCode(e.summary, priv);
     var shift = !!(priv && priv.lvShift === "1"), invite = !!(e.organizer && e.organizer.self === false);
     var reminder = !!(priv && priv.lvKind === "reminder");
     return { id: e.id, title: code.name || "(no title)", raw: str(e.summary), location: str(e.location), allDay: allDay, start: s, end: t,
       firstKey: sk, lastKey: lk, link: e.htmlLink || "", shift: shift, invite: invite, reminder: reminder,
       who: code.who, beans: code.beans, coded: code.coded, colorId: str(e.colorId), series: str(e.recurringEventId),
-      orig: e.originalStartTime || null, startRaw: e.start, endRaw: e.end || null };
+      orig: e.originalStartTime || null, startRaw: e.start, endRaw: e.end || null, tagged: !!code.tagged };
   }
 
   /* ---------- event codes (Jensen, Jan 1 2027): WHO-Name-BEANS in the title ---------- */
@@ -184,7 +184,22 @@
     var rest = m[2], b = /^(.*\S)\s*-\s*(\d{1,2})$/.exec(rest);
     return { who: m[1] === "JH" ? "HJ" : m[1], name: (b ? b[1] : rest).trim(), beans: b ? +b[2] : null, coded: true };
   }
-  // the title LV writes: "HJ-Swim-2", "J-Dentist" (not scored), "Car service" (nobody's)
+  // who and beans as hidden tags (Jensen, Jan 1 2027, evening): private extended properties lvWho ("J", "H", "HJ" or "none")
+  // and lvBeans ("0".."99", or "" for not scored). When an event has lvWho, the tags win and the title is just the name;
+  // without it, the title's code is read as before (events made before the tags, or typed in Google's app with a code).
+  function readCode(summary, priv) {
+    var w = priv && priv.lvWho;
+    if (w == null) return parseTitle(summary);
+    w = String(w).toUpperCase(); if (w === "JH") w = "HJ";
+    var who = w === "J" || w === "H" || w === "HJ" ? w : "", b = priv.lvBeans == null ? "" : String(priv.lvBeans).trim();
+    var beans = who && /^\d{1,2}$/.test(b) ? +b : null;
+    return { who: who, name: str(summary), beans: beans, coded: !!who, tagged: true };
+  }
+  function tagsFor(who, beans) {
+    var w = who === "J" || who === "H" || who === "HJ" ? who : "none";
+    return { lvWho: w, lvBeans: w !== "none" && typeof beans === "number" && beans >= 0 && beans <= 99 && beans === Math.floor(beans) ? String(beans) : "" };
+  }
+  // the title code, still read from old titles ("HJ-Swim-2", "J-Dentist", "Car service"); the card now writes plain names
   function makeTitle(who, name, beans) {
     var n = str(name).replace(/\s+/g, " ");
     if (who !== "J" && who !== "H" && who !== "HJ") return n;
@@ -253,11 +268,11 @@
     if (!/^\d{2}:\d{2}$/.test(f.startTime || "") || !/^\d{2}:\d{2}$/.test(f.endTime || "")) return "Pick the start and end times, or turn on All day.";
     return f.endDate + "T" + f.endTime <= f.startDate + "T" + f.startTime ? "It has to end after it starts." : "";
   }
-  // the form → a Google Calendar event body. Reminders: one all-day day, no beans, hidden tag lvKind=reminder (events get
-  // lvKind=event, so switching back and forth needs no deletes). recurrence only when withRepeat (a series' single day can't have one).
+  // the form → a Google Calendar event body: the title is the plain name; who, beans and the type are hidden tags (lvWho,
+  // lvBeans, lvKind). Reminders: one all-day day, no beans, lvKind=reminder (events get lvKind=event, so switching needs no deletes). recurrence only when withRepeat (a series' single day can't have one).
   function eventBody(f, withRepeat) {
-    var rem = f.kind === "reminder", b = { summary: makeTitle(f.who, f.name, rem ? null : f.beans),
-      colorId: f.colorId ? String(f.colorId) : null, extendedProperties: { "private": { lvKind: rem ? "reminder" : "event" } } };
+    var rem = f.kind === "reminder", priv = tagsFor(f.who, rem ? null : f.beans); priv.lvKind = rem ? "reminder" : "event";
+    var b = { summary: str(f.name).replace(/\s+/g, " "), colorId: f.colorId ? String(f.colorId) : null, extendedProperties: { "private": priv } };
     if (rem || f.allDay) {
       var last = rem ? f.startDate : f.endDate;
       b.start = { date: f.startDate, dateTime: null, timeZone: null }; b.end = { date: addDays(last, 1), dateTime: null, timeZone: null };
@@ -270,7 +285,7 @@
   }
   // a shown event (+ its series' recurrence) → the form, for editing
   function formOf(ev, recurrence) {
-    var f = { kind: ev.reminder ? "reminder" : "event", name: ev.coded ? ev.title : ev.raw || ev.title, who: ev.who, allDay: ev.allDay,
+    var f = { kind: ev.reminder ? "reminder" : "event", name: ev.coded || ev.tagged ? ev.title : ev.raw || ev.title, who: ev.who, allDay: ev.allDay,
       startDate: ev.firstKey, endDate: ev.lastKey, startTime: ev.allDay ? "" : hhmm(ev.start), endTime: ev.allDay ? "" : hhmm(ev.end),
       beans: ev.beans, colorId: ev.colorId || "", repeat: ev.series ? repeatOf(recurrence) : "" };
     if (!ev.allDay && ev.end > ev.start && dayKey(ev.end) !== dayKey(ev.end - 1)) f.endDate = dayKey(ev.end);   // ends at midnight: the next day 00:00
@@ -429,7 +444,7 @@
   var api = {
     GOAL_STEP: GOAL_STEP, HABITS_FROM: HABITS_FROM, planMonth: planMonth, goalStep: goalStep, gap: gap, tiles: tiles, treemap: treemap, groupedTreemap: groupedTreemap,
     MONTHS_AHEAD: MONTHS_AHEAD, calWindow: calWindow, eventsUrl: eventsUrl, calEvent: calEvent, agenda: agenda,
-    parseTitle: parseTitle, makeTitle: makeTitle, beansOf: beansOf, unscored: unscored, weekBeans: weekBeans, GCOLORS: GCOLORS,
+    parseTitle: parseTitle, makeTitle: makeTitle, readCode: readCode, tagsFor: tagsFor, beansOf: beansOf, unscored: unscored, weekBeans: weekBeans, GCOLORS: GCOLORS,
     CATS_RANGE: CATS_RANGE, readCats: readCats, gcolor: gcolor, TZ: TZ, REPEATS: REPEATS, repeatOf: repeatOf, ruleFor: ruleFor,
     checkForm: checkForm, eventBody: eventBody, formOf: formOf, blankForm: blankForm, cutRule: cutRule, shiftSeries: shiftSeries, copyBack: copyBack,
     dayLabel: dayLabel, timeLabel: timeLabel, weekLabel: weekLabel, dayKey: dayKey,

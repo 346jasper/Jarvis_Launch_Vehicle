@@ -1,7 +1,8 @@
 /* chartroom-events.js: the Calendar tab's event card (Jensen, Jan 1 2027). + Add makes an event; tapping one of ours opens it
    to change or delete. Everything is written to the Settings B11 calendar through the page's one save queue, then the tab
    reads the calendar again.
-   - The title carries the code (ChartroomCore.makeTitle): WHO-Name-BEANS, "HJ-Swim-2". Neither = no code, no beans.
+   - The title is the plain name; who and beans are hidden tags on the event (lvWho, lvBeans; Jensen, Jan 1 2027), read only
+     by LV. An old title with a code ("HJ-Swim-2") becomes the plain name plus tags when it's saved here. Neither = lvWho none.
    - Type: an Event has times (or All day) and beans; a Reminder is one all-day day with no beans. Both carry the hidden tag
      lvKind (event / reminder), so switching needs no delete.
    - Category = one of Google's 11 event colors (colorId), named on the Calendar Categories tab.
@@ -87,8 +88,9 @@
     var reps = K.REPEATS.slice(); if (f.repeat === "custom") reps.push({ key: "custom", label: "Custom repeat (set in Google; kept as is)" });
     reps.forEach(function (r) { var o = el("option", null, r.label); o.value = r.key; sel.appendChild(o); });
     sel.value = f.repeat; $("e-reprow").hidden = rem;
-    var g2 = f.colorId ? K.gcolor(f.colorId) : null, t = K.makeTitle(f.who, f.name || "…", rem ? null : f.beans);
-    $("e-prev").textContent = "On Google Calendar: " + t + (g2 ? " · " + g2.name : "") + (rem ? " · reminder" : "");
+    var g2 = f.colorId ? K.gcolor(f.colorId) : null, whoT = f.who === "HJ" ? "both" : f.who === "J" ? "Jensen" : f.who === "H" ? "Haley" : "nobody";
+    var hid = whoT + (rem || !f.who ? "" : f.beans == null ? ", not scored" : ", " + f.beans + (f.beans === 1 ? " bean" : " beans"));
+    $("e-prev").textContent = "On Google Calendar: " + (f.name || "…") + (g2 ? " · " + g2.name : "") + (rem ? " · reminder" : "") + " (LV only: " + hid + ")";
     $("e-del").hidden = !ev; $("e-open").hidden = !ev; if (ev) $("e-open").href = ev.link;
     $("e-save").textContent = ev ? "Save changes" : "Add to the calendar";
   }

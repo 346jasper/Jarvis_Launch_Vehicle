@@ -2,7 +2,8 @@
    this phone used last (localStorage "lv-chart-tab"), Calendar the first time. The Calendar tab lists our Google Calendar
    (Settings B11) for the next 2 months. Since Jan 1 2027 + Add and a tap on one of our events open the event card
    (chartroom-events.js), which writes to that calendar; invites and Haley's shifts still open in Google Calendar. Also since then
-   each title can carry a code, WHO-Name-BEANS ("HJ-Swim-2", ChartroomCore.parseTitle): the tab hides the code and shows J / H
+   who and beans come from hidden tags on the event (lvWho, lvBeans; the card writes them), or from an old title code
+   WHO-Name-BEANS ("HJ-Swim-2", ChartroomCore.parseTitle) when there are no tags: the tab hides any code and shows J / H
    badges and the beans, each week's heading the week's beans (each person's, days already past included), the event's
    Google color as its category (Calendar Categories tab), reminders (hidden tag lvKind=reminder) as notes at the top of the
    day, and invites from other calendars marked and never scored.
