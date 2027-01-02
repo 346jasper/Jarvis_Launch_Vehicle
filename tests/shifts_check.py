@@ -4,7 +4,7 @@ her shift picker writes Shifts rows (one per planned day, Off = no row), that he
 Types (renames follow into every Shifts row, new times move only shifts that haven't started), that her Work and
 15-minute drive rows are written from each shift once it has passed (and rewritten when a past shift changes),
 that each shift is mirrored to one calendar event (ID jvshifth + date, "Haley: <type>", no alerts), and that
-Jensen's phone writes none of it.
+Jensen's phone writes only the calendar (either phone does, since Jan 1 2027).
 
 Run: TZ=America/Los_Angeles node tests/make-fake-sheet.js > /tmp/fake-sheet.json && python3 tests/shifts_check.py"""
 import json, os, re, sys, threading, http.server, socketserver, functools, urllib.parse, copy
@@ -135,6 +135,7 @@ def calendar(route, request, ok, cors):
         if tail not in CAL["events"]: return err(404)
         assert body["id"] == tail; CAL["events"][tail] = dict(body); return ok(body)
     if request.method == "POST" and not tail:
+        if CAL.get("race") == body["id"]: CAL["race"] = None; CAL["events"][body["id"]] = dict(body); return err(409)   # the other phone got there first
         if body["id"] in CAL["events"]: return err(409)
         CAL["events"][body["id"]] = dict(body); return ok(body)
     if request.method == "DELETE":
@@ -193,10 +194,24 @@ with sync_playwright() as p:
     ctx, page = new_page()
     page.goto(URL); page.clock.run_for(1500); page.click("#lv-signin"); settle(page, 20)
     check(page.get_attribute("#shell", "data-view") == "j", "Jensen signs in")
-    check(not CAL["calls"], "Jensen's phone never calls the calendar (%s)" % CAL["calls"][:3])
+    jev = events()
+    check(sorted(jev) == ["jvshifth20261115", "jvshifth20261126", "jvshifth20261129"] and jev["jvshifth20261126"]["summary"] == "Haley: Mid 1", "Jensen's phone puts her shifts on the calendar (%s)" % sorted(jev))
+    TABS["Shifts"].append([key_ser("2026-12-03"), H, "Special", ser(datetime(2026, 12, 3, 7, 30)), ser(datetime(2026, 12, 3, 13, 30))])
+    CAL["race"] = "jvshifth20261203"; page.clock.run_for(46000); settle(page, 20)
+    check(CAL["race"] is None and ev_span(events()["jvshifth20261203"]) == "12-03 07:30-13:30" and not toast(page, "j"), "both phones adding one event at once: one event, the right hours, no error (%r)" % toast(page, "j"))
+    del TABS["Shifts"][shift_row("2026-12-03")[0] - 1]; page.clock.run_for(46000); settle(page, 20)
+    check("jvshifth20261203" not in events(), "a shift taken off the sheet leaves the calendar from his phone too")
+    page.evaluate("() => { var t = document.querySelector('#app-j #toast'); t.hidden = true; }")
+    TABS["Shifts"].append([key_ser("2026-12-03"), H, "Mid 1", ser(datetime(2026, 12, 3, 8, 0)), ser(datetime(2026, 12, 3, 16, 0))])
+    CAL["fail"] = True; said = ""
+    for _ in range(120):   # the message only shows for a few seconds
+        settle(page, 2); said = toast(page, "j")
+        if said: break
+    check("Haley's shifts didn't reach the calendar" in said, "calendar down: his phone says so (%r)" % said)
+    CAL["fail"] = False; del TABS["Shifts"][shift_row("2026-12-03")[0] - 1]; page.clock.run_for(46000); settle(page, 20)
     check(not hrows("2026-11-15"), "and doesn't write Haley's Work rows")
     check(not [a for a in log["appends"] + log["updates"] if "Shift" in str(a[0])], "nor Shifts or Shift Types")
-    ctx.close()
+    ctx.close(); puts0 = len([c for c in CAL["calls"] if c[0] != "GET"])
 
     # --- 2. Haley opens the site ---
     state["email"] = "haley.test@example.com"
@@ -207,6 +222,7 @@ with sync_playwright() as p:
     check(len(hrows("2026-11-26")) == 3, "Nov 26 (already written) is left as it was (%d rows)" % len(hrows("2026-11-26")))
     ev = events()
     check(sorted(ev) == ["jvshifth20261115", "jvshifth20261126", "jvshifth20261129"], "calendar: one event per shift in the last 30 days and ahead (%s)" % sorted(ev))
+    check(len([c for c in CAL["calls"] if c[0] != "GET"]) == puts0, "his phone already added them: hers writes nothing again")
     e26 = ev.get("jvshifth20261126", {})
     check(e26.get("summary") == "Haley: Mid 1" and ev_span(e26) == "11-26 08:00-16:00", "Nov 26 event: \"Haley: Mid 1\", 8:00 to 4:00 (%s %s)" % (e26.get("summary"), e26 and ev_span(e26)))
     check(e26.get("reminders") == {"useDefault": False, "overrides": []}, "no alerts on the event")
@@ -346,7 +362,7 @@ with sync_playwright() as p:
     page.screenshot(path=SHOTS + "/m4-haley-end.png", full_page=True)
     ctx.close()
 
-    check(set(CAL["who"]) == {"haley.test@example.com"}, "only Haley's phone ever called the calendar")
+    check(set(CAL["who"]) == {"haley.test@example.com", "jensen.test@example.com"}, "either phone keeps the calendar")
     check(not log["formula"], "no write ever touched a formula column: %s" % log["formula"])
     check(not [a for a in log["appends"] if a[0] == "Shifts" and len(a[2]) != 5], "every new Shifts row is A to E only")
     check(not [a for a in log["appends"] if a[0] == "Time Log" and len(a[2]) > 17], "Time Log rows stay within A to Q")

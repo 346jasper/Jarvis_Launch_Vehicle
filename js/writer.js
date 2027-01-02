@@ -424,18 +424,21 @@
       if (!told.work) { told.work = true; o.toast("h", "Couldn't write your shift hours to the Time Log (" + plain(e).message + "). It will try again."); }
     }
 
-    /* ---------- the calendar (one way, from the Shifts tab) ---------- */
+    /* ---------- the calendar (one way, from the Shifts tab) ----------
+       Either phone does this (Jensen, Jan 1 2027): each shift has one fixed event ID, so two phones can't make two events,
+       and a phone with an older read puts things right at its next one. Her Work and drive rows on the Time Log stay with
+       her phone only: those rows have no ID, so two phones could add them twice or delete the wrong one. */
     var cal = { sig: null, at: 0, busy: false, again: false };
     function calBase() { var id = String((snap && snap.settings[10]) || "").trim(); return id ? "https://www.googleapis.com/calendar/v3/calendars/" + encodeURIComponent(id) + "/events" : null; }
     function calSoon(force) {
-      if (!snap || !o.canEdit("h") || !calBase()) return;
+      var mine = o.canEdit("h"); if (!snap || !(mine || o.canEdit("j")) || !calBase()) return;
       var from = T.serialToKey(snap.shiftCut), want = S.wantEvents(o.people().h, "h", snap.logs.shiftRows, snap.types, from), sig = JSON.stringify(want);
       if (!force && sig === cal.sig && Date.now() - cal.at < CAL_EVERY_MS) return;
       if (cal.busy) { cal.again = true; return; }
       cal.busy = true;
       calSync(want, from).then(function () { cal.sig = sig; cal.at = Date.now(); told.cal = false; }, function (e) {
         cal.sig = null;
-        if (!told.cal) { told.cal = true; o.toast("h", "Your shifts are saved, but the calendar wasn't updated (" + plain(e).message + "). It will try again."); }
+        if (!told.cal) { told.cal = true; o.toast(mine ? "h" : "j", (mine ? "Your shifts are saved, but the calendar wasn't updated (" : "Haley's shifts didn't reach the calendar (") + plain(e).message + "). It will try again."); }
       }).then(function () { cal.busy = false; if (cal.again) { cal.again = false; calSoon(true); } });
     }
     function calList(base, from) {
@@ -457,7 +460,10 @@
         function put(b) {
           // the event may not exist yet (add it) or may have been deleted before (then PUT brings it back)
           return o.api(base + "/" + b.id, body(b))["catch"](function (e) {
-            if (e && e.code === 404) return o.api(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) });
+            if (e && e.code === 404) return o.api(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) })["catch"](function (e2) {
+              if (e2 && e2.code === 409) return o.api(base + "/" + b.id, body(b));   // the other phone added it a moment ago
+              throw e2;
+            });
             throw e;
           });
         }
