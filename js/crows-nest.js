@@ -65,9 +65,10 @@ function render(res){
       (num(cn['Borrowed from tithe, not paid back']) > 0.5 ? `<p class="tsub owed-loan">includes ${m(num(cn['Borrowed from tithe, not paid back']))} borrowed from savings, not paid back</p>` : '');
   }
   // napkin
-  const nap = Math.max(0, Math.min(15, Math.round(num(cn['Napkin today']) || 0)));
-  $('nap-num').textContent = nap; const hue = k => Math.round(k/14*280); $('napkin').style.setProperty('--napc', nap ? `hsl(${hue(nap-1)} 85% 60%)` : 'transparent'); $('napkin').style.setProperty('--glow', (0.35 + nap/15*0.35).toFixed(2));
-  $('pips').innerHTML = Array.from({length:15}, (_,k) => `<i class="${k < nap ? 'on' : ''}" style="--c:hsl(${hue(k)} 85% 65%)"></i>`).join('');
+  // the average level over the last 7 finished days (Jensen, Jan 1); a part-lit pip is the fraction
+  const avg7 = num(cn['Napkin, 7-day average']), nap = isFinite(avg7) ? Math.max(0, Math.min(15, avg7)) : 0;
+  $('nap-num').textContent = isFinite(avg7) ? nap.toFixed(1) : '—'; const hue = k => Math.round(k/14*280); $('napkin').style.setProperty('--napc', nap ? `hsl(${hue(Math.ceil(nap)-1)} 85% 60%)` : 'transparent'); $('napkin').style.setProperty('--glow', (0.35 + nap/15*0.35).toFixed(2));
+  $('pips').innerHTML = Array.from({length:15}, (_,k) => `<i style="--c:hsl(${hue(k)} 85% 65%);opacity:${(0.16 + 0.84*Math.max(0, Math.min(1, nap - k))).toFixed(2)}"></i>`).join('');
   // writes
   const N = k => esc(cn[k] ?? '—'), pc = v => { const x = num(v); return isFinite(x) ? ((Math.abs(x) > 1 ? x : x*100).toFixed(1) + '%') : '—'; };
   const rt = res.rates || [], b4 = num(rt[2]);

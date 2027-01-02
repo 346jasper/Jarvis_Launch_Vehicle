@@ -170,6 +170,8 @@ What a Refresh writes, and nothing else, ever: new VTI History rows (today's clo
 
 Dec 27 (P6): **the bottom half is the 4% rule** (Settings B3 typed 4%, label "4% rule covers overhead"; the Notes' growth is `rates[2]` = B4, no longer B3). **Overhead** on the sheet = Habits + Unassigned over 3 months + Reoccurring + Surprises over up to 12; the Orbit's `m.overhead` = Monthly N + O + P + W (W = Unassigned, its own band and chip in Detailed only when a month has some). **High-water mark:** `mark` = {v, pct} from the tab's 'High-water mark' (B33 = Settings B40 x B32) and 'Average monthly paychecks' (B32); a dotted line `#o-mark` in both views, chip `mark` (it carries the % and dollars; nothing is written on the chart), a line in the Notes; no line when B40 is blank.
 
+Jan 1: the napkin card shows the tab's 'Napkin, 7-day average' (B35: Napkin Log Q over the last 7 finished days, a day with no row = 0), one decimal, the last pip lit by its fraction. 'Napkin today' stays on the tab; no page reads it.
+
 `js/horizon.js` (`LVHorizon`, pure): the two horizons for **any** monthly overhead, for the Chartroom's mini porthole (P7). The Crow's Nest page doesn't load it: it shows the sheet's own numbers. How to use it is at the top of the file: `batchGet` its `READS` (unformatted), `inputs` → `check` (null, or how it differs from the sheet) → `horizons(inputs, dollars a month)`. Tests: `test-horizon.js`.
 
 Round 5 (Dec 2): the Crow's Nest tab has A31 "Borrowed from tithe, not paid back" (B31 = minus the Chase Savings rows with Override Transfer) and B30 "Tithe still to deposit" = B28 − B29 + B31; the page adds "includes $X borrowed from savings, not paid back" under the tithe tracker when B31 is above $0.50.
