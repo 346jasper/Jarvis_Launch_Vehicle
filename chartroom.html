@@ -159,13 +159,12 @@
         <div class="c-card">
           <h2 id="h-catsh">Habits</h2>
           <p class="c-mut" id="h-catsnote"></p>
+          <div class="h-steps" id="h-steps" hidden><span class="c-mut">Each tap</span><div class="h-mode" role="group" aria-label="How much each tap changes"><button type="button" data-by="1" aria-pressed="true">1%</button><button type="button" data-by="5" aria-pressed="false">5%</button></div></div>
           <div class="h-tiles" id="h-tiles"></div>
-          <form class="h-edit" id="h-edit" hidden novalidate>
-            <label class="c-lab" for="h-amt" id="h-editlab">Budget</label>
-            <input class="c-in num" id="h-amt" inputmode="decimal" autocomplete="off" enterkeyhint="done">
-            <p class="c-err" id="h-editerr" role="alert" hidden></p>
-            <div class="c-row"><button type="button" class="c-btn" id="h-cancel">Cancel</button><button type="submit" class="c-btn c-primary" id="h-save" data-act="budget">Save</button></div>
-          </form>
+          <div id="h-savebar" class="h-savebar" hidden>
+            <p class="c-mut" id="h-savenote" aria-live="polite"></p>
+            <div class="c-row"><button type="button" class="c-btn" id="h-undo">Undo changes</button><button type="button" class="c-btn c-primary" id="h-save" data-act="budget">Save budgets</button></div>
+          </div>
         </div>
         <form class="c-card" id="h-shares" novalidate>
           <h2>Our VTI shares</h2>

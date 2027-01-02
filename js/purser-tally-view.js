@@ -254,7 +254,10 @@
       var c = findCol(t, p.cat); if (!c) { ui.pop = null; return; }
       anchor = box.querySelector('.t-bud[data-cat="' + cssEsc(p.cat) + '"]');
       pop.appendChild(el("h4", null, c.name + " budget · " + ymName(ui.ym)));
-      var txt = c.how === "average" ? (c.months ? "The average of " + ymName(c.from) + (c.months > 1 ? " to " + ymName(c.to) : "") + " (" + c.months + " finished month" + (c.months > 1 ? "s" : "") + "), worked out, not typed." : "The starting budget from Categories (no finished month before it yet).")
+      var bb = d.cr.monthBudgets(d.m, ui.ym).cat[c.name.toLowerCase()] || {};
+      var txt = bb.checks ? "The last " + bb.checks + " checks, averaged over a year's pay days, worked out, not typed."
+        : bb.starts != null ? (bb.months ? bb.months + " real month" + (bb.months > 1 ? "s" : "") + " and " + bb.starts + " at the starting amount of " : "The starting amount of ") + P.money(bb.startCents) + (bb.months ? "" : ", until real months are complete on statements") + " (Categories H), worked out, not typed."
+        : c.how === "average" ? (c.months ? "The average of " + ymName(c.from) + (c.months > 1 ? " to " + ymName(c.to) : "") + " (" + c.months + " finished month" + (c.months > 1 ? "s" : "") + "), worked out, not typed." : "The starting budget from Categories (no finished month before it yet).")
         : c.how === "tithe" ? "10% (Settings B37) of this month's checks received so far, worked out, not typed."
         : (c.since ? "Set from " + ymName(c.since) + " on." : "The starting budget from Categories.") + " Budgets can be changed in the current month only.";
       if (c.carry != null) txt += " " + B.carryText(c.base, c.carry);
@@ -279,7 +282,7 @@
       row.appendChild(btn("Cancel", "t-btn", function () { ui.pop = null; paint(); }));
       var sv = btn(ui.saving ? "Saving…" : "Save", "t-btn t-save", function () { saveBudget(p); }); sv.disabled = ui.saving; row.appendChild(sv);
       pop.appendChild(row);
-      pop.appendChild(el("div", "t-mut t-small", "Writes one row on the Budgets tab. The Cover's rings and Scribe's \"of $…\" line follow it."));
+      pop.appendChild(el("div", "t-mut t-small", (p.ym >= B.RULES_FROM ? "To keep the total on the goal, use the Chartroom's shares instead. " : "") + "Writes one row on the Budgets tab. The Cover's rings and Scribe's \"of $…\" line follow it."));
       inp.addEventListener("keydown", function (ev) { if (ev.key === "Enter") saveBudget(p); });
       setTimeout(function () { if (document.activeElement !== note) { inp.focus(); inp.select(); } }, 0);
     }
@@ -305,7 +308,7 @@
     p.err = null; ui.saving = true; paint();
     var label = p.cat + " budget from " + ymName(p.ym) + " on";
     ctx.run(function () {
-      return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:G"]).then(function (v) {
+      return ctx.sheets.batchGet(["Budgets!A2:D", "Categories!A2:I"]).then(function (v) {
         var m = P.buildModel({ categories: v[1] });
         var res = B.changeOps(m, v[0] || [], p.cat, p.ym, cents, p.note, ctx.person(), todayK);
         if (res.why) throw new Error(res.why);
