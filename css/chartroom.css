@@ -110,6 +110,7 @@ body { background: var(--c-bg); color: var(--c-ink); font-family: var(--c-font);
 .c-calerr { margin: 0; font-size: 14px; color: var(--c-bad); background: var(--c-surface); border: 1px solid var(--c-bad); border-radius: 10px; padding: 10px 12px; }
 .c-week { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .c-weekh { margin: 10px 2px 0; font: 700 13px var(--c-font); letter-spacing: .06em; text-transform: uppercase; color: var(--c-ink-2); }
+.c-gap { margin: 10px 2px 8px; font-size: 14px; color: var(--c-ink-2); font-style: italic; border-top: 1px dashed var(--c-line); padding-top: 8px; }
 .c-free { margin: 0 2px; font-size: 14px; color: var(--c-ink-2); font-style: italic; }
 .c-day { background: var(--c-surface); border: 1px solid var(--c-line); border-radius: var(--c-radius); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
 .c-day.today { border-color: var(--c-accent); border-width: 2px; }

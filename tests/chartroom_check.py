@@ -79,6 +79,7 @@ CAL = [
     {"id": "e10", "summary": "H-Brunch-3", "colorId": "7", "start": {"dateTime": iso(2026, 12, 22, 10)}, "end": {"dateTime": iso(2026, 12, 22, 11)}},
     {"id": "e12", "summary": "HJ-Piano-1", "recurringEventId": "s1", "originalStartTime": {"dateTime": iso(2027, 1, 7, 18)}, "start": {"dateTime": iso(2027, 1, 7, 18)}, "end": {"dateTime": iso(2027, 1, 7, 19)}, "htmlLink": "https://www.google.com/calendar/event?eid=e12"},
     {"id": "e13", "summary": "Yoga", "extendedProperties": {"private": {"lvWho": "H", "lvBeans": "1", "lvKind": "event"}}, "start": {"dateTime": iso(2027, 1, 8, 9)}, "end": {"dateTime": iso(2027, 1, 8, 10)}, "htmlLink": "https://www.google.com/calendar/event?eid=e13"},
+    {"id": "e14", "summary": "Wedding", "start": {"date": "2027-06-12"}, "end": {"date": "2027-06-13"}, "htmlLink": "https://www.google.com/calendar/event?eid=e14"},
     {"id": "e11", "summary": "Car service", "colorId": "8", "start": {"dateTime": iso(2027, 1, 5, 14)}, "end": {"dateTime": iso(2027, 1, 5, 15)}, "htmlLink": "https://www.google.com/calendar/event?eid=e11"},
 ]
 cal_state = {"status": 200}
@@ -242,7 +243,7 @@ with sync_playwright() as p:
     check(len(urls) == 2 and all(u.startswith("https://www.googleapis.com/calendar/v3/calendars/cal%40example.com/events?") for u in urls) and "pageToken=p2" in urls[1],
           "reads the Settings B11 calendar, both pages of events (%d calls)" % len(urls))
     tmin = urllib.parse.parse_qs(urllib.parse.urlparse(urls[0]).query)
-    check(tmin["timeMin"] == ["2026-12-21T08:00:00.000Z"] and tmin["timeMax"] == ["2027-02-28T08:00:00.000Z"], "window: read from this week's Monday (for its beans) to 2 months on (%s to %s)" % (tmin["timeMin"], tmin["timeMax"]))
+    check(tmin["timeMin"] == ["2026-12-21T08:00:00.000Z"] and tmin["timeMax"] == ["2027-12-28T08:00:00.000Z"], "window: read from this week's Monday (for its beans) to 12 months on (%s to %s)" % (tmin["timeMin"], tmin["timeMax"]))
     check("colorId" in tmin["fields"][0] and "organizer" in tmin["fields"][0] and "recurringEventId" in tmin["fields"][0], "asks for each event's color, organizer and series")
     weeks = page.evaluate("() => [...document.querySelectorAll('#c-agenda .c-week')].map(w => [w.querySelector('.c-weekh span').textContent, [...w.querySelectorAll('.c-day')].map(d => [d.querySelector('.c-dayh').textContent, [...d.querySelectorAll('.c-ev')].map(e => [e.querySelector('.c-evt').textContent, e.querySelector('.c-evn').firstChild.textContent, e.className, e.getAttribute('href')])]), !!w.querySelector('.c-free')])")
     check(weeks[0][0] == "Week of Dec 21" and weeks[0][1] == [] and weeks[0][2], "this week (from Monday Dec 21): nothing on the calendar, said so")
@@ -256,7 +257,10 @@ with sync_playwright() as p:
     check("Cancelled lunch" not in txt(page, "#c-agenda"), "a cancelled event isn't shown")
     feb = [w for w in weeks if w[0] == "Week of Feb 8"]
     check(feb and feb[0][1][0][0] == "Sat, Feb 13" and feb[0][1][0][1][0][1] == "Baby shower", "an event 7 weeks out shows")
-    check(len(weeks) == 10 and weeks[-1][0] == "Week of Feb 22", "ten weeks, through Feb 27")
+    check([w[0] for w in weeks] == ["Week of Dec 21", "Week of Dec 28", "Week of Jan 4", "Week of Feb 8", "Week of Jun 7"] and weeks[-1][1][0][0] == "Sat, Jun 12",
+          "12 months: June's event shows; weeks with events each get their own heading (%s)" % [w[0] for w in weeks])
+    gaps = page.evaluate("() => [...document.querySelectorAll('#c-agenda .c-gap')].map(g => g.textContent)")
+    check(gaps == ["Jan 11 to Feb 7: nothing on the calendar", "Feb 15 to Jun 6: nothing on the calendar", "Jun 14 to Jan 2: nothing on the calendar"], "runs of empty weeks are one line each (%s)" % gaps)
     check(page.evaluate("() => [...document.querySelectorAll('#c-agenda a.c-ev')].every(a => a.target === '_blank')") and page.evaluate("() => [...document.querySelectorAll('#c-agenda a.c-ev')].map(a => a.querySelector('.c-evn').firstChild.textContent)").count("Poker") == 1,
           "invites and shifts open Google Calendar in a new tab")
     # event codes (Jan 1 2027)

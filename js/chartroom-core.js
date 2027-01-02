@@ -134,16 +134,16 @@
     return { j: v(7), h: v(8), emails: { j: v(24).toLowerCase(), h: v(25).toLowerCase() }, calendar: v(10) };
   }
 
-  /* ---------- Calendar tab (P5): our Google Calendar (Settings B11), read only, the next 2 months ---------- */
-  var MONTHS_AHEAD = 2;
+  /* ---------- Calendar tab (P5): our Google Calendar (Settings B11), the next 12 months (2 until Jan 1 2027; Jensen) ---------- */
+  var MONTHS_AHEAD = 12;
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   function dayKey(ms) { var d = new Date(ms); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
   function keyMs(k) { var p = k.split("-"); return new Date(+p[0], +p[1] - 1, +p[2]).getTime(); }
   function addDays(k, n) { var p = k.split("-"); return dayKey(new Date(+p[0], +p[1] - 1, +p[2] + n).getTime()); }
-  // the window: today 00:00 to the same date 2 months on (that day included), in the phone's time (Pacific)
+  // the window: today 00:00 to the same date 12 months on (that day included), in the phone's time (Pacific)
   function calWindow(nowMs) {
     var n = new Date(nowMs), a = new Date(n.getFullYear(), n.getMonth(), n.getDate());
-    var b = new Date(n.getFullYear(), n.getMonth() + MONTHS_AHEAD, n.getDate() + 1);   // Dec 31 runs to Mar 3 (Feb 31 rolls over): fine
+    var b = new Date(n.getFullYear(), n.getMonth() + MONTHS_AHEAD, n.getDate() + 1);   // Feb 29 + 12 months rolls over to Mar 1: fine
     var monday = new Date(a.getFullYear(), a.getMonth(), a.getDate() - ((a.getDay() + 6) % 7));
     return { from: a.getTime(), to: b.getTime(), fetchFrom: monday.getTime() };   // fetchFrom: this week's beans count its past days
   }
@@ -375,6 +375,18 @@
   }
   function shortKey(k) { var d = new Date(keyMs(k)); return MON[d.getMonth()] + " " + d.getDate(); }
   function weekLabel(monday) { return "Week of " + shortKey(monday); }
+  // the page draws a run of empty weeks as one line (Jan 1 2027, with the 12-month window): weeks → items, each either
+  // { week } or { gap: [first monday, last sunday] }. The first week (this one) always shows on its own.
+  function runs(weeks) {
+    var out = [];
+    (weeks || []).forEach(function (w, i) {
+      var last = out[out.length - 1];
+      if (i === 0 || w.days.length) { out.push({ week: w }); return; }
+      if (last && last.gap) last.gap[1] = addDays(w.monday, 6); else out.push({ gap: [w.monday, addDays(w.monday, 6)] });
+    });
+    return out;
+  }
+  function gapLabel(g) { return g[0] === addDays(g[1], -6) ? "Week of " + shortKey(g[0]) + ": nothing on the calendar" : shortKey(g[0]) + " to " + shortKey(g[1]) + ": nothing on the calendar"; }
 
   /* ---------- Habits tab (P7): the money math is PurserBudgets.habitsPlan and LVHorizon; these are the tab's own rules ---------- */
   var GOAL_STEP = 0.05, GOAL_MIN = 0.05, GOAL_MAX = 1;   // 5% a tap (Jensen, Dec 27), Settings B40
@@ -447,7 +459,7 @@
     parseTitle: parseTitle, makeTitle: makeTitle, readCode: readCode, tagsFor: tagsFor, beansOf: beansOf, unscored: unscored, weekBeans: weekBeans, GCOLORS: GCOLORS,
     CATS_RANGE: CATS_RANGE, readCats: readCats, gcolor: gcolor, TZ: TZ, REPEATS: REPEATS, repeatOf: repeatOf, ruleFor: ruleFor,
     checkForm: checkForm, eventBody: eventBody, formOf: formOf, blankForm: blankForm, cutRule: cutRule, shiftSeries: shiftSeries, copyBack: copyBack,
-    dayLabel: dayLabel, timeLabel: timeLabel, weekLabel: weekLabel, dayKey: dayKey,
+    dayLabel: dayLabel, timeLabel: timeLabel, runs: runs, gapLabel: gapLabel, weekLabel: weekLabel, dayKey: dayKey,
     TAB: TAB, LAST: LAST, URGENCY: URGENCY, DEFAULT_URGENCY: DEFAULT_URGENCY, MAX_TITLE: MAX_TITLE, MAX_DESC: MAX_DESC, COL: COL,
     RANGE: "'" + TAB + "'!A2:" + LAST,
     msToSerial: msToSerial, serialToMs: serialToMs, rank: rank, parse: parse, isOpen: isOpen, openCards: openCards,

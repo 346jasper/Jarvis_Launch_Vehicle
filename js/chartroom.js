@@ -1,6 +1,6 @@
 /* chartroom.js: the Chartroom page (P4, P5 and P7, Dec 27 2026): tabs Calendar / Bounty / Wish list (js/chartroom-wish.js, Dec 31) / Habits (js/chartroom-habits.js). The page opens on the tab
    this phone used last (localStorage "lv-chart-tab"), Calendar the first time. The Calendar tab lists our Google Calendar
-   (Settings B11) for the next 2 months. Since Jan 1 2027 + Add and a tap on one of our events open the event card
+   (Settings B11) for the next 12 months (2 until Jan 1 2027; a run of empty weeks is one line). Since Jan 1 2027 + Add and a tap on one of our events open the event card
    (chartroom-events.js), which writes to that calendar; invites and Haley's shifts still open in Google Calendar. Also since then
    who and beans come from hidden tags on the event (lvWho, lvBeans; the card writes them), or from an old title code
    WHO-Name-BEANS ("HJ-Swim-2", ChartroomCore.parseTitle) when there are no tags: the tab hides any code and shows J / H
@@ -165,7 +165,7 @@
   }
 
   /* ---------- the Calendar tab (P5) ---------- */
-  // reads the events of the next 2 months (all pages) with the same sign-in; at most once a minute unless forced
+  // reads the events of the next 12 months (all pages) with the same sign-in; at most once a minute unless forced
   function loadCal(force) {
     if (!loaded || cal.busy || (!force && cal.events && Date.now() - cal.at < REREAD_MS - 1000)) return Promise.resolve();
     if (!calId) { cal.err = "Settings B11 has no calendar ID, so there's nothing to show. Open Google Calendar instead."; paintCal(); return Promise.resolve(); }
@@ -194,8 +194,9 @@
     box.innerHTML = "";
     var now = Date.now(), today = K.dayKey(now), weeks = K.agenda(cal.events, cal.win);
     if (cal.cats.problems.length) box.appendChild(el("p", "c-catnote", "Calendar Categories tab: " + cal.cats.problems.map(function (x) { return x.replace(/^Calendar Categories /, ""); }).join("; ") + "."));
-    weeks.forEach(function (w) {
-      var s = el("section", "c-week");
+    K.runs(weeks).forEach(function (r) {
+      if (r.gap) { box.appendChild(el("p", "c-gap", K.gapLabel(r.gap))); return; }
+      var w = r.week, s = el("section", "c-week");
       var h = el("h2", "c-weekh"); h.appendChild(el("span", null, K.weekLabel(w.monday)));
       h.appendChild(el("span", "c-beans", w.beans.total + (w.beans.total === 1 ? " bean" : " beans"))); s.appendChild(h);
       if (!w.days.length) s.appendChild(el("p", "c-free", "Nothing on the calendar."));

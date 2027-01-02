@@ -85,10 +85,12 @@ check(pp.j === "Jensen" && pp.h === "Haley" && pp.emails.j === "jensen.test@exam
 
 // ---------- Calendar tab (P5) ----------
 var win = K.calWindow(NOW);
-check(K.dayKey(win.from) === "2026-12-27" && K.dayKey(win.to) === "2027-02-28" && new Date(win.from).getHours() === 0,
-  "window: today 00:00 through Feb 27 (2 months on), the end exclusive at Feb 28 00:00");
+check(K.dayKey(win.from) === "2026-12-27" && K.dayKey(win.to) === "2027-12-28" && new Date(win.from).getHours() === 0,
+  "window: today 00:00 through Dec 27 2027 (12 months on), the end exclusive at Dec 28 00:00");
 var w31 = K.calWindow(new Date(2026, 11, 31, 9).getTime());
-check(K.dayKey(w31.to) === "2027-03-04", "Dec 31 + 2 months rolls over to Mar 3 (window ends Mar 4 00:00)");
+check(K.dayKey(w31.to) === "2028-01-01" && K.MONTHS_AHEAD === 12, "Dec 31 + 12 months: through Dec 31 2027 (window ends Jan 1 2028 00:00)");
+var w29 = K.calWindow(new Date(2028, 1, 29, 9).getTime());
+check(K.dayKey(w29.to) === "2029-03-02", "Feb 29 + 12 months rolls over to Mar 1 (window ends Mar 2 00:00)");
 var url = K.eventsUrl("cal@example.com", win, "tok2");
 check(url.indexOf("https://www.googleapis.com/calendar/v3/calendars/cal%40example.com/events?") === 0 && /singleEvents=true/.test(url) && /orderBy=startTime/.test(url) &&
   url.indexOf("timeMin=" + encodeURIComponent(new Date(win.fetchFrom).toISOString())) > 0 && /pageToken=tok2/.test(url), "events URL: the B11 calendar, single events by start time, the window, the page token");
@@ -153,7 +155,7 @@ var rw = K.agenda([K.calEvent({ id: "r1", summary: "H-Vet", start: { date: "2027
 var d5 = [].concat.apply([], rw.map(function (w) { return w.days; })).filter(function (d) { return d.key === "2027-01-05"; })[0];
 check(d5.items[0].ev.id === "r1", "reminders come first in their day");
 var weeks = K.agenda(evs, win);
-check(weeks[0].monday === "2026-12-21" && weeks.length === 10, "weeks run Monday to Sunday, from the week holding today (" + weeks.length + " weeks)");
+check(weeks[0].monday === "2026-12-21" && weeks.length === 54, "weeks run Monday to Sunday, from the week holding today (" + weeks.length + " weeks)");
 var w0 = weeks[0].days.map(function (d) { return d.key; }), w1 = weeks[1].days.map(function (d) { return d.key; });
 check(eq(w0, ["2026-12-27"]) && eq(w1, ["2026-12-28", "2026-12-29", "2026-12-30", "2026-12-31", "2027-01-01"]),
   "days before today are left out; an event spanning days shows on each (" + w0 + " / " + w1 + ")");
@@ -161,6 +163,12 @@ check(weeks[0].days[0].items[0].ev.id === "g" && weeks[0].days[0].items[0].last,
 var d28 = weeks[1].days[0].items.map(function (i) { return i.ev.id; });
 check(eq(d28, ["e", "a", "f"]), "within a day: all-day first, then by start time (" + d28 + ")");
 check(weeks[3].days.length === 0, "an empty week is kept, with no days");
+var rn = K.runs(weeks);
+check(rn[0].week === weeks[0] && rn[1].week === weeks[1] && rn[2].gap && rn[2].gap[0] === "2027-01-04" && rn[2].gap[1] === "2028-01-02" && rn.length === 3,
+  "runs: this week and weeks with events alone, a run of empty weeks as one gap (" + rn.length + ")");
+check(K.gapLabel(["2027-01-04", "2028-01-02"]) === "Jan 4 to Jan 2: nothing on the calendar" && K.gapLabel(["2027-01-11", "2027-01-17"]) === "Week of Jan 11: nothing on the calendar", "gap labels: a run, or one week");
+var rn0 = K.runs([{ monday: "2026-12-21", days: [] }, { monday: "2026-12-28", days: [] }]);
+check(rn0.length === 2 && rn0[0].week && rn0[1].gap, "this week shows on its own even when empty");
 var lab = function (id, key) { var day = [].concat.apply([], weeks.map(function (w) { return w.days; })).filter(function (d) { return d.key === key; })[0];
   return K.timeLabel(day.items.filter(function (i) { return i.ev.id === id; })[0]); };
 check(lab("a", "2026-12-28") === "9 am – 10:30 am" && lab("e", "2026-12-28") === "All day", "times: 9 am – 10:30 am, All day");
