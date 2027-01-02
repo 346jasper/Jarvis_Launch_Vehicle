@@ -155,6 +155,7 @@
   function daysToDailyRows(person, days) {
     return Object.keys(days).sort().map(function (k) {
       var d = days[k], oz = (d.water || 0) * 24, pto = d.bankSpent || 0;
+      if (d.wo > 0) return [keyToSerial(k), person, oz > 0 ? oz : "", pto > 0 ? pto : "", null, "", d.med ? "Yes" : "", d.vit ? "Yes" : "", d.wo];   // I Workouts
       if (d.med || d.vit) return [keyToSerial(k), person, oz > 0 ? oz : "", pto > 0 ? pto : "", null, "", d.med ? "Yes" : "", d.vit ? "Yes" : ""];   // G Meds, H Vitamins
       return oz > 0 || pto > 0 ? [keyToSerial(k), person, oz > 0 ? oz : "", pto > 0 ? pto : ""] : null;
     }).filter(Boolean);
@@ -340,6 +341,7 @@
       if (isNum(c[3]) && !isH) d.bankSpent = c[3];
       if (isH && !blank(c[6]) && c[6] !== false && String(c[6]).trim() !== "") d.med = true;
       if (isH && !blank(c[7]) && c[7] !== false && String(c[7]).trim() !== "") d.vit = true;
+      if (isH && isNum(c[8]) && c[8] > 0) d.wo = Math.min(5, Math.round(c[8]));   // I Workouts that day
     });
     // Napkin Log: one shared row per day; every tick counts for both people
     var napkin = {};
@@ -359,7 +361,7 @@
   }
   function isEmpty(d, isH) {
     return !d.punches.length && !d.breaks.length && !d.nap.length && !d.acts.length && d.leftHome == null && d.backHome == null &&
-      d.bed == null && d.wake == null && !d.sleeps.length && !(d.water > 0) && !(d.bankSpent > 0) && !d.med && !d.vit && !Object.keys(d.chk).length &&
+      d.bed == null && d.wake == null && !d.sleeps.length && !(d.water > 0) && !(d.bankSpent > 0) && !d.med && !d.vit && !(d.wo > 0) && !Object.keys(d.chk).length &&
       !Object.keys(d.rooms).length && d.cpause == null && !(isH && d.shift != null);
   }
   // settings: the Settings column B values, B1 first (so B12 is s[11])

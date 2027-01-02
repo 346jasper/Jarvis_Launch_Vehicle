@@ -87,6 +87,7 @@ svg#dial .hud-leaf.on .vein { stroke: var(--surface); }
    Her vitamins orange slice next to it: --vit, in her palettes below (Dec 1: her water --wtr is blue there too). */
 .app-h { --med: var(--tier1); }
 svg#dial .hud-vit.on { filter: drop-shadow(0 0 3px var(--vit)); }
+svg#dial .hud-wo.on { filter: drop-shadow(0 0 3px var(--move)); }
 svg#dial .hud-med.on { filter: drop-shadow(0 0 3px var(--med)); }
 svg#dial .hud-dot.on { fill: var(--wtr); stroke: var(--wtr); filter: drop-shadow(0 0 3px var(--wtr)); }
 svg#dial .ot-n { font-family: var(--font-num); font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -192,7 +192,7 @@ check(dt3.updates.length === 1 && JSON.stringify(dt3.updates[0].cols) === JSON.s
 dd[0][7] = "";
 var dt4 = dplan("Haley", false, hv, w0);
 check(dt4.deletes.length === 1, "then untick meds: nothing left, the row is deleted");
-check(dv1.appends[0].length === 8 && dv1.appends[0][7] === "", "a meds-only row leaves H blank");
+check(dv1.appends[0].length === 9 && dv1.appends[0][7] === "" && dv1.appends[0][8] === "", "a meds-only row leaves H and I blank");
 var trows = [[T.keyToSerial(D), "Haley", "", "", "Dec 2026", "", "", "Yes"]];
 var tread = T.fromSheet({ person: "Haley", wheel: "h", timeRows: [], dailyRows: trows, napkinRows: [], shiftRows: [], shiftTypes: [], settings: [] }).days;
 check(tread[D] && tread[D].vit === true && !tread[D].med, "reading: H = Yes gives vitamins, not meds");

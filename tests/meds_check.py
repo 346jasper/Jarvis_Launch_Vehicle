@@ -17,7 +17,7 @@ NOW = datetime(2026, 11, 28, 8, 30, tzinfo=LA)
 SHOTS = "/tmp/lv-shots"; os.makedirs(SHOTS, exist_ok=True)
 FAKE = json.load(open("/tmp/fake-sheet.json"))
 TABS = FAKE["tabs"]
-TABS["Daily"][0] = ["Date", "Person", "Water (oz)", "PTO used (h)", "Month", "Hour bank end (h)", "Meds", "Vitamins"]
+TABS["Daily"][0] = ["Date", "Person", "Water (oz)", "PTO used (h)", "Month", "Hour bank end (h)", "Meds", "Vitamins", "Workouts"]
 SHEET_IDS = {t: 100 + i for i, t in enumerate(TABS)}
 results = []
 def check(ok, what):
@@ -252,6 +252,42 @@ with sync_playwright() as p:
     check(orange(page, "j") is None, "Jensen's own wheel has no orange slice")
     ctx.close()
 
+    # --- 5c. workouts: three little weights, lit for the last 7 days (Daily I, a count per day; Jan 2 2027) ---
+    def weights(page, w="h"): return page.evaluate("(w) => Array.from(document.querySelectorAll('#app-' + w + ' #dial [data-do^=\"wo:\"]')).map(g => g.getAttribute('data-do') === 'wo:lit' ? 1 : 0)", w)
+    def i_of(key):
+        r = hrow(key); return r[8] if r and len(r) > 8 and r[8] != "" else None
+    def hit(page, n): page.click('#app-h #dial [data-do^="wo:"] >> nth=%d' % n); settle(page, 8)
+    day = lambda n: (NOW - timedelta(days=n)).strftime("%Y-%m-%d")   # NOW is Saturday Nov 28: Mon 23 is 5 back, Wed 25 is 3, Fri 27 is 1
+    hold = copy.deepcopy(TABS["Daily"])
+    def plan(*ks): TABS["Daily"][:] = copy.deepcopy(hold) + [[key_ser(k), "Haley", "", "", "", "", "", "", 1] for k in ks]
+    mon, wed, fri = "2026-11-23", "2026-11-25", "2026-11-20"   # fri = the Friday before
+    wed0 = "2026-11-18"; at = lambda k, h=8: datetime.strptime(k, "%Y-%m-%d").replace(hour=h, tzinfo=LA)
+    for done, when, want, why in (((wed0, fri), mon, 2, "on pace, Monday morning, today's still to do"), ((wed0, fri, mon), mon, 3, "Monday's done"), ((wed0, fri, mon), "2026-11-24", 3, "Tuesday, a rest day: all stay lit"),
+                                  ((wed0, fri, mon), wed, 2, "Wednesday morning"), ((wed0, fri), wed, 1, "Monday missed, Wednesday morning: 2 behind"), ((wed0, fri, mon, wed), "2026-11-29", 2, "Friday missed, Sunday"), ((), wed, 0, "nothing in 7 days")):
+        plan(*done); ctx, page = open_as(Hy, at=at(when)); check(sum(weights(page)) == want and weights(page) == [1] * want + [0] * (3 - want), "%s: %d lit (%s)" % (why, want, weights(page))); ctx.close()
+    plan(mon, wed); ctx, page = open_as(Hy)
+    check(weights(page) == [1, 1, 0], "Saturday after Monday and Wednesday: 2 lit"); page.screenshot(path=SHOTS + "/weights.png")
+    t1 = tier1_on(page); n0 = len(log["appends"]) + len(log["updates"]); hit(page, 2)
+    check(i_of(TODAY) == 1 and weights(page) == [1, 1, 1], "tapping the grey one logs a workout today (%r)" % (hrow(TODAY),))
+    check(len(log["appends"]) + len(log["updates"]) - n0 == 1 and tier1_on(page) == t1, "one write, no tier-1 change")
+    page.clock.run_for(46000); settle(page, 20); check(weights(page) == [1, 1, 1], "a fresh read shows the same")
+    hit(page, 0); check(i_of(TODAY) is None and i_of(mon) == 1 and i_of(wed) == 1 and weights(page) == [1, 1, 0], "tapping a lit one takes today's back, never an earlier day's")
+    page.evaluate("document.querySelector('#app-h #undo-btn').click()"); settle(page, 10); check(i_of(TODAY) == 1, "Undo brings it back")
+    page.click('#app-h #dial [data-do="med"]'); settle(page, 8); page.click('#app-h #dial [data-do="med"]'); settle(page, 8)
+    check(i_of(TODAY) == 1, "ticking and unticking the pill keeps the workout"); hit(page, 0)
+    page.evaluate("() => document.querySelector('#app-h #add-day').click()"); settle(page, 2)
+    page.evaluate("(v) => { var e = document.querySelector('#app-h #pick-date'); e.value = v; document.querySelector(\"#app-h [data-act='pick']\").click(); }", day(1)); settle(page, 2)
+    page.fill("#app-h #sh-wo", "1"); page.click("#app-h [data-act='save'] >> nth=0"); settle(page, 10)
+    check(i_of(day(1)) == 1 and g_of(day(1)) == "Yes" and weights(page) == [1, 1, 1], "a forgotten workout can be added in the day editor (%r)" % (hrow(day(1)),))
+    hit(page, 1); check(i_of(TODAY) == 1 and weights(page) == [1, 1, 1] and "logged for today" in toast(page, "h"), "with all 3 lit, a tap still logs an extra one and says so (%r)" % toast(page, "h"))
+    gap = page.evaluate("() => { var b = Array.from(document.querySelectorAll('#app-h #dial [data-do^=\"wo:\"] > circle')).map(c => { var r = c.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, r.width / 2]; }); return Math.min(Math.hypot(b[0][0]-b[1][0], b[0][1]-b[1][1]) - b[0][2] - b[1][2], Math.hypot(b[1][0]-b[2][0], b[1][1]-b[2][1]) - b[1][2] - b[2][2]); }")
+    check(gap >= 0, "the weights' tap areas don't overlap (%.1f px)" % gap)
+    check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
+    ctx, page = open_as(J); page.click("button[data-view='h']"); settle(page, 4); n = len(log["appends"]) + len(log["updates"]) + len(log["deletes"])
+    check(weights(page) == [1, 1, 1] and weights(page, "j") == [], "Jensen sees her weights; his own wheel has none")
+    page.click('#app-h #dial [data-do^="wo:"] >> nth=2'); settle(page, 6)
+    check(len(log["appends"]) + len(log["updates"]) + len(log["deletes"]) == n, "and tapping them on his phone writes nothing"); ctx.close()
+
     # --- 6. layout at phone width, light and dark ---
     for width in (360, 390):
         for theme in ("light", "dark"):
@@ -284,8 +320,8 @@ with sync_playwright() as p:
             page.screenshot(path=SHOTS + "/med-h-%d-%s.png" % (width, theme))
             check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
 
-    jg = [r for _, r in rows_of("Daily", "Jensen") if any(len(r) > i and r[i] not in ("", None) for i in (6, 7))]
-    check(not jg, "Jensen's Daily rows never get a G or H value: %s" % jg)
+    jg = [r for _, r in rows_of("Daily", "Jensen") if any(len(r) > i and r[i] not in ("", None) for i in (6, 7, 8))]
+    check(not jg, "Jensen's Daily rows never get a G, H or I value: %s" % jg)
     check(not log["formula"], "no write ever touched a formula column: %s" % log["formula"])
     check(not log["other"], "no unexpected API calls: %s" % log["other"])
     b.close()

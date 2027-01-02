@@ -232,7 +232,7 @@ function createH(root) {
   }
   function isEmptyDay(d) {
     return !d || (!(d.punches || []).length && !(d.breaks || []).length && !(d.nap || []).length && !(d.acts || []).length &&
-      d.shift == null && d.leftHome == null && d.backHome == null && d.bed == null && d.wake == null && !(d.sleeps || []).length && !(d.water > 0) && !(d.bankSpent > 0) && !d.med && !d.vit && d.napItem == null && !Object.keys(d.chk || {}).length && !Object.keys(d.rooms || {}).length);
+      d.shift == null && d.leftHome == null && d.backHome == null && d.bed == null && d.wake == null && !(d.sleeps || []).length && !(d.water > 0) && !(d.bankSpent > 0) && !d.med && !d.vit && !(d.wo > 0) && d.napItem == null && !Object.keys(d.chk || {}).length && !Object.keys(d.rooms || {}).length);
   }
   function napTotal(day, now) {
     return ((day && day.nap) || []).reduce(function (a, p) { return a + Math.max(0, (p.out == null ? now : p.out) - p["in"]); }, 0);
@@ -292,6 +292,7 @@ function createH(root) {
       var rec = { date: key, punches: data.punches || [], breaks: data.breaks || [], nap: data.nap || [], acts: data.acts || [], leftHome: data.leftHome == null ? null : data.leftHome, backHome: data.backHome == null ? null : data.backHome, bed: data.bed == null ? null : data.bed, sleeps: data.sleeps || [], wake: data.wake == null ? null : data.wake, water: data.water || 0, chk: data.chk || {}, napItem: data.napItem == null ? null : data.napItem, rooms: data.rooms || {}, cpause: data.cpause || null, bankSpent: data.bankSpent || 0, shift: data.shift == null ? null : data.shift, updatedAt: Date.now() };
       if (data.shift === "special" && data.spec) rec.spec = data.spec;   // a Special shift's own hours
       if (data.med) rec.med = true;   // meds (Daily G); left off when not taken, like the artifact's records
+      if (data.wo > 0) rec.wo = data.wo;   // workouts that day (Daily I), 30 minutes each on the Orbit
       if (data.vit) rec.vit = true;   // vitamins (Daily H); a yes/no for her, not a tier-1 box
       return ref.set(rec);
     })["catch"](function (e) { toast("Could not save: " + ((e && e.message) || "sync problem")); });
@@ -449,6 +450,12 @@ function createH(root) {
           else if (oa && ck === "plants" && oa.k === "house" && ROOMS.every(function (x, q) { return (dc.rooms || {})["r" + q]; })) { get(oa.key).acts[oa.j].out = now; adv2 = "house"; } }
       }, "Check toggled");
       if (adv2 === "meals") toast("Meal prep done"); else if (adv2) napAdvance(adv2, "done");
+      return;
+    }
+    if (name === "wo:more" || name === "wo:lit") {   // a grey weight adds a workout today; a lit one does too, or takes today's back if there is one
+      var took = name === "wo:lit" && ((state.days[dayKey(Date.now())] || {}).wo || 0) > 0;
+      tx(function (get, now) { var dw = get(dayKey(now)); if (!took) dw.wo = Math.min(5, (dw.wo || 0) + 1); else if (dw.wo > 1) dw.wo--; else delete dw.wo; }, took ? "Workout removed" : "Workout logged");
+      toast(took ? "Today's workout removed" : "Workout logged for today");   // with all three lit already, nothing else would show it
       return;
     }
     if (name === "vit") {   // vitamins (the orange slice): yes/no only, not tier 1
@@ -732,6 +739,7 @@ function createH(root) {
   function ico(kind, cx, cy, fg, bg, scale, rot) {
     var g = '<g transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ') scale(' + (scale || .74) + ')" style="pointer-events:none">';
     if (kind === "spid") g += '<g fill="none" stroke="' + fg + '" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3,-1 Q8,-8 12,-5 M3.6,1 Q10,-1 13,3 M3.4,3.4 Q9,4 12,10 M2.4,5.4 Q6,8 6.5,13 M-3,-1 Q-8,-8 -12,-5 M-3.6,1 Q-10,-1 -13,3 M-3.4,3.4 Q-9,4 -12,10 M-2.4,5.4 Q-6,8 -6.5,13"/></g><g fill="' + fg + '"><ellipse cx="0" cy="3" rx="4.3" ry="5.4"/><circle cx="0" cy="-3.6" r="3"/></g><g fill="' + bg + '"><circle cx="-1.2" cy="-4.2" r=".7"/><circle cx="1.2" cy="-4.2" r=".7"/></g>';
+    else if (kind === "weight") g += '<g fill="' + fg + '" transform="rotate(-20)"><rect x="-6" y="-1.7" width="12" height="3.4"/><rect x="-9" y="-7.5" width="4.4" height="15" rx="1.6"/><rect x="4.6" y="-7.5" width="4.4" height="15" rx="1.6"/><rect x="-12" y="-4.8" width="3.4" height="9.6" rx="1.4"/><rect x="8.6" y="-4.8" width="3.4" height="9.6" rx="1.4"/></g>';
     else if (kind === "dump") g += '<g fill="' + fg + '"><rect x="-5.8" y="6.5" width="3.4" height="7.6" rx="1.7"/><rect x="2.4" y="6.5" width="3.4" height="7.6" rx="1.7"/><ellipse cx="-12" cy="0.5" rx="1.8" ry="3.8" transform="rotate(20 -12 0.5)"/><ellipse cx="12" cy="0.5" rx="1.8" ry="3.8" transform="rotate(-20 12 0.5)"/><ellipse cx="0" cy="0" rx="11.2" ry="9.6"/><circle cx="-5" cy="-9" r="3.6"/><circle cx="0" cy="-10.6" r="3.9"/><circle cx="5" cy="-9" r="3.6"/></g><g fill="' + bg + '"><circle cx="-2.7" cy="-1.2" r="0.95"/><circle cx="2.7" cy="-1.2" r="0.95"/></g><path d="M-2.3,1.8 Q0,4 2.3,1.8" fill="none" stroke="' + bg + '" stroke-width="1" stroke-linecap="round"/>';
     else if (kind === "sheep") g += '<g fill="' + fg + '"><circle cx="-6" cy="3" r="5"/><circle cx="-1" cy="-2" r="6.5"/><circle cx="6" cy="1" r="5.5"/><rect x="-6" y="3" width="12" height="5.5"/><circle cx="-6" cy="3.5" r="5"/><circle cx="6.5" cy="3.5" r="5"/></g>';
     else if (kind === "sprout") g += '<g transform="translate(-1.5,1) scale(.8)"><g fill="none" stroke="' + fg + '" stroke-width="3" stroke-linecap="round"><path d="M-2,12 C-2,6 0,1 4,-3"/><path d="M-9,12.5 L5,12.5"/></g><path fill="' + fg + '" d="M4,-3 C0,-10 7,-14 12,-12 C12,-6 9,-2 4,-3 Z"/></g>';
@@ -765,9 +773,18 @@ function createH(root) {
     return out;
   }
   function ratingColor(r) { return r === "good" ? "var(--slp)" : "var(--wine)"; }   // deep purple in range, red wine below it
+  // her workouts in the last 7 days, today included (Jensen, Jan 2 2027): the goal is 3 a week, about every other day, no clock
+  // times. Kept up, all 3 weights stay lit; on the morning of a workout day the one from a week ago drops off (2 lit), and each
+  // one missed takes another (1 lit on Wednesday after a missed Monday).
+  var WO_GOAL = 3;
+  function recentWorkouts(now) {
+    var n = 0, d = keyToDate(dayKey(now));
+    for (var i = 0; i < 7; i++) { n += (state.days[dayKey(d.getTime())] || {}).wo || 0; d.setDate(d.getDate() - 1); }
+    return n;
+  }
   function dialSig(now, t) {
     var run = getRun(now), tk = dayKey(now), td = state.days[tk] || {}, st = napStatus(tk, now), ex = actTotals(td, now);
-    return [run.mode, run.start, ui.sub || "", td.water || 0, st.done.map(function (x) { return x ? 1 : 0; }).join("") + (st.unlocked ? "u" : "l") + (st.houseMs >= CAP2H ? "c" : "") + (st.logMs >= CAP2H ? "g" : "") + (st.plan7 ? "p" : "") + (st.lord7 ? "r" : "") + (st.mealsLit ? "m" : ""), Math.floor(weekWorked(now) / M), Math.floor(t.worked / M), Math.floor(ex.house / M), Math.floor((ex[run.mode] || 0) / 30000), Math.round(overtimeInfo(now).total / (6 * M)), Math.round((productiveAvg(now) || 0) * 100), findOpenSide() ? 1 : 0, state.config.otWeek, state.config.otYellow, state.config.otRed, state.config.sleepGood, state.config.goal, state.config.cap, state.ready].join("|");
+    return [run.mode, run.start, ui.sub || "", td.water || 0, st.done.map(function (x) { return x ? 1 : 0; }).join("") + (st.unlocked ? "u" : "l") + (st.houseMs >= CAP2H ? "c" : "") + (st.logMs >= CAP2H ? "g" : "") + (st.plan7 ? "p" : "") + (st.lord7 ? "r" : "") + (st.mealsLit ? "m" : ""), recentWorkouts(now), Math.floor(weekWorked(now) / M), Math.floor(t.worked / M), Math.floor(ex.house / M), Math.floor((ex[run.mode] || 0) / 30000), Math.round(overtimeInfo(now).total / (6 * M)), Math.round((productiveAvg(now) || 0) * 100), findOpenSide() ? 1 : 0, state.config.otWeek, state.config.otYellow, state.config.otRed, state.config.sleepGood, state.config.goal, state.config.cap, state.ready].join("|");
   }
   function renderDial(now, t) {
     var run = getRun(now), s = "", mode = run.mode, tk = dayKey(now), td = state.days[tk] || {};
@@ -868,6 +885,15 @@ function createH(root) {
       var vt = !!td.vit;
       s += '<g class="hud"><g class="seg" data-do="vit" tabindex="0" role="button" aria-label="' + (vt ? "Vitamins taken, tap to undo" : "Mark vitamins taken") + '"><circle cx="72" cy="20" r="18" fill="transparent"/>' +
         '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", 72, 20, vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
+    }
+    // workouts, lower right along the ring: three little weights (like the pill and the slice), lit for the workouts of the last 7 days
+    if (state.ready) {
+      var wos = recentWorkouts(now);
+      for (var wi = 0; wi < WO_GOAL; wi++) {
+        var wa = (43 - 10 * wi) * Math.PI / 180, wx = C + 168 * Math.cos(wa), wy = C + 168 * Math.sin(wa), won = wi < wos;
+        s += '<g class="hud"><g class="seg" data-do="' + (won ? "wo:lit" : "wo:more") + '" tabindex="0" role="button" aria-label="Workout ' + (wi + 1) + " of " + WO_GOAL + " in the last 7 days, " + (won ? "done" : "not yet, tap to log one today") + '"><circle cx="' + wx.toFixed(1) + '" cy="' + wy.toFixed(1) + '" r="14.5" fill="transparent"/>' +
+          '<g class="hud-wo' + (won ? " on" : "") + '">' + ico("weight", wx, wy, won ? "var(--move)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
+      }
     }
     // work hours under the water dots
     if (state.ready) {
@@ -1239,7 +1265,7 @@ function createH(root) {
       });
       if (src.bed != null) rows.push({ t: "sleep", a: src.bed, b: src.wake == null ? null : src.wake, run: src.wake == null });
       (src.sleeps || []).forEach(function (x) { rows.push({ t: "sleep", a: x.bed, b: x.wake == null ? null : x.wake, run: x.wake == null }); });
-      editing.cpause = src.cpause || null; editing.water = src.water || 0; editing.shift = src.shift == null ? null : src.shift; editing.spec = src.spec ? clone(src.spec) : null; editing.chk = clone(src.chk || {}); editing.med = !!src.med; editing.vit = !!src.vit; editing.napItem = src.napItem == null ? null : src.napItem; editing.rooms = clone(src.rooms || {});
+      editing.cpause = src.cpause || null; editing.water = src.water || 0; editing.shift = src.shift == null ? null : src.shift; editing.spec = src.spec ? clone(src.spec) : null; editing.chk = clone(src.chk || {}); editing.med = !!src.med; editing.vit = !!src.vit; editing.wo = src.wo || 0; editing.napItem = src.napItem == null ? null : src.napItem; editing.rooms = clone(src.rooms || {});
       editing.leftHome = src.leftHome == null ? null : src.leftHome; editing.backHome = src.backHome == null ? null : src.backHome;
     }
     renderSheet();
@@ -1267,6 +1293,7 @@ function createH(root) {
       '<div class="group"><div><button class="btn primary" data-add="r" style="width:100%">+ Add entry</button></div>' + (rows || '<div class="note">Nothing logged.</div>') + '</div>' +
       '<div class="group"><div class="label">Counts</div><div class="pair" style="grid-template-columns:1fr 1fr"><div class="field"><label class="label" for="sh-w">Water bottles</label><input type="number" id="sh-w" min="0" max="12" value="' + (e.water || 0) + '"></div>' +
       '<div class="field"><span class="label">Meds</span><label class="ckrow"><input type="checkbox" id="sh-med"' + (e.med ? " checked" : "") + '> Taken</label></div>' +
+      '<div class="field"><label class="label" for="sh-wo">Workouts</label><input type="number" id="sh-wo" min="0" max="5" value="' + (e.wo || 0) + '"></div>' +
       '<div class="field"><span class="label">Vitamins</span><label class="ckrow"><input type="checkbox" id="sh-vit"' + (e.vit ? " checked" : "") + '> Taken</label></div>' +
       '</div>' +
       '<div class="pair" style="grid-template-columns:1fr"><div class="field"><span class="label">Napkin checks</span>' + [].concat(NAPBOX).map(function (c) { return '<label class="ckrow"><input type="checkbox" id="ck-' + c[0] + '"' + ((e.chk || {})[c[0]] ? " checked" : "") + '> ' + c[1] + '</label>'; }).join("") + '</div></div>' +
@@ -1330,6 +1357,7 @@ function createH(root) {
     e.water = isNaN(wv) ? 0 : Math.max(0, Math.min(12, wv));
     e.med = !!($("sh-med") && $("sh-med").checked);
     e.vit = !!($("sh-vit") && $("sh-vit").checked);
+    var wn = parseInt($("sh-wo").value, 10); e.wo = isNaN(wn) ? 0 : Math.max(0, Math.min(5, wn));
     e.chk = {}; NAPBOX.map(function (x) { return x[0]; }).forEach(function (k) { if ($("ck-" + k).checked) e.chk[k] = true; });
     if (((state.days[e.key] || {}).chk || {}).plants) e.chk.plants = true;   // not hers to edit, but it is shared with the other wheel
     e.rooms = {}; ROOMS.forEach(function (nm, i) { if ($("rm-" + i).checked) e.rooms["r" + i] = true; });
@@ -1348,7 +1376,7 @@ function createH(root) {
     if (err) { renderSheet(err); return; }
     ui.undo = [];
     var rows = e.rows.slice().sort(function (x, y) { return x.a - y.a; });
-    var data = { date: e.key, punches: [], breaks: [], nap: [], acts: [], leftHome: e.leftHome, backHome: e.backHome, bed: null, wake: null, sleeps: [], water: e.water, cpause: e.cpause || null, shift: e.shift == null ? null : e.shift, spec: e.spec || null, napItem: e.napItem, chk: e.chk, rooms: e.rooms || {}, med: !!e.med, vit: !!e.vit };
+    var data = { date: e.key, punches: [], breaks: [], nap: [], acts: [], leftHome: e.leftHome, backHome: e.backHome, bed: null, wake: null, sleeps: [], water: e.water, cpause: e.cpause || null, shift: e.shift == null ? null : e.shift, spec: e.spec || null, napItem: e.napItem, chk: e.chk, rooms: e.rooms || {}, med: !!e.med, vit: !!e.vit, wo: e.wo || 0 };
     function act(x, k, extra) { var o = x.src && x.src.k === k ? clone(x.src) : {}; o.k = k; o["in"] = x.a; o.out = x.b; Object.keys(extra || {}).forEach(function (n) { o[n] = extra[n]; }); data.acts.push(o); }
     rows.forEach(function (x) {
       if (x.t === "sleep") { if (data.bed == null) { data.bed = x.a; data.wake = x.b; } else data.sleeps.push({ bed: x.a, wake: x.b }); }
@@ -1367,7 +1395,7 @@ function createH(root) {
   function askDelete() {
     readSheet();
     $("sheet-root").innerHTML = '<div class="sheet-back" id="sheet-back"><div class="sheet" role="dialog" aria-label="Delete this day?"><h2>Delete ' + dayLabel(editing.key) + '?</h2>' +
-      '<div class="note">Your entries, water, meds and vitamins for this day will be deleted. The napkin ticks (you both share them) and your shift stay.</div>' +
+      '<div class="note">Your entries, water, meds, vitamins and workouts for this day will be deleted. The napkin ticks (you both share them) and your shift stay.</div>' +
       '<div class="sheet-actions"><button class="btn danger grow" data-act="del-yes">Delete</button><button class="btn grow" data-act="del-no">Keep</button></div></div></div>';
   }
   function deleteDay() {
