@@ -300,16 +300,26 @@ with sync_playwright() as p:
             check(ob["l"] > ob["pr"] - 20 and ob["t"] < ob["pt"] - 15, "%d %s: the orange slice sits up and to the right of the pill, along the ring" % (width, theme))
             arc = page.evaluate("() => { var d = document.querySelector('#app-h #dial').getBoundingClientRect(), k = d.width / d.height, f = s => { var r = document.querySelector('#app-h #dial ' + s + ' > circle'); return Math.hypot(+r.getAttribute('cx') - 170, +r.getAttribute('cy') - 170); }; return [f('[data-do=med]'), f('[data-do=vit]'), f('[data-do^=\"wo:\"]')]; }")
             check(max(arc) - min(arc) < 0.5, "%d %s: pill, slice and weights are all the same distance from the center (%s)" % (width, theme, arc))
-            gaps = page.evaluate("""() => { function bb(sel) { return document.querySelector('#app-h #dial ' + sel).getBoundingClientRect(); }
-              var m = bb('[data-do="med"]'), v = bb('[data-do="vit"]'), w1 = bb('[data-do="water:2"]'), w2 = bb('[data-do="water:4"]');
-              var s1 = document.querySelector('#app-h #dial [data-do="water:2"] .hud-dot').getBoundingClientRect(), s2 = document.querySelector('#app-h #dial [data-do="water:4"] .hud-dot').getBoundingClientRect();
-              var mi = document.querySelector('#app-h #dial [data-do="med"] .hud-med').getBoundingClientRect(), vi = document.querySelector('#app-h #dial [data-do="vit"] .hud-vit').getBoundingClientRect();
-              function cc(s) { var c = document.querySelector('#app-h #dial ' + s + ' > circle').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2, c.width / 2]; } var mc = cc('[data-do="med"]'), vc = cc('[data-do="vit"]');
-              return { mv: Math.hypot(mc[0] - vc[0], mc[1] - vc[1]) - mc[2] - vc[2], hit: w2.left - w1.right, seam: s2.left - s1.right, wt: Math.abs(s1.top - s2.top) + Math.abs(s1.height - s2.height),
-                       slot: s2.right - s1.left, sw1: s1.width, tall: s1.height, dotw: 24 * document.querySelector('#app-h #dial').getBoundingClientRect().width / 340, pair: ((vi.left + vi.right) - (mi.left + mi.right)) / 2 }; }""")
+            gaps = page.evaluate("""() => { var D = document.querySelector('#app-h #dial'), k = D.getBoundingClientRect().width / 340;
+              function dr0() { return D.getBoundingClientRect(); }
+              function cc(s) { var c = D.querySelector(s + ' > circle').getBoundingClientRect(); return [c.left + c.width / 2, c.top + c.height / 2, c.width / 2]; }
+              function wc(n) { var t = /translate\\(([\\d.]+) ([\\d.]+)\\)/.exec(D.querySelector('[data-do="water:' + n + '"]').getAttribute('transform')); return [+t[1], +t[2]]; }
+              var m = cc('[data-do="med"]'), v = cc('[data-do="vit"]'), a = wc(2), b = wc(4), box = D.querySelector('[data-do="water:2"] rect'), dot = D.querySelector('[data-do="water:2"] .hud-dot');
+              var r = q => Math.hypot(q[0] - 170, q[1] - 170), turn = Math.acos(((a[0] - 170) * (b[0] - 170) + (a[1] - 170) * (b[1] - 170)) / (r(a) * r(b)));
+              var inner = 2 * (r(a) - +box.getAttribute('height') / 2) * Math.tan(turn / 2);   // room for one tap area at its tightest, the side toward the wheel
+              var wk = D.querySelector('[aria-label^="Worked in"] text').getBoundingClientRect(), pc = D.querySelector('[aria-label^="Productive"] text').getBoundingClientRect(), dr = D.getBoundingClientRect();
+              return { mv: Math.hypot(m[0] - v[0], m[1] - v[1]) - m[2] - v[2], ra: r(a), rb: r(b), mid: [[m, v].map(q => Math.atan2(-(q[1] - (dr0().top + 170 * k)), -(q[0] - (dr0().left + 170 * k))) * 180 / Math.PI), [a, b].map(q => Math.atan2(-(q[1] - 170), q[0] - 170) * 180 / Math.PI)].map(x => (x[0] + x[1]) / 2), hit: (inner - +box.getAttribute('width')) * k, sw1: +dot.getAttribute('width') * k, tall: +dot.getAttribute('height') * k, dotw: 24 * k,
+                       top: wk.top - dr.top, right: Math.abs(wk.right - pc.right), size: Math.abs(wk.height - pc.height), clear: clear() };
+              // a long week (38.5h): how far the number's box (down to its baseline) stays from the nearer water slot, in dial units
+              function clear() {
+                var t = D.querySelector('[aria-label^="Worked in"] text'), keep = t.firstChild.textContent; t.firstChild.textContent = '38.5'; var w = t.getBBox().width, best = 99;
+                [[a, 2], [b, 4]].forEach(function (z) { var g = +/rotate\\(([\\d.]+)/.exec(D.querySelector('[data-do="water:' + z[1] + '"]').getAttribute('transform'))[1] * Math.PI / 180;
+                  for (var u = -6; u <= 6; u += .5) { var x = z[0][0] + u * Math.cos(g), y = z[0][1] + u * Math.sin(g); best = Math.min(best, Math.hypot(Math.max(330 - w - x, 0), Math.max(y - 20, 0)) - 12.75); } });
+                t.firstChild.textContent = keep; return best; } }""")
             check(gaps["mv"] >= 4, "%d %s: pill and slice tap areas don't touch (gap %.1f px)" % (width, theme, gaps["mv"]))
-            check(gaps["wt"] < 1 and gaps["hit"] >= 4,
-                  "%d %s: water is two slots side by side, tap areas don't touch (gap %.1f px)" % (width, theme, gaps["hit"]))
+            check(abs(gaps["ra"] - 168) < 0.5 and abs(gaps["rb"] - 168) < 0.5 and gaps["hit"] >= 1, "%d %s: the two water slots follow the ring, tap areas don't touch (gap %.1f px at the tightest)" % (width, theme, gaps["hit"]))
+            check(all(abs(x - 45) < 0.6 for x in gaps["mid"]), "%d %s: pill and slice, and the two waters, sit evenly around 45 degrees (%s)" % (width, theme, gaps["mid"]))
+            check(gaps["top"] < 14 and gaps["right"] < 1 and gaps["size"] < 1 and gaps["clear"] >= 1.5, "%d %s: her work hours fill the top right corner, same size and edge as the %% below, clear of the water (%s)" % (width, theme, gaps))
             check(gaps["sw1"] > gaps["tall"] + 4 and abs(gaps["tall"] - gaps["dotw"]) < 0.6, "%d %s: each slot is wider than tall and as tall as the old dots (%.1f px)" % (width, theme, gaps["tall"]))
             ok = bx["pill"] and bx["ante"] and bx["ns"] and bx["shift"]
             check(ok, "%d %s: pill, dumpling and next shift all drawn" % (width, theme))
@@ -320,6 +330,7 @@ with sync_playwright() as p:
                       "%d %s: the dumpling sits just above the next shift time, bottom left (dumpling bottom %.1f, shift top %.1f)" % (width, theme, bx["ante"]["b"], bx["shift"]["t"]))
                 check(bx["shift"]["t"] - bx["ante"]["b"] < 20, "%d %s: and close to it (gap %.1f px)" % (width, theme, bx["shift"]["t"] - bx["ante"]["b"]))
             check(bx["sw"] <= bx["vw"], "%d %s: nothing wider than the screen" % (width, theme))
+            page.evaluate("() => { document.querySelector('#app-h #dial [aria-label^=\"Worked in\"] text').firstChild.textContent = '38.5'; }")
             page.screenshot(path=SHOTS + "/med-h-%d-%s.png" % (width, theme))
             check(not page._errs, "no script errors (%s)" % page._errs); ctx.close()
 

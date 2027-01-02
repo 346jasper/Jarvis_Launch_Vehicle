@@ -852,16 +852,15 @@ function createH(root) {
       s += '<rect x="' + (C - 56) + '" y="' + (C - R_OUT1 + 2) + '" width="112" height="' + (R_OUT1 - R_OUT0 - 4) + '" rx="12" style="fill:var(--surface);stroke:' + col + ';stroke-width:2"/>' +
         '<text x="' + C + '" y="' + (C - (R_OUT0 + R_OUT1) / 2) + '" text-anchor="middle" dominant-baseline="central" class="pill-t">' + pillText + '</text>';
     }
-    // water HUD: two horizontal slots side by side in the top-right corner, one per bottle (Dec 1; were round dots).
-    // Each is as tall as the old dots (24) and 36 wide, centered at x 268 and 313, mirroring the pill and orange slice;
-    // their tap areas leave a gap between them. Tap one to set the count.
+    // water HUD: two slots along the ring, upper right, one per bottle (on the ring since Jan 2 2027, mirroring the pill and the
+    // orange slice). Each is 36 by 24 and turned to follow the curve; their tap areas leave a gap. Tap one to set the count.
     if (state.ready) {
       var wl = td.water || 0;
       s += '<g class="hud">';
       for (var q = 0; q < 2; q++) {   // her bottle is double size: each slot is two of the usual four
-        var cxq = 268 + q * 45, on = wl > 2 * q, full = wl >= 2 * (q + 1);
-        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '"><rect x="' + (cxq - 19.5) + '" y="2" width="39" height="36" fill="transparent"/>' +
-          '<rect x="' + (cxq - 18) + '" y="8" width="36" height="24" rx="12" class="hud-dot' + (on ? " on" : "") + '"/></g>';
+        var wr = (53 - 16 * q) * Math.PI / 180, wx0 = (C + 168 * Math.cos(wr)).toFixed(1), wy0 = (C - 168 * Math.sin(wr)).toFixed(1), on = wl > 2 * q, full = wl >= 2 * (q + 1);
+        s += '<g class="seg" data-do="water:' + (2 * (q + 1)) + '" tabindex="0" role="button" aria-label="' + (on && full && wl === 2 * (q + 1) ? "Remove" : "Set water to") + ' bottle ' + (q + 1) + '" transform="translate(' + wx0 + ' ' + wy0 + ') rotate(' + (37 + 16 * q) + ')"><rect x="-20" y="-17" width="40" height="34" fill="transparent"/>' +
+          '<rect x="-18" y="-12" width="36" height="24" rx="12" class="hud-dot' + (on ? " on" : "") + '"/></g>';
       }
       s += '</g>';
     }
@@ -878,15 +877,15 @@ function createH(root) {
     }
     // meds, upper left: a pill, tap to mark today taken (a tier-1 box; Daily G)
     if (state.ready) {
-      // both sit along the ring like the weights (Jensen, Jan 2 2027): the pill follows its curve, the slice has its flat side to it
-      var edge = function (deg) { var r = deg * Math.PI / 180; return [C - 168 * Math.cos(r), C - 168 * Math.sin(r)]; }, pp = edge(41), vp = edge(56);
+      // both sit along the ring like the weights (Jensen, Jan 2 2027): the pill follows its curve, the slice stays upright
+      var edge = function (deg) { var r = deg * Math.PI / 180; return [C - 168 * Math.cos(r), C - 168 * Math.sin(r)]; }, pp = edge(37.5), vp = edge(52.5);   // 7.5 either side of 45, the gap between the Plan Time and Lord Time lights
       var vd = !!td.med;
       s += '<g class="hud"><g class="seg" data-do="med" tabindex="0" role="button" aria-label="' + (vd ? "Meds taken, tap to undo" : "Mark meds taken") + '"><circle cx="' + pp[0].toFixed(1) + '" cy="' + pp[1].toFixed(1) + '" r="20" fill="transparent"/>' +
-        '<g class="hud-med' + (vd ? " on" : "") + '">' + ico("pill", pp[0], pp[1], vd ? "var(--med)" : "var(--icon-off)", "var(--surface)", 1.2, 41) + '</g></g></g>';
+        '<g class="hud-med' + (vd ? " on" : "") + '">' + ico("pill", pp[0], pp[1], vd ? "var(--med)" : "var(--icon-off)", "var(--surface)", 1.4, 37.5) + '</g></g></g>';
       // vitamins, next to the pill (44 apart, so a tap can't hit the wrong one): an orange slice, yes/no only (Daily H; not tier 1)
       var vt = !!td.vit;
       s += '<g class="hud"><g class="seg" data-do="vit" tabindex="0" role="button" aria-label="' + (vt ? "Vitamins taken, tap to undo" : "Mark vitamins taken") + '"><circle cx="' + vp[0].toFixed(1) + '" cy="' + vp[1].toFixed(1) + '" r="18" fill="transparent"/>' +
-        '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", vp[0], vp[1], vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1, 146) + '</g></g></g>';
+        '<g class="hud-vit' + (vt ? " on" : "") + '">' + ico("orange", vp[0], vp[1] - 3, vt ? "var(--vit)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
     }
     // workouts, lower right along the ring: three little weights (like the pill and the slice), lit for the workouts of the last 7 days
     if (state.ready) {
@@ -897,11 +896,12 @@ function createH(root) {
           '<g class="hud-wo' + (won ? " on" : "") + '">' + ico("weight", wx, wy, won ? "var(--move)" : "var(--icon-off)", "var(--surface)", 1) + '</g></g></g>';
       }
     }
-    // work hours under the water dots
+    // work hours of the last 7 days, top right corner: the same shape as the percentage in the bottom right one (Jan 2 2027)
     if (state.ready) {
       var wwk = weekWorked(now), wclr = weekColor(wwk);
       s += '<g class="hud" role="img" aria-label="Worked in the last 7 days ' + (wwk / H).toFixed(1) + ' hours.">' +
-        '<text x="290" y="47" text-anchor="middle" class="ot-n hd-n" style="fill:' + wclr + '">' + (wwk / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text></g>';
+        '<text x="330" y="20" text-anchor="end" class="ot-n" style="fill:' + wclr + '">' + (wwk / H).toFixed(1) + '<tspan class="ot-u">h</tspan></text>' +
+        '<text x="330" y="32" text-anchor="end" class="ot-l">WORK</text></g>';
     }
     // productive time HUD: 7-day average share of the day, bottom-right (mirrors the overtime HUD)
     if (state.ready) {
